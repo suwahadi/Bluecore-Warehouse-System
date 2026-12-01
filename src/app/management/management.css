@@ -1,0 +1,24 @@
+.op-station-toolbar{justify-content:space-between;align-items:center;margin-bottom:20px;display:flex}
+.op-station-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;display:grid}
+.op-station-card{padding:24px}
+.op-station-card-top{align-items:center;gap:12px;margin-bottom:20px;display:flex}
+.op-station-symbol{border:1px solid var(--border);background:var(--subtle);color:#6c757d;border-radius:12px;place-items:center;width:44px;height:44px;margin-right:auto;display:grid}
+.op-station-card-top>button{color:var(--muted);padding:4px}
+.op-station-card h2{margin-bottom:4px;font-size:17px;font-weight:600}
+.op-station-card>p{color:var(--muted);font-size:14px}
+.op-station-card dl{flex-direction:column;gap:12px;margin:20px 0;display:flex}
+.op-station-card dl>div{justify-content:space-between;font-size:14px;display:flex}
+.op-station-card dt{color:var(--muted)}
+.op-station-card-actions{gap:8px;display:flex}
+.op-station-card-actions [data-slot=button]{flex:1;height:32px;padding:0 8px;font-size:14px}
+.op-roles-panel{padding:32px}
+.op-roles-panel>div:first-child{max-width:570px}
+.op-roles-panel h2{letter-spacing:-.5px;margin:20px 0 8px;font-size:22px;font-weight:600}
+.op-roles-panel p{color:var(--muted);font-size:14px;line-height:1.9}
+.op-role-grid{grid-template-columns:repeat(4,1fr);gap:20px;margin-top:24px;display:grid}
+.op-role-grid article{border:1px solid var(--border);background:var(--subtle);border-radius:12px;padding:24px}
+.op-role-grid strong{font-size:14px;font-weight:600}
+.op-role-grid p{min-height:65px;margin:12px 0 20px;font-size:14px}
+.op-role-grid span{color:#4f7ea9;align-items:center;gap:8px;font-size:14px;display:flex}
+@media (max-width:1200px){.op-station-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.op-role-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.op-station-cards{grid-template-columns:1fr}.op-station-toolbar>.op-subtle{display:none}.op-role-grid{grid-template-columns:1fr}.op-roles-panel{padding:24px}.op-role-grid p{min-height:0}}

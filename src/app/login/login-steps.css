@@ -1,0 +1,16 @@
+.access-login .access-notice {
+  margin: 0 0 16px;
+}
+
+.access-login .access-cancel {
+  color: #024c90;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.access-login .access-cancel:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

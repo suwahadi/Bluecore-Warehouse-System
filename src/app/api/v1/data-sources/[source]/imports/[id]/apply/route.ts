@@ -1,0 +1,19 @@
+import { dataSourceEnvelope } from '@/server/api-responses'
+import { noteBody } from '@/server/api-schemas'
+import { defineRoute, json } from '@/server/http'
+import { pathId, sourceParam } from '@/server/route-params'
+import { applyImport } from '@/server/services/data-source-service'
+
+export const POST = defineRoute({
+  access: { kind: 'permission', permission: 'data.manage' },
+  doc: {
+    tag: 'Sumber data',
+    summary: 'Menyimpan hasil periksa sebagai versi baru yang dipakai',
+    description: 'Ditolak bila hasil periksa punya masalah, sudah kedaluwarsa, atau sumbernya sudah berubah sejak diperiksa.',
+    success: { status: 200, schema: dataSourceEnvelope },
+    errors: ['VERSION_CONFLICT'],
+    stepUp: 'always',
+  },
+  body: noteBody,
+  handler: async ({ ctx, params, body, meta }) => json({ source: await applyImport(ctx, sourceParam(params), pathId(params), body.note ?? null, meta) }),
+})

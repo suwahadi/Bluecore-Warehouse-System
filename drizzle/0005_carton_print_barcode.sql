@@ -1,0 +1,1 @@
+CREATE INDEX `carton_prints_barcode_idx` ON `carton_prints` (`barcode`);

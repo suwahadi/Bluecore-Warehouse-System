@@ -1,0 +1,126 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { closeLabel, INITIAL_STATION, RECORDING_STOPPED, savedNext, stationReducer, stationStep, type StationState } from '@/app/packing/station-reducer'
+import { classifyScan } from '@/domain/packing/scan'
+import { cartonBarcode14 } from '@/domain/po/barcode'
+import type { PackingCarton } from '@/server/services/packing-service'
+
+const barcode = (index: number) => cartonBarcode14({ manufacturerNo: 2, serial: 1, issuedYear: '2026', batch: 1, index })
+const OWN_BARCODE = barcode(1)
+const OTHER_BARCODE = barcode(2)
+const CLOSE_LABEL = 'Untuk menutup, scan BARCODE KARDUS di stiker PRODUKSI kardus ini.'
+
+const carton: PackingCarton = {
+  id: 'k1',
+  code: 'CNTG-26-0001-001',
+  barcode: OWN_BARCODE,
+  index: 1,
+  total: 2,
+  number: 'PO.001/CNTG/FLEXO/2026',
+  producer: 'Cantiga',
+  product: 'Probiomax',
+  variant: '500 ml',
+  ean13: '8992005050024',
+  qty: 2,
+  box: 'Kardus L',
+  bn: 'PX/2/261117-01',
+  ed: '17/11/28',
+  label: null,
+  poCartons: [
+    { index: 1, status: 'packing', qty: 2, scanned: null },
+    { index: 2, status: 'siap', qty: 2, scanned: null },
+  ],
+}
+
+const scan = (state: StationState, text: string) => stationReducer(state, { type: 'scan', input: classifyScan(text) })
+
+const scanning = () => stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton })
+
+const closing: StationState = { ...INITIAL_STATION, phase: 'close', carton, openId: 'o1', scanned: 2, weightGrams: 12550 }
+
+test('langkah 1 dan 2: kamera mati lalu siap', () => {
+  assert.equal(stationStep(INITIAL_STATION, false), 1)
+  assert.equal(stationStep(INITIAL_STATION, true), 2)
+  assert.equal(stationStep(scanning(), true), 3)
+})
+
+test('kardus terbuka langsung ke scan pcs; stiker kardus selesai yang dipakai dihitung label sendiri', () => {
+  assert.equal(scanning().phase, 'scan')
+  const reused = barcode(7)
+  const withLabel = stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton: { ...carton, label: reused } })
+  assert.deepEqual(scan(withLabel, reused).notice, { tone: 'info', text: 'Isi belum penuh: 0 dari 2 pcs.' })
+})
+
+test('scan pcs: barang salah, NOMOR PO, label kardus lain, label sendiri terlalu cepat, lalu penuh', () => {
+  let state = scanning()
+  const wrong = scan(state, '8990000000000')
+  assert.deepEqual([wrong.wrong, wrong.scanned, wrong.notice], ['8990000000000', 0, { tone: 'error', text: 'BARANG SALAH. Scan barang yang benar. (8990000000000 tidak dihitung)' }])
+  assert.deepEqual(scan(state, 'PO001CNTGFLEXO2026').notice, { tone: 'error', text: 'Kardus sudah terbuka. Scan EAN produk tiap pcs.' })
+  assert.deepEqual(scan(state, 'CNTG-26-0001-002').notice, { tone: 'error', text: 'Ini label kardus lain. Selesaikan PO.001/CNTG/FLEXO/2026 · Kardus 1/2 dulu.' })
+  state = scan(wrong, '8992005050024')
+  assert.deepEqual([state.scanned, state.wrong], [1, null])
+  assert.deepEqual(scan(state, OWN_BARCODE).notice, { tone: 'info', text: 'Isi belum penuh: 1 dari 2 pcs.' })
+  state = scan(state, '8992005050024')
+  assert.deepEqual([state.phase, state.scanned, stationStep(state, true)], ['weigh', 2, 4])
+  assert.deepEqual(scan(state, '8992005050024').notice, { tone: 'info', text: 'Isi sudah penuh. Timbang kardus dan isi beratnya.' })
+  assert.deepEqual(scan(state, OWN_BARCODE).notice, { tone: 'info', text: 'Timbang dan isi berat dulu, lalu scan label ini.' })
+})
+
+test('scan label kardus lain di langkah tutup meminta pindah kardus fisik, label sendiri menutup', () => {
+  assert.deepEqual(closeLabel(closing, { kind: 'carton-barcode', barcode: OWN_BARCODE }), { kind: 'close' })
+  assert.deepEqual(closeLabel(closing, { kind: 'carton-code', code: 'CNTG-26-0001-001' }), { kind: 'close' })
+  assert.deepEqual(closeLabel(closing, { kind: 'carton-barcode', barcode: OTHER_BARCODE }), { kind: 'retarget', labelText: OTHER_BARCODE })
+  assert.deepEqual(closeLabel(closing, { kind: 'po', text: 'PO0018CNTGFLEXO2026' }), { kind: 'notice', text: CLOSE_LABEL })
+  assert.deepEqual(scan(closing, 'PO001CNTGFLEXO2026').notice, { tone: 'error', text: CLOSE_LABEL })
+  assert.deepEqual(scan(closing, '8992005050024').notice, { tone: 'info', text: 'Kardus sudah penuh. Tutup kardus, lalu scan labelnya.' })
+  assert.equal(scan(closing, OTHER_BARCODE), closing)
+  const saving = scan(closing, OWN_BARCODE)
+  assert.deepEqual([saving.phase, saving.closing, stationStep(saving, true)], ['saving', OWN_BARCODE, 6])
+})
+
+test('pindah kardus fisik: kardus dan openId baru, hitungan dan berat tetap, lalu langsung menyimpan', () => {
+  const physical = { ...carton, id: 'k2', index: 2, code: 'CNTG-26-0001-002', barcode: OTHER_BARCODE }
+  const moved = stationReducer(closing, { type: 'retargeted', openId: 'o2', carton: physical, labelText: OTHER_BARCODE })
+  assert.deepEqual([moved.phase, moved.openId, moved.carton?.index, moved.scanned, moved.weightGrams, moved.closing], ['saving', 'o2', 2, 2, 12550, OTHER_BARCODE])
+})
+
+test('timbang, ubah berat, menyimpan menolak scan, batal menjaga Terakhir tersimpan', () => {
+  let state: StationState = { ...INITIAL_STATION, phase: 'weigh', carton, openId: 'o1', scanned: 2 }
+  state = stationReducer(state, { type: 'weighed', grams: 12550 })
+  assert.deepEqual([state.phase, state.weightGrams, stationStep(state, true)], ['close', 12550, 5])
+  assert.equal(stationReducer(state, { type: 'edit-weight' }).phase, 'weigh')
+  const saving = scan(state, OWN_BARCODE)
+  assert.equal(scan(saving, '8992005050024'), saving)
+  const cancelled = stationReducer({ ...saving, lastSaved: { number: 'X', index: 2, total: 3 } }, { type: 'cancelled' })
+  assert.deepEqual([cancelled.phase, cancelled.carton, cancelled.lastSaved], ['idle', null, { number: 'X', index: 2, total: 3 }])
+})
+
+test('tersimpan: jendela sukses dengan kardus berikutnya, atau PO selesai', () => {
+  const savingState = scan(closing, OWN_BARCODE)
+  const next = stationReducer(savingState, { type: 'saved', message: 'Kardus 1 dari 2 tersimpan.', next: 'Berikutnya: Kardus 2/2 · scan NOMOR PO', poDone: false })
+  assert.deepEqual(next.saved, { title: 'KARDUS 1/2 TERSIMPAN', detail: 'PO.001/CNTG/FLEXO/2026 · 2 pcs · 12.550 gram · Selesai packing', next: 'Berikutnya: Kardus 2/2 · scan NOMOR PO', poDone: false })
+  assert.deepEqual([next.phase, next.carton, next.lastSaved, next.notice], ['idle', null, { number: 'PO.001/CNTG/FLEXO/2026', index: 1, total: 2 }, { tone: 'success', text: 'Kardus 1 dari 2 tersimpan.' }])
+  const done = stationReducer(savingState, { type: 'saved', message: 'Kardus 2 dari 2 tersimpan.', next: null, poDone: true })
+  assert.equal(done.saved?.title, 'KARDUS 1/2 TERSIMPAN · PO SELESAI')
+  assert.deepEqual([done.saved?.detail, done.saved?.next], ['PO.001/CNTG/FLEXO/2026 · semua kardus Selesai packing', 'Scan barcode NOMOR PO lain untuk lanjut'])
+  assert.equal(stationReducer(next, { type: 'clear-saved' }).saved, null)
+  assert.equal(stationReducer(next, { type: 'opened', openId: 'o3', carton }).saved, null)
+})
+
+test('kardus berikutnya untuk jendela sukses: isi penuh dulu, PO selesai bila sisanya selesai', () => {
+  assert.deepEqual(savedNext(carton), { next: 'Berikutnya: Kardus 2/2 · scan NOMOR PO', poDone: false })
+  const three = { ...carton, total: 3, poCartons: [{ index: 1, status: 'packing' as const, qty: 2, scanned: null }, { index: 2, status: 'packing' as const, qty: 2, scanned: null }, { index: 3, status: 'belum' as const, qty: 1, scanned: null }] }
+  assert.deepEqual(savedNext(three), { next: 'Berikutnya: kardus berikutnya · scan NOMOR PO', poDone: false })
+  assert.deepEqual(savedNext({ ...carton, poCartons: [carton.poCartons[0]!, { index: 2, status: 'selesai', qty: 2, scanned: 2 }] }), { next: null, poDone: true })
+})
+
+test('rekaman putus: scan pcs dan tutup ditolak sampai kardus dibatalkan', () => {
+  let state = stationReducer(scanning(), { type: 'recording-broken' })
+  assert.deepEqual([state.broken, state.notice], [true, { tone: 'error', text: RECORDING_STOPPED }])
+  const after = scan(state, '8992005050024')
+  assert.deepEqual([after.scanned, after.notice?.text], [0, RECORDING_STOPPED])
+  state = { ...state, phase: 'close', scanned: 2, weightGrams: 12550 }
+  assert.deepEqual([scan(state, OWN_BARCODE).phase, scan(state, OWN_BARCODE).notice?.text], ['close', RECORDING_STOPPED])
+  assert.equal(stationReducer(state, { type: 'clear-notice' }).notice?.text, RECORDING_STOPPED)
+  assert.equal(stationReducer(state, { type: 'cancelled' }).broken, false)
+})

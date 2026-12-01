@@ -1,0 +1,61 @@
+export type DirectoryLike = {
+  getDirectoryHandle(name: string, options: { create: boolean }): Promise<DirectoryLike>
+  getFileHandle(name: string, options: { create: boolean }): Promise<{ createWritable(): Promise<{ write(data: Blob | string): Promise<void>; close(): Promise<void> }> }>
+}
+
+export type RecordingFolder = { handle: FileSystemDirectoryHandle; device: { id: string; name: string } }
+
+const DATABASE = 'bluecore-packing'
+const STORE = 'folder'
+const KEY = 'current'
+
+const openStore = (): Promise<IDBDatabase> =>
+  new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE, 1)
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+
+const inStore = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const database = await openStore()
+  return new Promise((resolve, reject) => {
+    const request = work(database.transaction(STORE, mode).objectStore(STORE))
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+export const folderSupported = (): boolean => typeof window !== 'undefined' && 'showDirectoryPicker' in window
+
+export const loadFolder = async (): Promise<RecordingFolder | null> => (await inStore<RecordingFolder | undefined>('readonly', store => store.get(KEY))) ?? null
+
+export const chooseFolder = async (deviceName: string): Promise<RecordingFolder> => {
+  const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
+  const previous = await loadFolder()
+  const folder: RecordingFolder = { handle, device: { id: previous?.device.id ?? crypto.randomUUID(), name: deviceName.trim() } }
+  await inStore('readwrite', store => store.put(folder, KEY))
+  return folder
+}
+
+export const folderReady = async (folder: RecordingFolder, ask: boolean): Promise<boolean> => {
+  if ((await folder.handle.queryPermission({ mode: 'readwrite' })) === 'granted') return true
+  return ask && (await folder.handle.requestPermission({ mode: 'readwrite' })) === 'granted'
+}
+
+export const hashBlob = async (blob: Blob): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+
+export const writeRecording = async (root: DirectoryLike, path: string, video: Blob, sidecar: Record<string, unknown>): Promise<void> => {
+  const parts = path.split('/')
+  const fileName = parts.pop() ?? path
+  let directory = root
+  for (const part of parts) directory = await directory.getDirectoryHandle(part, { create: true })
+  const write = async (name: string, data: Blob | string) => {
+    const writable = await (await directory.getFileHandle(name, { create: true })).createWritable()
+    await writable.write(data)
+    await writable.close()
+  }
+  await write(fileName, video)
+  await write(fileName.replace(/\.webm$/, '.json'), JSON.stringify(sidecar, null, 2))
+}

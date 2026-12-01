@@ -1,0 +1,15 @@
+@media (max-width: 760px) {
+  .op-data-table th:last-child,
+  .op-data-table td:last-child {
+    position: sticky;
+    right: 0;
+  }
+
+  .op-data-table th:last-child {
+    background: var(--subtle, #f9f9f9);
+  }
+
+  .op-data-table td:last-child {
+    background: var(--card);
+  }
+}

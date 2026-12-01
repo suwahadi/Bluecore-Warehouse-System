@@ -1,0 +1,56 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PERMISSION_KEYS, PERMISSIONS, permissionNeedsStepUp, permissionsFor, roleHas } from '@/domain/permissions'
+import { ROLES } from '@/domain/roles'
+
+const phaseOne = PERMISSION_KEYS.filter(key => key.startsWith('user.') || key.startsWith('producer.') || key.startsWith('station.') || ['session.manage', 'audit.read', 'role.read'].includes(key))
+
+test('staf hanya mendapat beranda, picking, checking, dan packing', () => {
+  assert.deepEqual(permissionsFor('staff').sort(), ['floor.checking', 'floor.packing', 'floor.picking', 'home.view'])
+})
+
+test('staf tidak memegang satu pun izin pengelolaan tahap 1', () => {
+  for (const key of phaseOne) assert.equal(roleHas('staff', key), false, key)
+})
+
+test('superadmin mengelola akun, produsen, sesi, audit, dan peran, tetapi tidak stasiun', () => {
+  const granted = phaseOne.filter(key => roleHas('superadmin', key)).sort()
+  assert.deepEqual(granted, ['audit.read', 'producer.manage', 'producer.read', 'role.read', 'session.manage', 'user.manage', 'user.read'])
+})
+
+test('admin mengelola akun, sesi, dan stasiun produsennya, tanpa produsen dan audit', () => {
+  const granted = phaseOne.filter(key => roleHas('admin', key)).sort()
+  assert.deepEqual(granted, ['role.read', 'session.manage', 'station.manage', 'station.read', 'user.manage', 'user.read'])
+})
+
+test('superadmin hanya membaca data operasional dan tidak bekerja di lantai gudang', () => {
+  for (const key of ['stock.manage', 'production.manage', 'floor.picking', 'floor.packing', 'approval.manage']) assert.equal(roleHas('superadmin', key), false, key)
+  for (const key of ['stock.read', 'purchase.read', 'video.read']) assert.equal(roleHas('superadmin', key), true, key)
+})
+
+test('izin yang tidak dikenal selalu ditolak untuk semua peran', () => {
+  for (const role of ROLES) {
+    assert.equal(roleHas(role, 'user.delete'), false)
+    assert.equal(roleHas(role, ''), false)
+    assert.equal(roleHas(role, 'toString'), false)
+  }
+})
+
+test('tidak ada izin yang memaksa konfirmasi password untuk setiap pemakaian; simpan sumber data meminta step-up di rutenya', () => {
+  assert.deepEqual(PERMISSION_KEYS.filter(permissionNeedsStepUp), [])
+})
+
+test('menghubungkan sumber data masuk tahap 1, khusus Superadmin', () => {
+  assert.deepEqual(PERMISSIONS['data.manage'], { label: 'Menghubungkan sumber data sistem', phase: 1, roles: ['superadmin'], stepUp: false })
+})
+
+test('izin PO fase 1: baca untuk Superadmin dan Admin, kelola untuk Superadmin, produksi untuk Admin', () => {
+  assert.deepEqual([PERMISSIONS['purchase.read'].phase, [...PERMISSIONS['purchase.read'].roles]], [1, ['superadmin', 'admin']])
+  assert.deepEqual([PERMISSIONS['purchase.manage'].label, [...PERMISSIONS['purchase.manage'].roles]], ['Membuat, mengubah, dan menghapus PO', ['superadmin']])
+  assert.deepEqual([PERMISSIONS['production.manage'].label, [...PERMISSIONS['production.manage'].roles]], ['Mengisi tanggal produksi dan mencetak label kardus', ['admin']])
+})
+
+test('floor.packing masuk fase 1 untuk Admin dan Staf', () => {
+  assert.equal(PERMISSIONS['floor.packing'].phase, 1)
+  assert.deepEqual([...PERMISSIONS['floor.packing'].roles], ['admin', 'staff'])
+})

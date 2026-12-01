@@ -1,0 +1,224 @@
+import { z } from 'zod'
+import { ACCOUNT_STATUSES } from '@/domain/account'
+import { USERNAME_PATTERN, USERNAME_RULE } from '@/domain/credentials'
+import { normalizePhone, PHONE_RULE } from '@/domain/phone'
+import { ROLES } from '@/domain/roles'
+
+const NO_CONTROL_CHARS = /^[^\p{Cc}\p{Cf}]*$/u
+const SECRET_MAX = 512
+
+const personName = z
+  .string({ error: 'Nama wajib diisi.' })
+  .trim()
+  .min(2, 'Nama minimal 2 karakter.')
+  .max(80, 'Nama maksimal 80 karakter.')
+  .regex(NO_CONTROL_CHARS, 'Nama berisi karakter yang tidak diizinkan.')
+
+const reason = z
+  .string({ error: 'Alasan wajib diisi.' })
+  .trim()
+  .min(3, 'Alasan minimal 3 karakter.')
+  .max(200, 'Alasan maksimal 200 karakter.')
+  .regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.')
+
+const email = z
+  .email('Format email tidak valid.')
+  .max(254)
+  .transform(value => value.toLowerCase())
+
+const phone = z
+  .string({ error: PHONE_RULE })
+  .max(32, PHONE_RULE)
+  .refine(value => normalizePhone(value) !== null, PHONE_RULE)
+  .transform(value => normalizePhone(value) ?? value)
+
+const username = z.string({ error: 'Username wajib diisi.' }).trim().toLowerCase().regex(USERNAME_PATTERN, USERNAME_RULE)
+const secret = (label: string) => z.string({ error: `${label} wajib diisi.` }).max(SECRET_MAX, `${label} terlalu panjang.`)
+
+const entityId = z.uuid('ID tidak valid.')
+const version = z.number({ error: 'Versi data wajib dikirim.' }).int().min(1)
+const role = z.enum(ROLES, { error: 'Peran tidak dikenal.' })
+const activeStatus = z.enum(['active', 'inactive'])
+
+export const loginBody = z.strictObject({
+  username: z.string({ error: 'Isi username dan password.' }).max(64),
+  password: secret('Password'),
+})
+
+export const changePasswordBody = z.strictObject({
+  currentPassword: secret('Password saat ini'),
+  newPassword: secret('Password baru'),
+})
+
+export const stepUpBody = z.strictObject({ password: secret('Password') })
+
+const producerName = z.string({ error: 'Nama produsen wajib diisi.' }).trim().min(2, 'Nama produsen minimal 2 karakter.').max(80, 'Nama produsen maksimal 80 karakter.').regex(NO_CONTROL_CHARS)
+
+const producerCode = z
+  .string({ error: 'Kode produsen wajib diisi.' })
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{4}$/, 'Kode produsen tepat 4 huruf, misalnya CNTG.')
+const manufacturerNo = z.int('Nomor manufacturer 1 sampai 99.').min(1, 'Nomor manufacturer 1 sampai 99.').max(99, 'Nomor manufacturer 1 sampai 99.').nullable()
+const labelName = z
+  .string()
+  .trim()
+  .max(60, 'Nama di label maksimal 60 karakter.')
+  .regex(NO_CONTROL_CHARS, 'Nama di label berisi karakter yang tidak diizinkan.')
+  .transform(value => value || null)
+  .nullable()
+
+export const createProducerBody = z.strictObject({
+  code: producerCode,
+  name: producerName,
+  manufacturerNo: manufacturerNo.optional(),
+  labelName: labelName.optional(),
+})
+
+export const updateProducerBody = z
+  .strictObject({
+    version,
+    code: producerCode.optional(),
+    name: producerName.optional(),
+    status: activeStatus.optional(),
+    manufacturerNo: manufacturerNo.optional(),
+    labelName: labelName.optional(),
+  })
+  .refine(value => Object.entries(value).some(([key, item]) => key !== 'version' && item !== undefined), { message: 'Tidak ada data yang diubah.' })
+
+export const createUserBody = z.strictObject({
+  name: personName,
+  username,
+  password: secret('Password'),
+  role,
+  producerId: entityId.nullable().optional(),
+  email: email.nullable().optional(),
+  phone: phone.nullable().optional(),
+  defaultStationId: entityId.nullable().optional(),
+  status: z.enum(['active', 'invited']).default('active'),
+})
+
+export const updateUserBody = z
+  .strictObject({
+    version,
+    name: personName.optional(),
+    username: username.optional(),
+    email: email.nullable().optional(),
+    phone: phone.nullable().optional(),
+    defaultStationId: entityId.nullable().optional(),
+  })
+  .refine(value => [value.name, value.username, value.email, value.phone, value.defaultStationId].some(field => field !== undefined), {
+    message: 'Tidak ada data yang diubah.',
+  })
+
+export const changeRoleBody = z.strictObject({ version, role, producerId: entityId.nullable().optional(), reason })
+
+export const resetPasswordBody = z.strictObject({ password: secret('Password'), reason })
+
+export const statusChangeBody = z.strictObject({ version, reason })
+
+export const reasonBody = z.strictObject({ reason })
+
+const stationName = z.string().trim().min(2, 'Nama stasiun minimal 2 karakter.').max(40, 'Nama stasiun maksimal 40 karakter.').regex(NO_CONTROL_CHARS)
+
+export const createStationBody = z.strictObject({ name: stationName.optional() })
+
+export const updateStationBody = z
+  .strictObject({ version, name: stationName.optional(), status: activeStatus.optional() })
+  .refine(value => value.name !== undefined || value.status !== undefined, { message: 'Tidak ada data yang diubah.' })
+
+const limit = z.coerce.number().int().min(1).max(100).default(25)
+const cursor = z.string().max(200).optional()
+
+export const listUsersQuery = z.strictObject({
+  q: z.string().trim().max(80).optional(),
+  role: role.optional(),
+  status: z.enum(ACCOUNT_STATUSES).optional(),
+  producerId: entityId.optional(),
+  cursor,
+  limit,
+})
+
+export const auditQuery = z.strictObject({
+  action: z.string().max(64).optional(),
+  outcome: z.enum(['success', 'denied', 'failed']).optional(),
+  actorUserId: entityId.optional(),
+  targetType: z.string().max(32).optional(),
+  targetId: z.string().max(64).optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+  cursor,
+  limit,
+})
+
+export const auditExportQuery = auditQuery.omit({ cursor: true, limit: true })
+
+export const idParam = entityId
+
+export const noteBody = z.strictObject({
+  note: z.string().trim().max(200, 'Catatan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.').nullable().optional(),
+})
+
+export const lotsBody = z.strictObject({
+  lots: z.array(z.strictObject({ producedOn: z.string().max(10), seq: z.int(), from: z.int() })).max(99, 'Paling banyak 99 batch.'),
+})
+
+const poInputShape = {
+  producerId: z.string().max(36),
+  number: z.string().max(100),
+  issued: z.string().max(10),
+  planned: z.string().max(10),
+  deadline: z.string().max(10),
+  ean13: z.string().max(13),
+  qty: z.int(),
+}
+
+export const poCreateBody = z.strictObject({ ...poInputShape, ...noteBody.shape })
+
+export const poCheckBody = z.strictObject({ ...poInputShape, editId: z.string().max(36).nullable() })
+
+export const poEditBody = z.strictObject({ ...poInputShape, reason })
+
+export const unpackBody = z.strictObject({ reason: z.string().max(300, 'Alasan maksimal 300 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'), packedAt: z.string().max(40) })
+
+export const batchLabelsBody = z.strictObject({ size: z.enum(['kecil', 'besar']), requestId: z.string().max(36).optional() })
+
+export const reprintRequestBody = z.strictObject({
+  kind: z.enum(['label', 'batch']),
+  index: z.int().optional(),
+  reason: z.string().max(120, 'Alasan maksimal 120 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
+})
+
+export const reprintDecisionBody = z.strictObject({
+  version,
+  approve: z.boolean(),
+  note: z.string().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
+})
+
+export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai']).optional() })
+
+export const printBody = z.union([z.strictObject({ from: z.int(), to: z.int() }), z.strictObject({ index: z.int(), requestId: z.string().max(36) })])
+
+export const packingOpenBody = z.strictObject({ text: z.string().max(120) })
+
+export const openIdBody = z.strictObject({ openId: z.string().max(36) })
+
+export const holdBody = z.strictObject({ openId: z.string().max(36), qty: z.int(), reason: z.string().max(200).regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.') })
+
+export const cancelPackingBody = z.strictObject({ openId: z.string().max(36), scanned: z.int().min(0), lack: z.boolean() })
+
+const recordingBody = z.strictObject({
+  id: z.string().max(36),
+  path: z.string().max(200),
+  bytes: z.int(),
+  durationMs: z.int(),
+  sha256: z.string().max(64),
+  startedAt: z.string().max(40),
+  endedAt: z.string().max(40),
+  audio: z.boolean(),
+  device: z.strictObject({ id: z.string().max(60), name: z.string().max(60) }),
+})
+
+export const closeCartonBody = z.strictObject({ openId: z.string().max(36), scanned: z.int().min(0), weightGrams: z.int(), recording: recordingBody, labelText: z.string().max(40) })
+
+export const retargetBody = z.strictObject({ openId: z.string().max(36), labelText: z.string().max(40) })

@@ -1,0 +1,20 @@
+.app-sidebar .nav-po a,.app-sidebar .nav-po a[data-active=true]{font-weight:700;color:#2b2100!important;background:#ffd75e!important}
+.app-sidebar .nav-po a:hover{background:#ffe48f!important}
+html body .app-sidebar .nav-po a,html body .app-sidebar .nav-po a *{color:#2b2100!important}
+.sidebar-create-po{color:#2b2100;background:#ffd75e;border-radius:8px;justify-content:center;align-items:center;gap:8px;width:100%;min-height:44px;margin-bottom:8px;font-size:14px;font-weight:700;display:flex}
+.sidebar-create-po:hover{background:#ffe48f}
+.sidebar-create-po:focus-visible{outline-offset:2px;outline:3px solid #fff}
+.info-tip{vertical-align:middle;letter-spacing:0;text-transform:none;align-items:center;margin-left:6px;font-size:14px;font-weight:400;display:inline-flex;position:relative}
+.info-tip-button{color:#024c90;cursor:help;background:#eaf2fb;border:1px solid #9cc0e5;border-radius:999px;place-items:center;width:22px;height:22px;min-height:0;padding:0;display:inline-grid}
+.info-tip-button:hover,.info-tip-button[aria-expanded=true]{color:#fff;background:#024c90;border-color:#024c90}
+.info-tip-button:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+.info-tip-pop{z-index:60;color:#fff;text-align:left;white-space:normal;background:#12283b;border-radius:8px;flex-direction:column;gap:2px;width:max-content;max-width:min(280px,80vw);padding:8px 12px;font-size:13px;font-weight:400;line-height:18px;display:flex;position:absolute;top:calc(100% + 8px);left:50%;transform:translate(-50%);box-shadow:0 8px 24px #12283b33}
+.info-tip-pop b{font-size:13px;font-weight:700}
+[data-theme=dark] .info-tip-button{color:#e1edf8;background:#1e3953;border-color:#2c4c6c}
+.info-tip-pop b{display:block}
+.side-legend{border-top:1px solid #ffffff1f;flex-direction:column;gap:6px;margin:8px 12px 0;padding:12px 0 0;display:flex}
+.side-legend-title{letter-spacing:1.5px;color:#a9b8c6;margin:0 0 2px 12px;font-size:12px;font-weight:700}
+.side-legend ul{flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;display:flex}
+.side-legend li{color:#dbe5ee;border-radius:8px;justify-content:space-between;align-items:center;gap:8px;min-height:32px;padding:0 12px;font-size:14px;display:flex}
+.side-legend .info-tip-pop{top:50%;left:auto;right:calc(100% + 8px);transform:translateY(-50%)}
+.info-tip-pop,.side-legend .info-tip-pop{z-index:1000;position:fixed;right:auto;transform:translateY(-50%)}

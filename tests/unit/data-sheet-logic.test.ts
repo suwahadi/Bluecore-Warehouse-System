@@ -1,0 +1,40 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { clampWidth, nextSort, readStored, sortRows, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
+
+test('klik kolom: urut naik, lalu turun, lalu kembali naik', () => {
+  assert.deepEqual(nextSort(null, 'status'), { key: 'status', direction: 'asc' })
+  assert.deepEqual(nextSort({ key: 'status', direction: 'asc' }, 'status'), { key: 'status', direction: 'desc' })
+  assert.deepEqual(nextSort({ key: 'status', direction: 'desc' }, 'status'), { key: 'status', direction: 'asc' })
+  assert.deepEqual(nextSort({ key: 'status', direction: 'desc' }, 'nama'), { key: 'nama', direction: 'asc' })
+})
+
+test('urutan angka dan teks seperti prototipe: angka numerik, teks id dengan angka alami', () => {
+  const rows = [{ name: 'PO.0010' }, { name: 'PO.002' }, { name: 'PO.001' }]
+  assert.deepEqual(
+    sortRows(rows, row => row.name, 'asc').map(row => row.name),
+    ['PO.001', 'PO.002', 'PO.0010'],
+  )
+  assert.deepEqual(
+    sortRows([{ n: 10 }, { n: 2 }, { n: 33 }], row => row.n, 'desc').map(row => row.n),
+    [33, 10, 2],
+  )
+})
+
+test('lebar kolom dibatasi 56 sampai 640 px', () => {
+  assert.equal(clampWidth(10), 56)
+  assert.equal(clampWidth(700), 640)
+  assert.equal(clampWidth(200), 200)
+})
+
+test('kolom bawaan tersembunyi dan kolom yang diurutkan selalu tampil', () => {
+  const keys = ['status', 'no', 'number', 'producer', 'planned', 'issued', 'deadline', 'product', 'variant', 'code', 'sku', 'ean13', 'qty', 'perBox', 'cartons', 'packed', 'left', 'barcode']
+  assert.equal(visibleColumns(keys, ['planned', 'sku', 'left'], null).length, 15)
+  assert.ok(visibleColumns(keys, ['planned', 'sku', 'left'], 'planned').includes('planned'))
+  assert.deepEqual(visibleColumns(['a', 'b'], ['a', 'b'], null), ['a', 'b'])
+})
+
+test('penyimpanan browser yang tidak tersedia memberi null tanpa galat', () => {
+  assert.equal(readStored('bluecore-uji'), null)
+  writeStored('bluecore-uji', [1, 2])
+})

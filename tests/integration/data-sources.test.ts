@@ -1,0 +1,181 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { asc, eq, sql } from 'drizzle-orm'
+import { AppError } from '@/domain/errors'
+import type { SourceKind } from '@/domain/sources/versions'
+import type { RequestMeta } from '@/server/audit'
+import { db } from '@/server/db/client'
+import { dataImports, dataSourceVersions, producers, productCodes, purchaseOrders } from '@/server/db/schema'
+import { applyImport, listSources, productCodeView, restorePreview, restoreVersion, startImport } from '@/server/services/data-source-service'
+import { loadSession, type AuthContext } from '@/server/sessions'
+import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, PRICE, type SourceFile } from '../support/source-files'
+import { buildXlsx } from '../support/xlsx'
+import { signedIn, superadminWithStepUp } from './flows'
+import { auditCount, createProducer, useTestDatabase } from './harness'
+
+useTestDatabase()
+
+const meta: RequestMeta = { requestId: '00000000-0000-4000-8000-000000000001', ip: '10.0.0.5', userAgent: 'integration-test' }
+
+const superadmin = async (): Promise<AuthContext> => {
+  const account = await superadminWithStepUp('Superadmin Data')
+  const ctx = await loadSession(account.cookie)
+  assert.ok(ctx)
+  return ctx
+}
+
+const importAndApply = async (ctx: AuthContext, source: SourceKind, file: SourceFile) => {
+  const review = await startImport(ctx, source, file)
+  assert.deepEqual(review.problems, [])
+  return applyImport(ctx, source, review.id, null, meta)
+}
+
+const purchaseOrderCount = async (): Promise<number> => {
+  const [row] = await db().select({ total: sql<number>`count(*)`.mapWith(Number) }).from(purchaseOrders)
+  return row?.total ?? 0
+}
+
+test('urutan impor bebas: EAN-13 dulu lalu Kode Produk tetap menghasilkan kode', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'ean', eanFile())
+  assert.equal((await productCodeView()).items.find(item => item.name === 'Probiomax')?.code, null)
+  await importAndApply(ctx, 'kode', kodeFile())
+  assert.equal((await productCodeView()).items.find(item => item.name === 'Probiomax')?.code, 'PX')
+})
+
+test('cek nomor manufacturer produsen: belum diisi dan tidak ada di daftar ditulis berbeda', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'kode', kodeFile())
+  await createProducer('KOSO', 'Produsen Tanpa Nomor')
+  const unknown = await createProducer('LAIN', 'Produsen Nomor Lain')
+  await db().update(producers).set({ manufacturerNo: 99 }).where(eq(producers.id, unknown))
+  const { warnings } = await productCodeView()
+  assert.ok(warnings.includes('Produsen Tanpa Nomor: nomor manufacturer belum diisi'))
+  assert.ok(warnings.includes('Produsen Nomor Lain: nomor manufacturer 99 tidak ada di daftar Kode Manufacturer'))
+})
+
+test('Master PO tersimpan dan dicocokkan, impor identik ditahan, perubahan deadline terhitung', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()]] as const) await importAndApply(ctx, source, file)
+  const summary = await importAndApply(ctx, 'po', masterPoFile())
+  assert.deepEqual([summary.active?.n, summary.active?.origin], [1, 'impor'])
+  const rows = await db().select().from(purchaseOrders)
+  const probiomax = rows.find(row => row.product === 'Probiomax')
+  assert.deepEqual([probiomax?.productCode, probiomax?.perBox, probiomax?.box, probiomax?.issues], ['PX', 15, 'Kardus L', []])
+  assert.deepEqual(rows.find(row => row.product === 'Maxicure')?.issues, ['Produk belum cocok dengan master'])
+  assert.ok((await startImport(ctx, 'po', masterPoFile())).problems.includes('Isinya sama dengan versi yang sekarang dipakai.'))
+  const changed = CANTIGA_ORDERS.map((order, index) => (index === 0 ? { ...order, deadline: order.deadline + 1 } : order))
+  const changedReview = await startImport(ctx, 'po', masterPoFile(changed))
+  assert.deepEqual([changedReview.summary, changedReview.rowCount], ['0 baru, 1 berubah, 0 hilang', 2])
+  assert.equal(await auditCount('data_source.imported'), 4)
+})
+
+test('EAN-13 baru tanpa produk sebuah PO: peringatan menyebut nomor PO yang menjadi Perlu review', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()], ['po', masterPoFile()]] as const) await importAndApply(ctx, source, file)
+  const withoutProbiomax = {
+    name: 'Master EAN-13 v2.xlsx',
+    bytes: buildXlsx({
+      'ALL BARCODE': [
+        [null, 'No', 'Brand', 'Manufacture', 'Category', 'Nama Product', 'Size', 'Kode (Negara)', 'KODE BARCODE'],
+        [null, 1, 'Bluecore', 'Sri Jaya', 'Supplemen', 'Max Oil', '100 ml', 899, '899-1-001-0100-1'],
+      ],
+    }),
+  }
+  const review = await startImport(ctx, 'ean', withoutProbiomax)
+  assert.ok(review.warnings.includes('1 PO menjadi Perlu review (Produk belum cocok dengan master): PO.001/CNTG/FLEXO/2026.'), review.warnings.join(' | '))
+  assert.ok(!review.warnings.some(warning => warning.includes('PO.002/CNTG/FLEXO/2026')))
+})
+
+test('urutan PO di tabel kerja mengikuti urutan di versi Master PO', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  await importAndApply(ctx, 'po', masterPoFile([...CANTIGA_ORDERS].reverse()))
+  const rows = await db().select({ number: purchaseOrders.number }).from(purchaseOrders).orderBy(asc(purchaseOrders.position))
+  assert.deepEqual(rows.map(row => row.number), ['PO.002/CNTG/FLEXO/2026', 'PO.001/CNTG/FLEXO/2026'])
+})
+
+test('PO yang tidak ada di file baru tetap ada di tabel PO', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  await importAndApply(ctx, 'po', masterPoFile())
+  const review = await startImport(ctx, 'po', masterPoFile(CANTIGA_ORDERS.slice(1)))
+  assert.ok(review.warnings.includes('1 PO tidak ada di file ini dan tetap dipakai: PO.001/CNTG/FLEXO/2026. Hapus lewat Hapus PO bila memang batal.'))
+  await applyImport(ctx, 'po', review.id, null, meta)
+  assert.equal(await purchaseOrderCount(), 2)
+})
+
+test('angka harga tidak tersimpan di versi, hasil periksa, maupun tabel PO', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  await importAndApply(ctx, 'po', masterPoFile())
+  await startImport(ctx, 'po', masterPoFile(CANTIGA_ORDERS.slice(0, 1)))
+  const stored = JSON.stringify([await db().select().from(dataSourceVersions), await db().select().from(dataImports), await db().select().from(purchaseOrders)])
+  assert.doesNotMatch(stored, new RegExp(String(PRICE)))
+})
+
+test('dua impor dari versi yang sama: simpan kedua ditolak', async () => {
+  const ctx = await superadmin()
+  const first = await startImport(ctx, 'kode', kodeFile())
+  const second = await startImport(ctx, 'kode', kodeFile([['AG', 'AminoGrow']], 'Kode v2.xlsm'))
+  await applyImport(ctx, 'kode', first.id, null, meta)
+  await assert.rejects(applyImport(ctx, 'kode', second.id, null, meta), /Sumber ini baru diubah. Tutup, lalu periksa lagi./)
+  assert.equal((await listSources()).find(item => item.source === 'kode')?.active?.label, 'Kode.xlsm')
+})
+
+test('dua sumber berbeda disimpan bersamaan: tabel PO mengikuti versi aktif keduanya', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()], ['po', masterPoFile()]] as const) await importAndApply(ctx, source, file)
+  const morePcs = CANTIGA_ORDERS.map((order, index) => (index === 0 ? { ...order, qty: 500 } : order))
+  const poReview = await startImport(ctx, 'po', masterPoFile(morePcs))
+  const kodeReview = await startImport(ctx, 'kode', kodeFile([['AG', 'AminoGrow']], 'Kode v2.xlsm'))
+  await Promise.all([applyImport(ctx, 'po', poReview.id, null, meta), applyImport(ctx, 'kode', kodeReview.id, null, meta)])
+  const probiomax = (await db().select().from(purchaseOrders)).find(row => row.number === 'PO.001/CNTG/FLEXO/2026')
+  assert.equal(probiomax?.qty, 500)
+  assert.ok((await db().select().from(productCodes)).some(row => row.code === 'AG'))
+})
+
+test('hasil periksa kedaluwarsa setelah 30 menit', async () => {
+  const ctx = await superadmin()
+  const started = new Date()
+  const review = await startImport(ctx, 'kode', kodeFile(), started)
+  await assert.rejects(applyImport(ctx, 'kode', review.id, null, meta, new Date(started.getTime() + 31 * 60 * 1000)), /Hasil periksa sudah kedaluwarsa. Unggah file lagi./)
+})
+
+test('pulihkan versi membuat versi baru berasal pulihkan', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'kode', kodeFile())
+  await importAndApply(ctx, 'kode', kodeFile([['AG', 'AminoGrow']], 'Kode v2.xlsm'))
+  const restored = await restoreVersion(ctx, 'kode', 1, 'Salah unggah', meta)
+  assert.deepEqual([restored.active?.n, restored.active?.origin, restored.active?.label], [3, 'pulihkan', 'Pulihan versi 1: Kode.xlsm'])
+  assert.equal(await auditCount('data_source.restored'), 1)
+})
+
+test('simpan tanpa konfirmasi password ditolak', async () => {
+  const account = await signedIn('superadmin', 'Superadmin Tanpa Step Up')
+  const ctx = await loadSession(account.cookie)
+  assert.ok(ctx)
+  const review = await startImport(ctx, 'kode', kodeFile())
+  await assert.rejects(applyImport(ctx, 'kode', review.id, null, meta), (error: unknown) => error instanceof AppError && error.code === 'STEP_UP_REQUIRED')
+})
+
+test('file yang punya masalah tidak bisa disimpan', async () => {
+  const ctx = await superadmin()
+  const review = await startImport(ctx, 'po', masterPoFile())
+  assert.ok(review.problems.length > 0)
+  await assert.rejects(applyImport(ctx, 'po', review.id, null, meta), /Belum bisa disimpan./)
+})
+
+test('pratinjau pulihkan menampilkan perbedaan dan masalah sebelum password diminta', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'kode', kodeFile())
+  await importAndApply(ctx, 'kode', kodeFile([['AG', 'AminoGrow']], 'Kode v2.xlsm'))
+  const preview = await restorePreview('kode', 1)
+  assert.notEqual(preview.summary, 'Tidak ada perbedaan')
+  assert.ok(preview.totals.added + preview.totals.changed + preview.totals.removed > 0)
+  assert.deepEqual(preview.problems, [])
+  assert.deepEqual((await restorePreview('kode', 2)).problems, ['Isinya sama dengan versi yang sekarang dipakai.'])
+})

@@ -1,0 +1,531 @@
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { AppError } from '@/domain/errors'
+import { cartonBarcode14 } from '@/domain/po/barcode'
+import type { BatchSize } from '@/domain/po/batch-sheet'
+import { sortReprints, type ReprintView } from '@/domain/po/reprint'
+import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
+import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
+import type { Lot, PeerLot } from '@/domain/po/lots'
+import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
+import { internalStatus, isLate, poChanges, shownStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
+import { isRawMaterial } from '@/domain/sources/master-po'
+import type { StoredOrder } from '@/domain/sources/types'
+import { orderKey } from '@/domain/sources/versions'
+import { recordAudit, type RequestMeta } from '../audit'
+import { db, type Executor } from '../db/client'
+import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellations, packingHolds, producers, productionJobs, products, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { requireStepUp } from '../guards'
+import type { AuthContext } from '../sessions'
+import { activateMasterPo, activeMasterPoOrders, lockActive } from './data-source-service'
+
+export const PO_LIST_LIMIT = 5000
+
+const CARTON_STATUS = { siap: 'Siap packing', packing: 'Dipacking', selesai: 'Selesai packing', terkirim: 'Terkirim' } as const
+
+type CartonStatus = (typeof CARTON_STATUS)[keyof typeof CARTON_STATUS]
+
+export type PoListItem = {
+  id: string
+  producer: { id: string; code: string; name: string }
+  no: number
+  number: string
+  origin: 'file' | 'aplikasi'
+  planned: string
+  issued: string
+  deadline: string
+  product: string
+  variant: string
+  code: string | null
+  sku: string
+  ean13: string | null
+  qty: number
+  perBox: number | null
+  box: string | null
+  cartons: { full: number; rest: number; total: number }
+  cartonsDone: number
+  cartonsLeft: number
+  status: ShownStatus
+  notes: string[]
+  late: boolean
+  producing: boolean
+}
+
+export type CartonRow = {
+  id: string | null
+  index: number
+  code: string | null
+  barcode: string | null
+  qty: number
+  bn: string | null
+  print: { by: string; count: number; reason: string | null; at: string } | null
+  status: CartonStatus | null
+  packing: CartonPacking | null
+  cancellations: Array<{ at: string; by: string; reason: string }>
+}
+
+export type CartonPacking = { by: string; done: boolean; weightGrams: number | null; at: string | null }
+
+export type PoDetail = PoListItem & {
+  manufacturerNo: number | null
+  job: { lots: Lot[]; cartons: CartonRow[] } | null
+  peerLots: PeerLot[]
+  numbers: { asked: number; packed: number; held: number; left: number }
+  changes: string[]
+  problems: string[]
+  lockState: 'none' | 'prepared' | 'printed'
+  sticker: { producerLabel: string }
+  packingNotes: string[]
+  batchLabels: BatchLabelPrint[]
+  reprints: ReprintView[]
+}
+
+type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: string; reason: string | null; barcode: string | null }
+
+type CartonRecord = { id: string; index: number; code: string; status: keyof typeof CARTON_STATUS; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
+
+export type BatchLabelPrint = { at: string; by: string; size: BatchSize }
+
+export type ReprintRecord = Omit<ReprintView, 'poId' | 'number' | 'producer'>
+
+export type PoJob = { id: string; snapshot: JobSnapshot; lots: Lot[]; version: number; cartons: CartonRecord[]; holds: HoldNote[]; lacks: LackNote[]; batchLabels: BatchLabelPrint[]; reprints: ReprintRecord[] }
+
+export type PoProducer = { id: string; code: string; name: string; labelName: string | null; manufacturerNo: number | null }
+
+export type PoState = {
+  row: typeof purchaseOrders.$inferSelect
+  producer: PoProducer
+  job: PoJob | null
+  current: JobSnapshot
+  totals: { full: number; rest: number; total: number }
+  problems: string[]
+  changes: string[]
+  printed: number
+  item: PoListItem
+}
+
+export const jakartaToday = (now: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+
+export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: string | null) => string): ReprintRecord => ({
+  id: row.id,
+  kind: row.kind,
+  label: row.label,
+  index: row.cartonIndex,
+  reason: row.reason,
+  by: nameOf(row.requestedBy),
+  at: row.requestedAt.toISOString(),
+  status: row.status,
+  decidedBy: row.decidedBy ? nameOf(row.decidedBy) : null,
+  decidedAt: row.decidedAt?.toISOString() ?? null,
+  note: row.decisionNote,
+  version: row.version,
+})
+
+export type PoScope = { producerId: string; number?: string }
+
+export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope): Promise<PoState[]> => {
+  const rows = await executor
+    .select()
+    .from(purchaseOrders)
+    .where(scope ? and(eq(purchaseOrders.producerId, scope.producerId), scope.number === undefined ? undefined : eq(purchaseOrders.number, scope.number)) : undefined)
+    .orderBy(asc(purchaseOrders.position))
+  const producerRows: PoProducer[] = await executor
+    .select({ id: producers.id, code: producers.code, name: producers.name, labelName: producers.labelName, manufacturerNo: producers.manufacturerNo })
+    .from(producers)
+  const jobRows = await executor
+    .select()
+    .from(productionJobs)
+    .where(scope ? and(eq(productionJobs.producerId, scope.producerId), scope.number === undefined ? undefined : eq(productionJobs.number, scope.number)) : undefined)
+  const jobIds = jobRows.map(job => job.id)
+  const cartonRows = await executor.select().from(cartons).where(scope ? inArray(cartons.jobId, jobIds) : undefined)
+  const cartonIds = cartonRows.map(carton => carton.id)
+  const printRows = await executor
+    .select({ cartonId: cartonPrints.cartonId, runId: cartonPrints.runId, printedAt: cartonPrints.printedAt, by: users.name, reason: cartonPrints.reason, barcode: cartonPrints.barcode })
+    .from(cartonPrints)
+    .innerJoin(users, eq(users.id, cartonPrints.printedBy))
+    .where(scope ? inArray(cartonPrints.cartonId, cartonIds) : undefined)
+    .orderBy(asc(cartonPrints.printedAt), asc(cartonPrints.id))
+
+  const names = new Map((await executor.select({ id: users.id, name: users.name }).from(users)).map(user => [user.id, user.name]))
+  const nameOf = (id: string | null): string => (id ? (names.get(id) ?? '') : '')
+  const reprintsByJob = Map.groupBy(await executor.select().from(reprintRequests).where(scope ? inArray(reprintRequests.jobId, jobIds) : undefined), row => row.jobId)
+  const cancellationsByCarton = Map.groupBy(
+    await executor.select().from(packingCancellations).where(scope ? inArray(packingCancellations.cartonId, cartonIds) : undefined).orderBy(asc(packingCancellations.cancelledAt)),
+    row => row.cartonId,
+  )
+  const batchesByJob = Map.groupBy(
+    await executor.select().from(batchLabelPrints).where(scope ? inArray(batchLabelPrints.jobId, jobIds) : undefined).orderBy(asc(batchLabelPrints.printedAt), asc(batchLabelPrints.id)),
+    row => row.jobId,
+  )
+  const holdsByJob = Map.groupBy(await executor.select().from(packingHolds).where(scope ? inArray(packingHolds.jobId, jobIds) : undefined).orderBy(asc(packingHolds.at)), row => row.jobId)
+  const lacksByCarton = Map.groupBy(await executor.select().from(cartonLacks).where(scope ? inArray(cartonLacks.cartonId, cartonIds) : undefined).orderBy(asc(cartonLacks.at)), row => row.cartonId)
+  const packingOf = (carton: (typeof cartonRows)[number]): CartonPacking | null => {
+    if (carton.status === 'packing' && carton.packingBy) return { by: nameOf(carton.packingBy), done: false, weightGrams: null, at: null }
+    if ((carton.status === 'selesai' || carton.status === 'terkirim') && carton.closedBy) return { by: nameOf(carton.closedBy), done: true, weightGrams: carton.weightGrams, at: carton.closedAt?.toISOString() ?? null }
+    return null
+  }
+  const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
+  const cartonsByJob = Map.groupBy(
+    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, status: carton.status, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
+    carton => carton.jobId,
+  )
+  const lacksOf = (jobCartons: CartonRecord[]): LackNote[] =>
+    jobCartons.flatMap(carton => {
+      const last = lacksByCarton.get(carton.id)?.at(-1)
+      return last && (carton.status === 'siap' || carton.status === 'packing') ? [{ index: carton.index, qty: last.qty, scanned: last.scanned, by: nameOf(last.by) }] : []
+    })
+  const jobs = new Map(
+    jobRows.map(job => {
+      const jobCartons = (cartonsByJob.get(job.id) ?? []).sort((a, b) => a.index - b.index)
+      return [
+        orderKey(job),
+        {
+          id: job.id,
+          snapshot: job.snapshot,
+          lots: job.lots,
+          version: job.version,
+          cartons: jobCartons,
+          holds: (holdsByJob.get(job.id) ?? []).map(row => ({ bn: row.bn, qty: row.qty, reason: row.reason, by: nameOf(row.by) })),
+          batchLabels: (batchesByJob.get(job.id) ?? []).map(row => ({ at: row.printedAt.toISOString(), by: nameOf(row.printedBy), size: row.size })),
+          reprints: (reprintsByJob.get(job.id) ?? []).map(row => reprintRecordOf(row, nameOf)),
+          lacks: lacksOf(jobCartons),
+        },
+      ]
+    }),
+  )
+  const producerById = new Map(producerRows.map(producer => [producer.id, producer]))
+  const today = jakartaToday(now)
+
+  return rows.flatMap(row => {
+    const producer = producerById.get(row.producerId)
+    if (!producer) return []
+    const key = orderKey(row)
+    const job = jobs.get(key) ?? null
+    const current: JobSnapshot = { number: row.number, product: row.product, variant: row.variant, ean13: row.ean13, code: row.productCode, qty: row.qty, issued: row.issued, perBox: row.perBox, box: row.box }
+    const totals = row.perBox ? cartonTotals(row.qty, row.perBox) : { full: 0, rest: 0, total: 0 }
+    const problems = [...row.issues]
+    const changes = job ? poChanges(job.snapshot, current) : []
+    const statuses = job?.cartons.map(carton => carton.status) ?? []
+    const done = statuses.filter(status => status === 'selesai' || status === 'terkirim').length
+    const printed = job?.cartons.filter(carton => carton.prints.length > 0).length ?? 0
+    const internal = internalStatus({
+      hasJob: job !== null,
+      problems: problems.length,
+      changed: changes.length > 0,
+      total: totals.total,
+      shipped: statuses.filter(status => status === 'terkirim').length,
+      done,
+      packing: statuses.filter(status => status === 'packing').length,
+      picked: 0,
+      printed,
+      batchPrinted: (job?.batchLabels.length ?? 0) > 0,
+    })
+    const notes = [...new Set([...problems, ...(changes.length ? [`PO berubah di Bluecore: ${changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.`] : [])]), ...(job ? packingNotes(job) : [])]
+    const item: PoListItem = {
+      id: row.id,
+      producer: { id: producer.id, code: producer.code, name: producer.name },
+      no: row.no,
+      number: row.number,
+      origin: row.origin,
+      planned: row.planned,
+      issued: row.issued,
+      deadline: row.deadline,
+      product: row.product,
+      variant: row.variant,
+      code: row.productCode,
+      sku: row.sku,
+      ean13: row.ean13,
+      qty: row.qty,
+      perBox: row.perBox,
+      box: row.box,
+      cartons: totals,
+      cartonsDone: done,
+      cartonsLeft: Math.max(0, totals.total - done),
+      status: shownStatus(internal, row.deadline, today),
+      notes,
+      late: isLate(row.deadline, internal, today),
+      producing: internal === 'Berjalan',
+    }
+    return [{ row, producer, job, current, totals, problems, changes, printed, item }]
+  })
+}
+
+const visibleTo = (ctx: AuthContext, state: PoState): boolean => ctx.role === 'superadmin' || state.producer.id === ctx.producer?.id
+
+
+export const listPurchaseOrders = async (ctx: AuthContext, now = new Date()): Promise<PoListItem[]> => {
+  const scope = ctx.role !== 'superadmin' && ctx.producer ? { producerId: ctx.producer.id } : undefined
+  const states = (await loadPoState(db(), now, scope)).filter(state => visibleTo(ctx, state))
+  if (states.length > PO_LIST_LIMIT) throw new AppError('VALIDATION_FAILED', { message: 'Data PO terlalu banyak untuk satu halaman. Hubungi Superadmin.' })
+  return states.map(state => state.item)
+}
+
+const plannedBarcode = (state: PoState, index: number): string | null => {
+  const lots = state.job?.lots ?? []
+  try {
+    return cartonBarcode14({ manufacturerNo: state.producer.manufacturerNo ?? 0, serial: serialOf(state.row.number) ?? 0, issuedYear: state.row.issued, batch: lots.findIndex(lot => index >= lot.from && index <= lot.to) + 1, index })
+  } catch {
+    return null
+  }
+}
+
+const cartonRowsOf = (state: PoState): CartonRow[] => {
+  const job = state.job
+  if (!job || !state.row.perBox) return []
+  const perBox = state.row.perBox
+  return Array.from({ length: state.totals.total }, (_, offset) => {
+    const index = offset + 1
+    const record = job.cartons.find(carton => carton.index === index)
+    const last = record?.prints.at(-1)
+    let code: string | null = record?.code ?? null
+    if (!code) {
+      try {
+        code = cartonCode(state.producer.code, state.row.issued, state.row.number, index)
+      } catch {
+        code = null
+      }
+    }
+    return {
+      id: record?.id ?? null,
+      index,
+      code,
+      barcode: last?.barcode ?? plannedBarcode(state, index),
+      qty: pcsInCarton(state.row.qty, perBox, index),
+      bn: job.lots.find(lot => index >= lot.from && index <= lot.to)?.bn ?? null,
+      print: last ? { by: last.by, count: record?.prints.length ?? 0, reason: last.reason, at: last.printedAt.toISOString() } : null,
+      status: record ? CARTON_STATUS[record.status] : null,
+      packing: record?.packing ?? null,
+      cancellations: record?.cancellations ?? [],
+    }
+  })
+}
+
+export const detailOf = (ctx: AuthContext, state: PoState, all: PoState[]): PoDetail => {
+  const packed = (state.job?.cartons ?? []).filter(carton => carton.status === 'selesai' || carton.status === 'terkirim').reduce((sum, carton) => sum + (state.row.perBox ? pcsInCarton(state.row.qty, state.row.perBox, carton.index) : 0), 0)
+  const peerLots = all
+    .filter(other => other !== state && other.producer.id === state.producer.id && other.job)
+    .flatMap(other => (other.job?.lots ?? []).flatMap(lot => (other.job?.snapshot.ean13 && other.job.snapshot.code ? [{ ean13: other.job.snapshot.ean13, code: other.job.snapshot.code, producedOn: lot.producedOn, seq: lot.seq }] : [])))
+  return {
+    ...state.item,
+    manufacturerNo: state.producer.manufacturerNo,
+    job: state.job ? { lots: state.job.lots, cartons: cartonRowsOf(state) } : null,
+    peerLots,
+    numbers: { asked: state.row.qty, packed, held: state.job ? heldTotal(state.job) : 0, left: state.row.qty - packed },
+    changes: state.changes,
+    problems: state.problems,
+    lockState: state.job ? (state.printed > 0 ? 'printed' : 'prepared') : 'none',
+    sticker: { producerLabel: state.producer.labelName ?? state.producer.name.toUpperCase() },
+    packingNotes: state.job ? packingNotes(state.job) : [],
+    batchLabels: state.job?.batchLabels ?? [],
+    reprints: sortReprints((state.job?.reprints ?? []).map(record => ({ ...record, poId: state.row.id, number: state.row.number, producer: state.producer.name }))),
+  }
+}
+
+export const findVisible = (ctx: AuthContext, states: PoState[], id: string): PoState => {
+  const state = states.find(candidate => candidate.row.id === id)
+  if (!state || !visibleTo(ctx, state)) throw new AppError('NOT_FOUND')
+  return state
+}
+
+export const purchaseOrderDetail = async (ctx: AuthContext, id: string, now = new Date()): Promise<PoDetail> => {
+  const [po] = await db().select({ producerId: purchaseOrders.producerId }).from(purchaseOrders).where(eq(purchaseOrders.id, id))
+  const states = po ? await loadPoState(db(), now, { producerId: po.producerId }) : []
+  return detailOf(ctx, findVisible(ctx, states, id), states)
+}
+
+const CREATE_WARNING = 'PO ini belum ada di file Master PO. Tambahkan juga ke file supaya catatan Bluecore sama. Impor berikutnya tidak menghapusnya.'
+
+const requireManager = (ctx: AuthContext): void => {
+  if (!ctx.permissions.includes('purchase.manage')) throw new AppError('FORBIDDEN')
+}
+
+const disabledReasonOf = (row: { name: string; size: string; code: string | null; perBox: number | null }): string | null => {
+  if (isRawMaterial(row.name)) return 'Bahan baku tidak masuk alur kardus.'
+  if (row.code === null) return `Kode produk ${row.name} ${row.size} belum ada di daftar Kode Produk.`
+  if (row.perBox === null) return `Isi per kardus ${row.name} ${row.size} belum ada di Standar Kardus 03B.`
+  return null
+}
+
+const productOptions = async (executor: Executor): Promise<ProductOption[]> => {
+  const rows = await executor
+    .select({ ean13: products.ean13, code: products.code, name: products.name, size: products.size, perBox: products.perBox, box: products.box })
+    .from(products)
+    .orderBy(asc(products.name), asc(products.size))
+  return rows.map(row => ({
+    ean13: row.ean13,
+    label: `${row.name} ${row.size} · ${row.ean13}${row.perBox ? ` (isi kardus ${row.perBox} · ${row.box})` : ' (isi kardus belum ada di 03B)'}`,
+    name: row.name,
+    size: row.size,
+    code: row.code,
+    perBox: row.perBox,
+    box: row.box,
+    disabledReason: disabledReasonOf(row),
+  }))
+}
+
+const activeProducers = async (executor: Executor) =>
+  executor
+    .select({ id: producers.id, code: producers.code, name: producers.name })
+    .from(producers)
+    .where(eq(producers.status, 'active'))
+    .orderBy(asc(producers.name))
+
+export const purchaseOrderFormOptions = async (ctx: AuthContext, now = new Date()) => {
+  requireManager(ctx)
+  const producerList = await activeProducers(db())
+  const orders = await activeMasterPoOrders(db())
+  const year = Number(jakartaToday(now).slice(0, 4))
+  return {
+    producers: producerList,
+    products: await productOptions(db()),
+    suggestions: Object.fromEntries(producerList.map(producer => [producer.id, suggestNumber(orders, producer, year)])),
+  }
+}
+
+type FormSetup = { stored: StoredOrder[]; options: ProductOption[]; context: OrderFormContext; producerName: string; edit: PoState | null }
+
+const formSetup = async (executor: Executor, input: PoInput, editId: string | null, now: Date): Promise<FormSetup> => {
+  const states = await loadPoState(executor, now)
+  const stored = await activeMasterPoOrders(executor)
+  const options = await productOptions(executor)
+  const edit = editId ? (states.find(state => state.row.id === editId) ?? null) : null
+  if (editId && !edit) throw new AppError('NOT_FOUND')
+  const producerList = await activeProducers(executor)
+  const producer = producerList.find(item => item.id === (edit ? edit.row.producerId : input.producerId)) ?? null
+  const storedEdit = edit ? stored.find(order => orderKey(order) === orderKey(edit.row)) : undefined
+  if (edit && !storedEdit) throw new AppError('NOT_FOUND')
+  const editOrder = storedEdit && edit ? { ...storedEdit, ean13: storedEdit.ean13 ?? edit.row.ean13 } : undefined
+  const context: OrderFormContext = {
+    producer: producer ? { id: producer.id, code: producer.code, name: producer.name } : null,
+    existing: states
+      .filter(state => state !== edit)
+      .map(state => ({ key: orderKey(state.row), producerId: state.row.producerId, number: state.row.number, issued: state.row.issued, no: state.row.no })),
+    edit:
+      edit && editOrder
+        ? {
+            order: editOrder,
+            lock: edit.job ? (edit.printed > 0 ? 'printed' : 'prepared') : 'none',
+          }
+        : null,
+    products: options,
+  }
+  return { stored, options, context, producerName: producer?.name ?? '', edit }
+}
+
+const checked = (setup: FormSetup, input: PoInput) => {
+  const result = checkOrderInput(input, setup.context)
+  const product = setup.options.find(option => option.ean13 === input.ean13)
+  return {
+    ...result,
+    warnings: setup.edit ? result.warnings : [...result.warnings, CREATE_WARNING],
+    rows: result.order && product ? reviewRows(result.order, setup.producerName, product) : [],
+  }
+}
+
+const ORPHAN_LOTS_WARNING = 'Tanggal produksi lama untuk nomor ini (dari PO yang dihapus) tidak dipakai. Admin produsen mengisi ulang BN dan ED.'
+
+const orphanJob = async (executor: Executor, producerId: string, number: string) => {
+  const [job] = await executor
+    .select({ id: productionJobs.id })
+    .from(productionJobs)
+    .where(and(eq(productionJobs.producerId, producerId), eq(productionJobs.number, number)))
+  if (!job) return null
+  const [printed] = await executor.select({ id: cartons.id }).from(cartons).where(eq(cartons.jobId, job.id)).limit(1)
+  return printed ? null : job
+}
+
+const orphanLots = async (executor: Executor, producerId: string, number: string): Promise<boolean> => (await orphanJob(executor, producerId, number)) !== null
+
+const discardOrphanLots = async (executor: Executor, producerId: string, number: string): Promise<void> => {
+  const job = await orphanJob(executor, producerId, number)
+  if (!job) return
+  await executor.delete(batchLabelPrints).where(eq(batchLabelPrints.jobId, job.id))
+  await executor.delete(reprintRequests).where(eq(reprintRequests.jobId, job.id))
+  await executor.delete(productionJobs).where(eq(productionJobs.id, job.id))
+}
+
+export const checkPurchaseOrder = async (ctx: AuthContext, input: PoInput, editId: string | null, now = new Date()): Promise<{ problems: string[]; warnings: string[]; rows: Array<[string, string]> }> => {
+  requireManager(ctx)
+  const { problems, warnings, rows } = checked(await formSetup(db(), input, editId, now), input)
+  const orphan = editId === null && (await orphanLots(db(), input.producerId, input.number.trim()))
+  return { problems, warnings: orphan ? [...warnings, ORPHAN_LOTS_WARNING] : warnings, rows }
+}
+
+const savedOrder = (setup: FormSetup, input: PoInput): StoredOrder => {
+  const result = checked(setup, input)
+  const [problem] = result.problems
+  if (problem || !result.order) throw new AppError('VALIDATION_FAILED', { message: problem ?? 'Belum bisa disimpan.' })
+  return result.order
+}
+
+type PoAuditEntry = { action: 'po.created' | 'po.updated' | 'po.deleted'; number: string; reason: string | null; version: { n: number; summary: string } }
+
+const auditPo = async (executor: Executor, ctx: AuthContext, meta: RequestMeta, now: Date, entry: PoAuditEntry) =>
+  recordAudit(
+    executor,
+    meta,
+    {
+      action: entry.action,
+      outcome: 'success',
+      actorUserId: ctx.userId,
+      actorSessionId: ctx.sessionId,
+      targetType: 'purchase_order',
+      targetId: entry.number.slice(0, 64),
+      reason: entry.reason ?? undefined,
+      after: { number: entry.number, n: entry.version.n, summary: entry.version.summary },
+    },
+    now,
+  )
+
+const listItemByKey = async (ctx: AuthContext, key: string, now: Date): Promise<PoListItem> => {
+  const state = (await loadPoState(db(), now)).find(candidate => orderKey(candidate.row) === key)
+  if (!state) throw new AppError('NOT_FOUND')
+  return state.item
+}
+
+export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note: string | null, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {
+  requireManager(ctx)
+  requireStepUp(ctx, now)
+  const order = await db().transaction(async tx => {
+    await lockActive(tx, 'po', now)
+    const setup = await formSetup(tx, input, null, now)
+    const created = savedOrder(setup, input)
+    const version = await activateMasterPo(tx, [...setup.stored, created], { label: `Buat ${created.number}`, note }, ctx, now)
+    await discardOrphanLots(tx, created.producerId, created.number)
+    await auditPo(tx, ctx, meta, now, { action: 'po.created', number: created.number, reason: note, version })
+    return created
+  })
+  return listItemByKey(ctx, orderKey(order), now)
+}
+
+export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: PoInput, reason: string, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {
+  requireManager(ctx)
+  requireStepUp(ctx, now)
+  const order = await db().transaction(async tx => {
+    await lockActive(tx, 'po', now)
+    const setup = await formSetup(tx, input, id, now)
+    const edited = savedOrder(setup, input)
+    const editKey = setup.edit ? orderKey(setup.edit.row) : ''
+    const orders = setup.stored.map(order => (orderKey(order) === editKey ? edited : order))
+    const version = await activateMasterPo(tx, orders, { label: `Ubah ${edited.number}`, note: reason }, ctx, now)
+    await auditPo(tx, ctx, meta, now, { action: 'po.updated', number: edited.number, reason, version })
+    return edited
+  })
+  return listItemByKey(ctx, orderKey(order), now)
+}
+
+export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: string, meta: RequestMeta, now = new Date()): Promise<void> => {
+  requireManager(ctx)
+  requireStepUp(ctx, now)
+  await db().transaction(async tx => {
+    await lockActive(tx, 'po', now)
+    const state = (await loadPoState(tx, now)).find(candidate => candidate.row.id === id)
+    if (!state) throw new AppError('NOT_FOUND')
+    if (state.printed > 0) throw new AppError('VALIDATION_FAILED', { message: 'Label kardus PO ini sudah dicetak. PO tidak bisa dihapus.' })
+    const key = orderKey(state.row)
+    const stored = await activeMasterPoOrders(tx)
+    const version = await activateMasterPo(tx, stored.filter(order => orderKey(order) !== key), { label: `Hapus ${state.row.number}`, note: reason }, ctx, now)
+    await auditPo(tx, ctx, meta, now, { action: 'po.deleted', number: state.row.number, reason, version })
+  })
+}
+
+export type PoFormOptions = Awaited<ReturnType<typeof purchaseOrderFormOptions>>

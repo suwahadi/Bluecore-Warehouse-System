@@ -1,0 +1,78 @@
+.ol-print{display:none}
+@page outbound-label{size:150mm 100mm;margin:0}
+@media print{html[data-print=outbound],html[data-print=outbound] body{background:#fff!important;margin:0!important;padding:0!important}html[data-print=outbound] body>:not(.ol-print){display:none!important}html[data-print=outbound] .ol-print{page:outbound-label;display:block!important}.ol-print .ol{break-after:page}.ol-print .ol:last-child{break-after:auto}}
+.ol,.ol *{box-sizing:border-box;margin:0}
+.ol{color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff;border:.5mm solid #000;width:150mm;height:100mm;font-family:Arial,Helvetica,sans-serif;font-size:7.7pt;line-height:1.2;display:block;overflow:hidden}
+.ol-banner{color:#fff;background:#000;justify-content:center;align-items:center;height:5.93mm;font-size:11.2pt;font-weight:700;display:flex}
+.ol-body{height:93.07mm;display:flex}
+.ol-left{border-right:.375mm solid #000;flex-direction:column;width:58%;display:flex}
+.ol-right{flex-direction:column;width:42%;display:flex}
+.ol-r,.ol-rr>div{text-align:center;justify-content:center;align-items:center;display:flex}
+.ol-r,.ol-rr{border-bottom:.375mm solid #000;flex-shrink:0}
+.ol-rr{display:flex}
+.ol-rr>div{width:50%}
+.ol-rr>div:first-child{border-right:.375mm solid #000}
+.ol-b{font-weight:700}
+.ol-v{font-size:9.8pt;font-weight:700;line-height:1.15}
+.ol-name{font-size:18.9pt;font-weight:700;line-height:1}
+.ol-name.is-long{font-size:12.5pt}
+.ol-h1{height:4.44mm}
+.ol-h2{height:9.45mm}
+.ol-h3{height:7.41mm;font-size:13.3pt;font-weight:700}
+.ol-h4{height:6.48mm}
+.ol-h5{height:5.93mm}
+.ol-h6{height:13.33mm}
+.ol-left>.ol-h6{border-bottom:0;flex:1}
+.ol-right>.ol-h6{border-bottom:0;height:13.45mm}
+.ol-bc{height:23.71mm}
+.ol-weight{justify-content:flex-end;padding-right:8mm}
+.ol-h6 small{margin-top:1mm;font-size:8.4pt;display:block}
+.ol svg{display:block}
+.ol-ean{position:relative}
+.ol-digits{height:3.4mm;margin-top:-1.9mm;font-size:9pt;line-height:3.6mm;position:relative}
+.ol-digits i{font-style:normal;position:absolute;left:-4mm}
+.ol-digits span{letter-spacing:.75mm;text-align:center;background:#fff;width:15.2mm;position:absolute}
+.ol-digits span:first-of-type{left:1.4mm}
+.ol-digits span:nth-of-type(2){left:18.8mm}
+.ol-logo{flex:1 1 0;min-height:0;overflow:hidden}
+.ol-logo img{width:auto;height:49mm}
+.ol-po strong{white-space:nowrap;text-align:center;margin-top:.8mm;font-size:9pt;display:block}
+.ol-po svg{margin:0 auto}
+.ol-screen{border:1px solid var(--border,#d1d3d5);background:#fff;border-radius:8px;width:150mm;max-width:100%;overflow:auto}
+.ol-logo{padding:0}
+.ol-logo img{object-fit:contain;object-position:center;width:100%;height:100%;display:block}
+.ol-kardus{text-align:center;margin-top:2.2mm;font-size:9pt;font-weight:700;display:block}
+.ol-po strong{font-size:11pt}
+.ol-pair{flex-direction:column;gap:12px;display:flex;overflow:auto}
+.ol-right>.ol-h6{height:17.6mm}
+.ol-po>div{flex-direction:column;align-items:center;display:flex}
+.ol-po svg{margin-top:.6mm}
+.ol-po strong{margin-top:.9mm;font-size:9.6pt;line-height:1.1}
+.ol.ol-v2{display:flex}
+.ol-v2 .ol-vbanner{color:#fff;background:#000;flex-shrink:0;justify-content:center;align-items:center;width:11mm;height:auto;display:flex}
+.ol-v2 .ol-vbanner span{writing-mode:vertical-rl;letter-spacing:.6mm;white-space:nowrap;font-size:20pt;font-weight:800;transform:rotate(180deg)}
+.ol-v2 .ol-body{flex:1;min-width:0;height:auto}
+.ol-v2 .ol-right{border-right:.375mm solid #000;width:46%}
+.ol-v2 .ol-left{border-right:0;width:54%}
+.ol-v2 .ol-bc{flex:1 1 0;height:auto;min-height:0}
+.ol-v2 .ol-left>.ol-h6{flex:0 0 17.6mm;height:17.6mm}
+.ol-v2 .ol-right>.ol-h6{border-bottom:0;height:17.6mm}
+.ol-v2.is-produksi .ol-body{border-right:.375mm solid #000}
+.ol-v2.is-fulfillment .ol-body{border-left:.375mm solid #000}
+.ol-kcode{flex-direction:column;align-items:center;display:flex}
+.ol-kcode svg{margin:0 3.75mm}
+.ol-kcode-text{letter-spacing:.5mm;margin-top:.6mm;font-size:10pt}
+.ol-kcode .ol-kardus{margin-top:.8mm}
+.ol-v2 .ol-logo{padding:1mm}
+.ol-v2 .ol-logo img,.ol-logo img{box-shadow:none!important;border:0!important;outline:0!important}
+.ol-v2.is-produksi .ol-body{flex-direction:row-reverse}
+.ol-v2.is-produksi .ol-right{border-left:.375mm solid #000;border-right:0}
+.ol-v2 .ol-dims{white-space:nowrap;text-align:center;letter-spacing:-.01em;justify-content:center;font-size:8pt;font-weight:700;overflow:hidden}
+.batch-print{display:none}
+@media print{html[data-print=batch],html[data-print=batch] body{background:#fff!important;margin:0!important;padding:0!important}html[data-print=batch] body>:not(.batch-print){display:none!important}html[data-print=batch] .batch-print{display:block!important}}
+.tj-sheet{break-after:page;background:#fff;position:relative;overflow:hidden}
+.tj-sheet:last-child{break-after:auto}
+.batch-sticker{box-sizing:border-box;color:#000;justify-content:center;align-items:center;font-family:Arial,Helvetica,sans-serif;display:flex;position:absolute;overflow:hidden}
+.batch-sticker.is-test{border:.2mm solid #000}
+.tj-no{font-size:6pt}
+.tj-text{white-space:nowrap;flex-direction:column;justify-content:center;align-items:center;line-height:1.2;display:flex}

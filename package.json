@@ -1,0 +1,48 @@
+{
+  "name": "bluecore-warehouse-web",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test --test-reporter=spec \"tests/unit/**/*.test.ts\"",
+    "test:integration": "tsx --env-file=.env.test --test --test-concurrency=1 --test-reporter=spec \"tests/integration/**/*.test.ts\"",
+    "openapi": "tsx scripts/openapi.ts",
+    "db:setup": "tsx --env-file=.env.local scripts/db-setup.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
+    "bootstrap:superadmin": "tsx --env-file=.env.local scripts/bootstrap-superadmin.ts"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.3",
+    "get-nonce": "1.0.1",
+    "lucide-react": "0.468.0",
+    "mysql2": "3.24.6",
+    "next": "16.4.6",
+    "radix-ui": "1.8.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.0",
+    "uuid": "14.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "drizzle-kit": "0.31.11",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

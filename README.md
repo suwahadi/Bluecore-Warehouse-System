@@ -1,0 +1,100 @@
+# Bluecore Warehouse Web
+
+Aplikasi web Next.js 16.4.6 untuk Bluecore. Spesifikasi tahap 1 ada di `../docs/prd-tahap-1-rbac.md`. Aturan kode, git, dan tes ada di `../AGENTS.md`.
+
+## Kebutuhan
+
+- Node.js 22 atau lebih baru (kode memakai `Map.groupBy`)
+- MySQL 8 (MySQL bawaan Laragon cukup)
+
+## Menyiapkan
+
+1. Salin `.env.example` menjadi `.env.local`. Isi password acak minimal 16 karakter untuk user `bluecore_app` di `DATABASE_URL`.
+2. Salin `.env.local` menjadi `.env.test`, ganti nama database menjadi `bluecore_warehouse_test` di kedua URL, lalu tambahkan baris `NODE_ENV=test`.
+3. Jalankan:
+
+```sh
+npm ci
+npm run db:setup
+npm run db:migrate
+npm run bootstrap:superadmin -- --name "Nama Superadmin" --username superadmin
+```
+
+`db:setup` membuat database dan user aplikasi. `db:migrate` menjalankan migrasi lalu memberi user aplikasi hak tabel: tabel `audit_events` hanya boleh dibaca dan ditambah. `bootstrap:superadmin` hanya berjalan bila belum ada superadmin aktif. Perintah ini menampilkan password sementara sekali saja, dan password itu wajib diganti saat login pertama. Produsen, admin, dan staf dibuat dari aplikasi oleh pengelolanya.
+
+## Menjalankan
+
+```sh
+npm run dev
+```
+
+`APP_ORIGIN` harus sama persis dengan alamat yang dibuka di browser, karena setiap permintaan yang mengubah data dicek header `Origin`-nya.
+
+Untuk dipakai di jaringan gudang, jalankan aplikasi di belakang reverse proxy HTTPS (misalnya nginx atau Caddy) dan isi `APP_ORIGIN` dengan alamat `https://`. Proxy wajib menimpa header `X-Forwarded-For` dengan IP asli klien. Tanpa proxy, klien bisa mengisi header itu sendiri, sehingga batas percobaan login per IP bisa diakali dan IP di log audit tidak bisa dipercaya. Batas per username tetap berlaku.
+
+## Tes
+
+```sh
+npm run typecheck
+npm test
+npm run test:integration
+```
+
+Tes integrasi memakai database dari `.env.test`, menolak berjalan bila nama database tidak berakhiran `_test`, dan mengosongkan tabel sebelum setiap tes.
+
+## Kontrak API
+
+```sh
+npm run openapi
+```
+
+Menulis ulang `../docs/api-v1.yaml` dari route dan skema zod. Jalankan setiap kali endpoint, isi permintaan, atau bentuk respons berubah. Tes unit gagal bila file itu tidak sama dengan kode, dan tes integrasi memeriksa respons sungguhan terhadap skema yang sama.
+
+## Halaman baru dan tema
+
+Halaman yang dibungkus `WorkspaceShell` (`src/components/workspace/`) langsung mendapat sidebar, bilah atas, toast, dan tombol "Ganti tema". Tombol itu berputar Terang, Gelap, Kontras, sama seperti prototipe.
+
+- Tema tersimpan di cookie `bluecore-theme` per browser. Root layout menulisnya ke `<html data-theme>`, jadi halaman dirender dengan tema yang benar tanpa kedip.
+- Warna yang ikut tema adalah variabel `--background`, `--foreground`, `--card`, `--primary`, `--muted`, `--subtle`, dan `--border` di `src/app/globals.css`, atau kelas Tailwind yang memetakannya (`bg-card`, `text-muted-foreground`, `border-border`). Varian `dark:` aktif saat tema Gelap.
+- Kelas bersama (`op-panel`, `op-data-table`, `op-modal`, `op-form`, `op-pill`, dan lainnya) ada di `src/components/workspace/components.css` dan sudah ikut tema.
+- Warna tetap seperti `#1d3852` tidak ikut tema. Bila memakainya demi kecocokan dengan prototipe, tambahkan aturan `:is([data-theme="dark"], [data-theme="contrast"]) .kelas { ... }` seperti di `src/app/home.css`.
+
+## Sumber data
+
+Halaman **Hubungkan Data** (`/data`, khusus Superadmin) mengimpor empat sumber tabel: Master PO, Master EAN-13, Kode Produk dan Manufacturer, dan Standar Kardus 03B.
+
+- **Alur impor:** unggah file (.xlsx, .xlsm, atau .csv, maksimal 80 MB), periksa ringkasan "baru, berubah, hilang", lalu simpan dengan password Superadmin. Hasil periksa berlaku 30 menit.
+- **Urutan impor bebas.** Kode produk, padanan 03B, dan pencocokan PO dihitung ulang setiap kali sumber mana pun berganti versi. Urutan yang paling mudah dibaca: Kode Produk, Master EAN-13, Standar Kardus 03B, lalu Master PO.
+- **Impor Master PO hanya menambah dan memperbarui PO.** PO yang tidak ada di file baru tetap dipakai, dan dihapus dengan "Hapus PO" bila memang batal.
+- **Kolom harga Master PO tidak pernah dibaca.** Isi file mentah tidak disimpan, hanya hasil baca dan sha256-nya.
+- **File contoh asli** di `../contoh-sumber-data/` berisi harga. Jangan disalin ke repo, tes, seed, atau dokumen. Tes memakai workbook buatan dari `tests/support/xlsx.ts` dan `tests/support/source-files.ts`.
+
+## PO dan label
+
+Halaman **`/po`** (Superadmin "Master PO", Admin "PO") mengikuti prototipe v5 (1 Des 2026). Peta perubahannya ada di `../docs/prototipe-v5-label-packing.md`.
+
+- **Superadmin** melihat semua produsen, lalu membuat, mengubah, dan menghapus PO dengan password. Setiap simpan menjadi versi baru Master PO berasal `aplikasi`.
+- **Admin** melihat PO produsennya. Satu PO memakai satu BN: Admin mengisi tanggal produksi (BN `PP/M/YYMMDD-NN`, ED +2 tahun), mencetak label batch BN/ED (Tom & Jerry No.112 atau No.109, dengan cetak uji posisi), lalu mencetak sepasang stiker per kardus: FULFILLMENT (barcode NOMOR PO dan EAN-13 produk) dan PRODUKSI (barcode NOMOR PO dan BARCODE KARDUS 14 digit Code 128). Label kardus baru bisa dicetak sesudah label batch.
+- **BARCODE KARDUS 14 digit:** prefiks produsen dari nomor manufacturer, lalu tahun, nomor seri PO, posisi batch, dan nomor kardus yang diacak, ditutup check digit mod-10. Nomor manufacturer unik dan terkunci begitu produsen punya kardus tercetak. Scan dicocokkan dengan nilai yang tersimpan di `carton_prints.barcode`.
+- **Cetak:** server mencatat cetak lebih dulu, dan data stiker diambil dari jawaban server. Tidak ada pertanyaan "Label sudah tercetak?".
+- **Cetak ulang** label kardus atau label batch diajukan Admin dengan alasan, lalu diputuskan Superadmin di beranda ("Penting: n pengajuan dari Admin"), di `/po`, atau di detail PO. Pengajuan yang disetujui berlaku untuk satu kali cetak. `/po?buka={id}` membuka detail PO.
+- **Batalkan packing:** Admin mengembalikan kardus Selesai packing menjadi Siap packing dengan alasan dan konfirmasi password Admin. Pembatalan dicatat di baris kardus ("Dibatalkan …").
+- **Kunci:** setelah label tercetak, hanya deadline dan rencana terbit yang bisa diubah. Hapus ditolak, dan impor atau pulihkan versi yang mengubah produk, qty, tahun terbit, atau isi kardus PO itu masuk "Belum bisa disimpan.".
+- **Kode kardus ganda:** impor, pulihkan versi, atau Buat/Ubah PO yang membuat dua PO satu produsen menghasilkan kode kardus yang sama (angka nomor dan tahun terbit sama) masuk "Belum bisa disimpan.".
+- **Pulihkan versi:** sebelum password diminta, layar Pulihkan memuat pratinjau dari `GET /data-sources/{source}/versions/{n}/restore`: perbedaan dengan versi yang dipakai, masalah, dan peringatan. Baris berubah menampilkan nilai sebelum dan sesudah. Daftar dipotong 500 baris per kelompok, dan jumlah sebenarnya tetap tampil.
+- **Nomor PO:** nomor yang hanya beda huruf besar-kecil dianggap sama, seperti di database.
+- **Gambar "BAGIAN ATAS"** di `public/label/bagian-atas.png` diambil dari prototipe.
+
+## Packing
+
+Staf memacking di **`/packing`** di stasiun akunnya. Admin memacking di **`/station`** sebagai STASIUN ADMIN. Superadmin hanya melihat hasilnya di `/po`.
+
+- **Alur (prototipe v5):** aktifkan kamera, scan barcode NOMOR PO, scan tiap pcs, timbang (gram bulat, mis. 12550), lalu scan BARCODE KARDUS di stiker PRODUKSI untuk menutup. Kardus yang ditutup langsung Selesai packing, dan jendela sukses menampilkan kardus berikutnya.
+- **Kardus berikutnya** dipilih server dari NOMOR PO: kardus yang sedang dibuka akun ini, lalu kardus isi penuh, dan kardus terakhir (isi tidak penuh) paling akhir. BARCODE KARDUS dan kode kardus tetap membuka kardus itu. BARCODE KARDUS milik kardus yang sudah selesai membuka kardus berikutnya, dan stiker itu boleh dipakai untuk menutup (`cartons.packing_label`).
+- **Pindah kardus fisik:** saat menutup, stiker kardus Siap packing lain dari PO yang sama memindahkan isi ke kardus itu (`POST /packing/cartons/{id}/retarget`), lalu kardus itu yang ditutup dan rekamannya memakai kodenya. Stiker PO lain, kardus yang sudah dikerjakan, dan isi yang berbeda ditolak dengan pesan prototipe.
+- **Tanpa QA label.** Hold barang tetap ada.
+- **Kunci:** kardus terkunci untuk akun yang membukanya. Layar mengirim tanda hidup bila ada aktivitas. Kunci habis 20 menit setelah tanda terakhir, lalu packer lain boleh mengambil alih dengan hitungan dari nol.
+- **Rekaman:** kamera wajib, sedangkan mikrofon dipakai bila ada. Video ditulis ke folder PC stasiun lewat izin "pilih folder" Chrome/Edge, sebagai `<tanggal>/Packing_<kode kardus>_<id>.webm` + `.json`. Server hanya menyimpan data rekamannya (path, ukuran, durasi, SHA-256, nama PC). Kardus baru bisa ditutup setelah berkas tersimpan.
+- **Syarat stasiun:** Chrome atau Edge, kamera, dan alamat https (atau localhost). Folder rekaman dan "Nama PC" diatur sekali per PC.
+- **Hitungan pcs** ada di peramban dan diperiksa server saat tutup. Kardus yang dibuka ulang dihitung dari nol.
+

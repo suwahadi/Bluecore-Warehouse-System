@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { buildOpenApi, loadApiRoutes, toYaml } from '@/server/openapi'
+
+const APP_DIR = path.join(process.cwd(), 'src', 'app')
+const CONTRACT = path.resolve(process.cwd(), '..', 'docs', 'api-v1.yaml')
+
+test('docs/api-v1.yaml sama dengan kontrak yang dibuat dari kode (jalankan npm run openapi bila berbeda)', async () => {
+  const generated = toYaml(buildOpenApi(await loadApiRoutes(APP_DIR)))
+  assert.equal(readFileSync(CONTRACT, 'utf8'), generated)
+})
+
+test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', async () => {
+  const routes = await loadApiRoutes(APP_DIR)
+  assert.equal(routes.length, 54)
+  for (const route of routes) {
+    const label = `${route.method} ${route.path}`
+    assert.ok(route.handler.doc.summary.length > 5, label)
+    assert.ok(route.handler.access.kind, label)
+    const { success } = route.handler.doc
+    if (success.status !== 204 && success.contentType !== 'text/csv') assert.ok(success.schema, `${label} tanpa skema respons`)
+  }
+})
+
+test('operasi yang mengubah data mencantumkan galat Origin, ganti password, dan konfirmasi bila diperlukan', async () => {
+  const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as { paths: Record<string, Record<string, { responses: Record<string, { description: string }>; 'x-bluecore-step-up'?: string }>> }
+  const role = document.paths['/api/v1/users/{id}/role']?.post
+  assert.equal(role?.['x-bluecore-step-up'], 'target-superadmin')
+  for (const code of ['ORIGIN_MISMATCH', 'STEP_UP_REQUIRED', 'PASSWORD_CHANGE_REQUIRED', 'OUT_OF_SCOPE']) assert.match(role?.responses['403']?.description ?? '', new RegExp(code))
+  assert.match(role?.responses['409']?.description ?? '', /LAST_SUPERADMIN/)
+  assert.match(role?.responses['409']?.description ?? '', /LAST_PRODUCER_ADMIN/)
+  const password = document.paths['/api/v1/auth/password']?.put
+  assert.doesNotMatch(password?.responses['403']?.description ?? '', /PASSWORD_CHANGE_REQUIRED/)
+  assert.equal(document.paths['/api/v1/producers']?.post?.['x-bluecore-step-up'], undefined)
+  const health = document.paths['/api/v1/health']?.get
+  assert.deepEqual(Object.keys(health?.responses ?? {}), ['200', '500'])
+})
+
+test('unggah file sumber data terdokumentasi sebagai octet-stream, simpan dan pulihkan wajib konfirmasi', async () => {
+  const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as {
+    paths: Record<string, Record<string, { requestBody?: { content: Record<string, unknown> }; parameters?: Array<{ name: string; in: string; schema: Record<string, unknown> }>; responses: Record<string, { description: string }>; 'x-bluecore-step-up'?: string }>>
+  }
+  const upload = document.paths['/api/v1/data-sources/{source}/imports']?.post
+  assert.deepEqual(Object.keys(upload?.requestBody?.content ?? {}), ['application/octet-stream'])
+  assert.ok(upload?.parameters?.some(parameter => parameter.name === 'x-file-name' && parameter.in === 'header'))
+  assert.deepEqual(upload?.parameters?.find(parameter => parameter.name === 'source')?.schema, { type: 'string', enum: ['ean', 'karton', 'kode', 'po'] })
+  assert.match(upload?.responses['413']?.description ?? '', /PAYLOAD_TOO_LARGE/)
+  assert.equal(upload?.['x-bluecore-step-up'], undefined)
+  assert.equal(document.paths['/api/v1/data-sources/{source}/imports/{id}/apply']?.post?.['x-bluecore-step-up'], 'always')
+  assert.equal(document.paths['/api/v1/data-sources/{source}/versions/{n}/restore']?.post?.['x-bluecore-step-up'], 'always')
+  assert.equal(document.paths['/api/v1/data-sources/{source}/versions/{n}']?.get?.parameters?.find(parameter => parameter.name === 'n')?.schema.type, 'integer')
+})
+
+test('penulis YAML: kunci khusus dikutip, wadah kosong ditulis ringkas, daftar bersarang rapi', () => {
+  assert.equal(
+    toYaml({ plain: 'a', '200': { ok: true }, '/path/{id}': [], empty: {}, list: [{ a: 1, b: [null, 'x'] }, [1, 2]], yes: 'kata cadangan' }),
+    [
+      '"200":',
+      '  ok: true',
+      'plain: "a"',
+      '"/path/{id}": []',
+      'empty: {}',
+      'list:',
+      '  - a: 1',
+      '    b:',
+      '      - null',
+      '      - "x"',
+      '  - - 1',
+      '    - 2',
+      '"yes": "kata cadangan"',
+      '',
+    ].join('\n'),
+  )
+})

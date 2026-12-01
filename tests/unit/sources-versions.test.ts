@@ -1,0 +1,120 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { JobSnapshot } from '@/domain/po/status'
+import type { DerivedOrder } from '@/domain/sources/derive'
+import type { SourceOrder } from '@/domain/sources/types'
+import { diffRows, diffView, isSourceKind, lockViolations, mergeMasterPo, rowsOf, SOURCE_INFO, SOURCE_KINDS } from '@/domain/sources/versions'
+
+const orderA: SourceOrder = {
+  producerId: 'cantiga',
+  no: 1,
+  number: 'PO.001/CNTG/FLEXO/2026',
+  planned: '',
+  issued: '2026-11-17',
+  deadline: '2026-11-26',
+  product: 'Probiomax',
+  variant: '100 ml',
+  sku: '',
+  qty: 450,
+  fileBox: { perBox: 90, box: 'XL (46 x 26 x 28 cm)' },
+}
+const orderB: SourceOrder = { ...orderA, no: 2, number: 'PO.002/CNTG/FLEXO/2026', variant: '500 ml', qty: 375 }
+const derivedA: DerivedOrder = { ...orderA, origin: 'file', ean13: '8991002010024', code: 'PX', perBox: 90, box: 'Kardus XL', issues: [] }
+const snapshotA: JobSnapshot = { number: derivedA.number, product: derivedA.product, variant: derivedA.variant, ean13: derivedA.ean13, code: derivedA.code, qty: derivedA.qty, issued: derivedA.issued, perBox: derivedA.perBox, box: derivedA.box }
+
+test('empat sumber dengan nama dan kegunaan dari prototipe', () => {
+  assert.deepEqual([...SOURCE_KINDS], ['ean', 'karton', 'kode', 'po'])
+  assert.deepEqual(SOURCE_INFO.po, { name: 'Master PO', file: 'MASTER PO - November.xlsm', use: 'PO, produsen, dan jumlah per produk' })
+  assert.equal(SOURCE_INFO.karton.use, 'Isi per kardus dan total kardus PO')
+  assert.equal(isSourceKind('harga'), false)
+  assert.equal(isSourceKind('po'), true)
+})
+
+test('ringkasan perubahan membandingkan semua kolom sumber', () => {
+  const result = diffRows(rowsOf('po', { orders: [{ ...orderA, origin: 'file' }] }), rowsOf('po', { orders: [{ ...orderA, deadline: '2026-11-27', origin: 'file' }, { ...orderB, origin: 'file' }] }))
+  assert.equal(result.summary, '1 baru, 1 berubah, 0 hilang')
+  assert.equal(result.changed[0]?.label, 'PO.001/CNTG/FLEXO/2026 · Probiomax 100 ml')
+})
+
+test('perubahan nama produk saja tetap terhitung berubah', () => {
+  const result = diffRows(rowsOf('po', { orders: [{ ...orderA, origin: 'file' }] }), rowsOf('po', { orders: [{ ...orderA, product: 'ProbioMax', origin: 'file' }] }))
+  assert.equal(result.summary, '0 baru, 1 berubah, 0 hilang')
+})
+
+test('isi yang sama menghasilkan Tidak ada perbedaan', () => {
+  const rows = rowsOf('kode', { codes: [{ code: 'MO', name: 'Max Oil' }], manufacturers: [{ m: 1, name: 'Imam/Sri Jaya' }] })
+  assert.equal(diffRows(rows, rows).summary, 'Tidak ada perbedaan')
+})
+
+test('impor hanya menambah dan memperbarui: PO yang tidak ada di file tetap dipakai', () => {
+  const merged = mergeMasterPo([{ ...orderA, origin: 'file' }, { ...orderB, origin: 'aplikasi' }], [])
+  assert.deepEqual(
+    merged.orders.map(order => order.number),
+    [orderA.number, orderB.number],
+  )
+  assert.ok(merged.warnings.includes(`1 PO tidak ada di file ini dan tetap dipakai: ${orderA.number}. Hapus lewat Hapus PO bila memang batal.`))
+  assert.ok(merged.warnings.includes(`1 PO yang dibuat di aplikasi tidak ada di file dan tetap dipakai: ${orderB.number}. Tambahkan juga ke Master PO.`))
+})
+
+test('PO buatan aplikasi diganti baris file bernomor sama', () => {
+  const merged = mergeMasterPo([{ ...orderA, origin: 'aplikasi', qty: 10 }], [orderA])
+  assert.deepEqual(
+    merged.orders.map(order => [order.origin, order.qty]),
+    [['file', orderA.qty]],
+  )
+  assert.ok(merged.warnings.includes(`${orderA.number} yang dibuat di aplikasi sekarang ada di file; data file yang dipakai.`))
+})
+
+test('kunci: PO berlabel tercetak hanya boleh berubah deadline', () => {
+  const locks = new Map([[`${derivedA.producerId}:${derivedA.number}`, { state: 'printed' as const, snapshot: snapshotA }]])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, deadline: '2026-12-01' }], locks).problems, [])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, qty: 1 }], locks).problems, [`${derivedA.number}: label kardus sudah dicetak, qty tidak bisa diubah.`])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, ean13: null, issued: '2027-01-02', perBox: 15 }], locks).problems, [
+    `${derivedA.number}: label kardus sudah dicetak, produk, tahun terbit, isi kardus tidak bisa diubah.`,
+  ])
+  assert.deepEqual(lockViolations([derivedA], [], locks).problems, [`${derivedA.number}: label kardus sudah dicetak, PO tidak bisa dihapus.`])
+})
+
+test('kunci: PO yang baru punya BN dan ED boleh berubah dengan peringatan', () => {
+  const locks = new Map([[`${derivedA.producerId}:${derivedA.number}`, { state: 'prepared' as const, snapshot: snapshotA }]])
+  const result = lockViolations([derivedA], [{ ...derivedA, qty: 500 }], locks)
+  assert.deepEqual(result.problems, [])
+  assert.deepEqual(result.warnings, [`${derivedA.number}: tanggal produksi sudah diisi admin. PO menjadi Perlu review sampai BN dan ED disimpan ulang.`])
+})
+
+test('kunci membandingkan PO dengan salinan beku, termasuk nama, varian, dan kode produk', () => {
+  const printed = new Map([[`${derivedA.producerId}:${derivedA.number}`, { state: 'printed' as const, snapshot: snapshotA }]])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, variant: '500 ml' }], printed).problems, [`${derivedA.number}: label kardus sudah dicetak, produk tidak bisa diubah.`])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, code: 'PB' }], printed).problems, [`${derivedA.number}: label kardus sudah dicetak, produk tidak bisa diubah.`])
+  const prepared = new Map([[`${derivedA.producerId}:${derivedA.number}`, { state: 'prepared' as const, snapshot: { ...snapshotA, qty: 400 } }]])
+  assert.deepEqual(lockViolations([derivedA], [derivedA], prepared).warnings, [`${derivedA.number}: tanggal produksi sudah diisi admin. PO menjadi Perlu review sampai BN dan ED disimpan ulang.`])
+})
+
+test('tanpa kunci tidak ada masalah maupun peringatan', () => {
+  assert.deepEqual(lockViolations([derivedA], [], new Map()), { problems: [], warnings: [] })
+})
+
+test('03B dengan dua baris kemasan dan ukuran yang sama: kunci unik dan baris yang dihapus terhitung hilang', () => {
+  const row = (perBox: number) => ({ package: 'Bag/Sachet Aluvo', size: '10 gr', perBox, box: 'Kardus XL' as const, status: 'Done', users: ['Bioblance'], layout: '', layer: '', partition: '' })
+  const before = rowsOf('karton', { rows: [row(230), row(30)] })
+  assert.equal(new Set(before.map(item => item.key)).size, 2)
+  assert.equal(diffRows(before, rowsOf('karton', { rows: [row(230)] })).summary, '0 baru, 0 berubah, 1 hilang')
+  assert.equal(diffRows(before, rowsOf('karton', { rows: [row(230), row(30)] })).summary, 'Tidak ada perbedaan')
+})
+
+test('tampilan perbedaan memotong daftar tetapi menyimpan jumlah sebenarnya', () => {
+  const diff = diffRows(
+    [
+      { key: 'a', label: 'A', value: '1' },
+      { key: 'b', label: 'B', value: '1' },
+    ],
+    [
+      { key: 'a', label: 'A', value: '2' },
+      { key: 'c', label: 'C', value: '1' },
+      { key: 'd', label: 'D', value: '1' },
+    ],
+  )
+  const view = diffView(diff, 1)
+  assert.deepEqual(view.totals, { added: 2, changed: 1, removed: 1 })
+  assert.deepEqual([view.added.length, view.changed, view.removed.length, view.summary], [1, [{ key: 'a', label: 'A', before: '1', after: '2' }], 1, '2 baru, 1 berubah, 1 hilang'])
+})
