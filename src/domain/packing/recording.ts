@@ -1,4 +1,19 @@
-export type RecordingData = { id: string; path: string; bytes: number; durationMs: number; sha256: string; startedAt: string; endedAt: string; audio: boolean; device: { id: string; name: string } }
+import type { WeightCheckKind } from './weight'
+
+export type RecordingWeight = { check: WeightCheckKind; labelGrams: number | null; diffGrams: number | null; confirmedAt: string | null }
+
+export type RecordingData = {
+  id: string
+  path: string
+  bytes: number
+  durationMs: number
+  sha256: string
+  startedAt: string
+  endedAt: string
+  audio: boolean
+  device: { id: string; name: string }
+  weight?: RecordingWeight
+}
 
 const jakartaDate = (date: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 

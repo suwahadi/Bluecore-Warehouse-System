@@ -7,11 +7,12 @@ import type { LotInput } from '@/domain/po/lots'
 import type { SourceKind } from '@/domain/sources/versions'
 import type { RequestMeta } from '@/server/audit'
 import { applyImport, startImport } from '@/server/services/data-source-service'
-import { listPurchaseOrders } from '@/server/services/po-service'
+import { listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
 import { printBatchLabels, printLabels, saveLots } from '@/server/services/production-service'
 import { decideReprint, pendingReprints, requestReprint } from '@/server/services/reprint-service'
 import { newId } from '@/server/security'
 import { loadSession, type AuthContext } from '@/server/sessions'
+import { packOne, secondStaff } from '../support/packing'
 import { eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from '../support/source-files'
 import { signedIn, superadminWithStepUp } from './flows'
 import { auditCount, call, createProducer, errorCode, useTestDatabase } from './harness'
@@ -45,8 +46,8 @@ const printedCarton = async () => {
   assert.ok(po)
   await saveLots(admin, po.id, ONE_BATCH, meta, NOW)
   await printBatchLabels(admin, po.id, { size: 'besar' }, meta, NOW)
-  await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
-  return { admin, adminCookie: adminAccount.cookie, superadmin, superadminCookie: superadminAccount.cookie, po, cantigaId }
+  const { stickers: printed } = await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
+  return { admin, adminCookie: adminAccount.cookie, superadmin, superadminCookie: superadminAccount.cookie, po, cantigaId, printed }
 }
 
 test('cetak ulang label kardus: Admin mengajukan, Superadmin menyetujui, satu kali cetak', async () => {
@@ -105,4 +106,18 @@ test('daftar pengajuan hanya untuk Superadmin dan mencakup semua produsen', asyn
   assert.equal(await errorCode(await call(decisionRoute, { method: 'POST', cookie: adminCookie, params: { id: request.id }, body: { version: request.version, approve: true, note: '' } })), 'FORBIDDEN')
   const other = await contextOf((await signedIn('admin', 'Admin Lain', await createProducer('LAIN', 'Produsen Lain', 'active', { manufacturerNo: 9 }))).cookie)
   await assert.rejects(requestReprint(other, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW), { code: 'NOT_FOUND' })
+})
+
+test('Pengajuan diterima hanya untuk Admin dan hilang bila kardusnya sudah dipacking', async () => {
+  const { admin, superadmin, po, cantigaId, printed } = await printedCarton()
+  const asked = (await requestReprint(admin, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW)).reprints[0]
+  assert.ok(asked)
+  await decideReprint(superadmin, asked.id, { version: asked.version, approve: true, note: '' }, meta, NOW)
+  assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, true)
+  assert.equal((await listPurchaseOrders(superadmin, NOW)).find(row => row.id === po.id)?.reprintOk, false)
+  assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.usable, true)
+  await packOne(await secondStaff(cantigaId, 'Staf Satu', 'ST-01'), printed[0]!, NOW)
+  assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, false)
+  assert.equal((await purchaseOrderDetail(admin, po.id, NOW)).reprints[0]?.usable, false)
+  assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.usable, false)
 })

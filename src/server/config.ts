@@ -8,6 +8,7 @@ const schema = z.object({
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(72).default(12),
   STEP_UP_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LABEL_BATCH_TOM_JERRY: z.enum(['on', 'off']).default('off'),
 })
 
 export type AppConfig = {
@@ -15,6 +16,7 @@ export type AppConfig = {
   appOrigin: string
   sessionPolicy: SessionPolicy
   secureCookies: boolean
+  labelBatchTomJerry: boolean
 }
 
 let cached: AppConfig | undefined
@@ -27,6 +29,7 @@ export const config = (): AppConfig => {
     appOrigin: new URL(env.APP_ORIGIN).origin,
     sessionPolicy: { idleMinutes: env.SESSION_IDLE_MINUTES, absoluteHours: env.SESSION_ABSOLUTE_HOURS, stepUpMinutes: env.STEP_UP_MINUTES },
     secureCookies: new URL(env.APP_ORIGIN).protocol === 'https:',
+    labelBatchTomJerry: env.LABEL_BATCH_TOM_JERRY === 'on',
   }
   return cached
 }

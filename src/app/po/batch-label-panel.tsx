@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
-import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, perSheet, type BatchSize, type SheetLayout } from '@/domain/po/batch-sheet'
+import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 import { shortDate } from '@/domain/po/lots'
 import { REPRINT_STATUS_LABEL } from '@/domain/po/reprint'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
@@ -33,7 +33,17 @@ const writeCalibration = (size: BatchSize, layout: SheetLayout | null) => {
   }
 }
 
-const layoutFor = (size: BatchSize): SheetLayout => ({ ...BATCH_SHEETS[size].layout, ...readCalibration()[size] })
+const layoutFor = (tomJerry: boolean, sheet: SheetKind, size: BatchSize): SheetLayout => layoutOf(sheet, size, tomJerry && sheet === 'tj' ? readCalibration() : {})
+
+const SHEET_OPTIONS: Array<{ value: SheetKind; label: string }> = [
+  { value: 'a3', label: 'Lembar A3 (diecut)' },
+  { value: 'tj', label: 'Tom & Jerry' },
+]
+
+const CUT_OPTIONS: Array<{ value: CutMode; label: string }> = [
+  { value: 'halaman', label: 'Halaman terpisah (bawaan)' },
+  { value: 'satu', label: '1 halaman, garis di atas label' },
+]
 
 const formatTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -42,18 +52,20 @@ type CalibrationField = { key: keyof SheetLayout; label: string; offset: (size: 
 const CALIBRATION_FIELDS: CalibrationField[] = [
   { key: 'marginLeft', label: 'Margin kiri', offset: () => 0 },
   { key: 'marginTop', label: 'Margin atas', offset: () => 0 },
-  { key: 'gapX', label: 'Pitch kolom', offset: size => BATCH_SHEETS[size].w },
-  { key: 'gapY', label: 'Pitch baris', offset: size => BATCH_SHEETS[size].h },
+  { key: 'gapX', label: 'Pitch kolom', offset: size => BATCH_SHEETS.tj[size].w },
+  { key: 'gapY', label: 'Pitch baris', offset: size => BATCH_SHEETS.tj[size].h },
   { key: 'shiftX', label: 'Geser X', offset: () => 0 },
   { key: 'shiftY', label: 'Geser Y', offset: () => 0 },
 ]
 
-type BatchLabelPanelProps = { detail: PoDetail; onSaved: (detail: PoDetail, message: string) => void; onError: (message: string) => void; onSessionLost: () => void }
+type BatchLabelPanelProps = { detail: PoDetail; tomJerry: boolean; onSaved: (detail: PoDetail, message: string) => void; onError: (message: string) => void; onSessionLost: () => void }
 
-export function BatchLabelPanel({ detail, onSaved, onError, onSessionLost }: BatchLabelPanelProps) {
+export function BatchLabelPanel({ detail, tomJerry, onSaved, onError, onSessionLost }: BatchLabelPanelProps) {
   const fit = defaultBatchSize(detail.variant)
+  const [sheet, setSheet] = useState<SheetKind>('a3')
   const [size, setSize] = useState<BatchSize>(fit)
-  const [layout, setLayout] = useState<SheetLayout>(() => layoutFor(fit))
+  const [cutMode, setCutMode] = useState<CutMode>('halaman')
+  const [layout, setLayout] = useState<SheetLayout>(() => layoutFor(tomJerry, 'a3', fit))
   const [startAt, setStartAt] = useState(1)
   const [busy, setBusy] = useState(false)
   const [printJob, setPrintJob] = useState<BatchPrintJob | null>(null)
@@ -67,22 +79,30 @@ export function BatchLabelPanel({ detail, onSaved, onError, onSessionLost }: Bat
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const slots = perSheet(layout)
+  const a3 = sheet === 'a3'
+  const sheets = BATCH_SHEETS[sheet]
 
   const changeSize = (next: BatchSize) => {
     setSize(next)
-    setLayout(layoutFor(next))
+    setLayout(layoutFor(tomJerry, sheet, next))
+    setStartAt(1)
+  }
+
+  const changeSheet = (next: SheetKind) => {
+    setSheet(next)
+    setLayout(layoutFor(tomJerry, next, size))
     setStartAt(1)
   }
 
   const print = async () => {
     setBusy(true)
     onError('')
-    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/batch-labels`, 'POST', approved ? { size, requestId: approved.id } : { size })
+    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/batch-labels`, 'POST', approved ? { size, sheet, requestId: approved.id } : { size, sheet })
     setBusy(false)
     if (result.status === 401) return onSessionLost()
     if (!result.ok) return onError(errorMessageOf(result))
     onSaved(result.data.purchaseOrder, result.data.message)
-    setPrintJob({ size, layout, startAt, labels: { bn: result.data.bn, ed: result.data.ed, count: result.data.count } })
+    setPrintJob({ sheet, size, layout, startAt, cutMode, labels: { bn: result.data.bn, ed: result.data.ed, count: result.data.count } })
   }
 
   const ask = async () => {
@@ -107,17 +127,29 @@ export function BatchLabelPanel({ detail, onSaved, onError, onSessionLost }: Bat
       </div>
       {last && (
         <p className="ds-hint">
-          {`Sudah dicetak ${formatTime(last.at)} oleh ${last.by} (${BATCH_SHEETS[last.size].label})${printed.length > 1 ? `, ${printed.length}×` : ''}.${latest && latest.status !== 'dipakai' ? ` Cetak ulang: ${REPRINT_STATUS_LABEL[latest.status]}.` : ''}`}
+          {`Sudah dicetak ${formatTime(last.at)} oleh ${last.by} (${BATCH_SHEETS[last.sheet][last.size].label})${printed.length > 1 ? `, ${printed.length}×` : ''}.${latest && latest.status !== 'dipakai' ? ` Cetak ulang: ${REPRINT_STATUS_LABEL[latest.status]}.` : ''}`}
         </p>
       )}
       {allowed && (
         <div className="ds-buttons">
+          {tomJerry && (
+            <label className="ob-inline">
+              Lembar
+              <select value={sheet} aria-label="Lembar label batch" onChange={event => changeSheet(event.target.value as SheetKind)}>
+                {SHEET_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="ob-inline">
             Ukuran
             <select value={size} aria-label="Ukuran stiker batch" onChange={event => changeSize(event.target.value as BatchSize)}>
               {BATCH_SIZES.map(option => (
                 <option key={option} value={option}>
-                  {BATCH_SHEETS[option].label}
+                  {sheets[option].label}
                   {option === fit ? ' · sesuai kemasan' : ''}
                 </option>
               ))}
@@ -165,44 +197,73 @@ export function BatchLabelPanel({ detail, onSaved, onError, onSessionLost }: Bat
           Mulai dari label ke-
           <input type="number" min={1} max={slots} value={startAt} aria-label="Mulai dari label ke-" onChange={event => setStartAt(Math.min(slots, Math.max(1, Number(event.target.value) || 1)))} />
         </label>
-        <span className="ds-hint">{`${batchSheetPlan(count, startAt, BATCH_SHEETS[size], layout).sheets.toLocaleString('id-ID')} lembar · ${slots} label per lembar`}</span>
-        <button type="button" onClick={() => setPrintJob({ size, layout, startAt: 1, labels: null })}>
+        <span className="ds-hint">{`${batchSheetPlan(count, startAt, sheets[size], layout).sheets.toLocaleString('id-ID')} lembar${a3 ? ' A3' : ''} · ${slots} label per lembar`}</span>
+        {a3 && (
+          <label className="ob-inline">
+            Diecut
+            <select value={cutMode} aria-label="Susunan diecut" onChange={event => setCutMode(event.target.value as CutMode)}>
+              {CUT_OPTIONS.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="button" onClick={() => setPrintJob({ sheet, size, layout, startAt: 1, cutMode, labels: null })}>
           Cetak uji posisi
         </button>
-        <details>
-          <summary>{`Kalibrasi posisi (${BATCH_SHEETS[size].name})`}</summary>
-          <div className="tj-calib">
-            {CALIBRATION_FIELDS.map(field => (
-              <label key={field.key}>
-                {`${field.label} (mm)`}
-                <input
-                  type="number"
-                  step="0.1"
-                  value={Math.round((layout[field.key] + field.offset(size)) * 100) / 100}
-                  onChange={event => setLayout(current => ({ ...current, [field.key]: (Number(event.target.value) || 0) - field.offset(size) }))}
-                />
-              </label>
-            ))}
-            <div className="ds-buttons">
-              <button type="button" onClick={() => writeCalibration(size, layout)}>
-                Simpan pengaturan
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  writeCalibration(size, null)
-                  setLayout({ ...BATCH_SHEETS[size].layout })
-                }}
-              >
-                Kembalikan bawaan
-              </button>
+        {!a3 && (
+          <details>
+            <summary>{`Kalibrasi posisi (${BATCH_SHEETS.tj[size].name})`}</summary>
+            <div className="tj-calib">
+              {CALIBRATION_FIELDS.map(field => (
+                <label key={field.key}>
+                  {`${field.label} (mm)`}
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={Math.round((layout[field.key] + field.offset(size)) * 100) / 100}
+                    onChange={event => setLayout(current => ({ ...current, [field.key]: (Number(event.target.value) || 0) - field.offset(size) }))}
+                  />
+                </label>
+              ))}
+              <div className="ds-buttons">
+                <button type="button" onClick={() => writeCalibration(size, layout)}>
+                  Simpan pengaturan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    writeCalibration(size, null)
+                    setLayout({ ...BATCH_SHEETS.tj[size].layout })
+                  }}
+                >
+                  Kembalikan bawaan
+                </button>
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+        )}
       </div>
-      <p className="ds-hint">
-        <b>{`Ukuran kertas printer ${BATCH_SHEETS[size].sheet.w} × ${BATCH_SHEETS[size].sheet.h} mm (custom), skala 100%, Headers and footers mati.`}</b> Cetak uji posisi di kertas biasa dulu, lalu tumpuk di lembar label.
-      </p>
+      {a3 ? (
+        <>
+          <p className="ds-hint">
+            <b>Kertas A3 297 × 420 mm, skala 100%, Headers and footers mati.</b>
+            {cutMode === 'halaman'
+              ? ' Satu file: halaman label (tanpa garis luar) lalu halaman garis diecut (magenta 0,25 pt) di posisi yang sama; tanda registrasi di keempat sudut.'
+              : ' Satu file: garis diecut (magenta 0,25 pt) dicetak di atas label; tanda registrasi di keempat sudut.'}
+          </p>
+          <p className="ds-hint batch-check">
+            {`Margin tepi ${Math.min(layout.marginLeft, layout.marginTop).toLocaleString('id-ID')} mm dan jarak antarlabel ${layout.gapX.toLocaleString('id-ID')} mm: `}
+            <b>perlu dicek ke percetakan (bleed/jarak)</b>.
+          </p>
+        </>
+      ) : (
+        <p className="ds-hint">
+          <b>{`Ukuran kertas printer ${sheets[size].sheet.w} × ${sheets[size].sheet.h} mm (custom), skala 100%, Headers and footers mati.`}</b> Cetak uji posisi di kertas biasa dulu, lalu tumpuk di lembar label.
+        </p>
+      )}
       <BatchPrint job={printJob} onDone={() => setPrintJob(null)} />
     </div>
   )
@@ -216,7 +277,7 @@ export function BatchSample({ detail }: { detail: PoDetail }) {
   return (
     <div className="batch-sample" aria-label="Contoh label batch">
       {BATCH_SIZES.map(option => {
-        const sheet = BATCH_SHEETS[option]
+        const sheet = BATCH_SHEETS.a3[option]
         const zoom = option === 'besar' ? 2 : 3
         const sticker = (scale: number) => (
           <div className="batch-sample-sticker" style={{ width: `${sheet.w * scale}mm`, height: `${sheet.h * scale}mm` }}>

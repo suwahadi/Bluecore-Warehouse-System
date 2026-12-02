@@ -27,6 +27,20 @@ export type ReprintView = {
   decidedAt: string | null
   note: string | null
   version: number
+  usable: boolean
 }
 
-export const sortReprints = (items: ReprintView[]): ReprintView[] => [...items].sort((a, b) => (a.status === 'menunggu' ? 0 : 1) - (b.status === 'menunggu' ? 0 : 1) || b.at.localeCompare(a.at))
+export type ReprintCartonStatus = 'siap' | 'packing' | 'selesai' | 'terkirim' | null
+
+export const reprintUsable = (request: { kind: ReprintKind; status: ReprintStatus }, cartonStatus: ReprintCartonStatus): boolean =>
+  request.status === 'disetujui' && (request.kind === 'batch' || (cartonStatus !== 'selesai' && cartonStatus !== 'terkirim'))
+
+const GROUPS: Record<'superadmin' | 'admin', ReprintStatus[]> = { superadmin: ['menunggu', 'disetujui'], admin: ['disetujui', 'menunggu'] }
+
+export const sortReprints = (items: ReprintView[], role: 'superadmin' | 'admin'): ReprintView[] => {
+  const rank = (status: ReprintStatus): number => {
+    const at = GROUPS[role].indexOf(status)
+    return at < 0 ? GROUPS[role].length : at
+  }
+  return [...items].sort((a, b) => rank(a.status) - rank(b.status) || b.at.localeCompare(a.at))
+}

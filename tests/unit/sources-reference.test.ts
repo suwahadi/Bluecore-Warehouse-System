@@ -157,3 +157,32 @@ test('teks yang melebihi panjang kolom menjadi masalah dengan nomor baris', () =
   const karton = buildXlsx({ '03B_Standar_Karton': [...kartonTitle, KARTON_HEADER, kartonRow('Botol Agro', '500 ml', 'ProbioMax', 15, 'Kardus L').map((cell, index) => (index === 7 ? 'x'.repeat(256) : cell))] })
   assert.deepEqual(parseKarton03b(readWorkbook('03b.xlsx', karton)).problems, ['03B_Standar_Karton baris 7: susunan lebih dari 255 karakter.', 'Tidak ada baris standar kardus yang terbaca.'])
 })
+
+const weightFixture = (extra: Array<[string, FixtureCell[]]>) =>
+  buildXlsx({
+    '03B_Standar_Karton': [
+      [null, 'No', 'Jenis kemasan / botol', 'Ukuran produk / size', 'Produk yang memakai', 'Isi per dus (pcs)', 'Tipe kardus', 'Status', 'Total berat isi per dus (kg)', ...extra.map(([title]) => title)],
+      [null, 1, 'Botol Agro', '500 ml', 'MaxOil', 15, 'Kardus L', 'Done', 9.9, ...extra.map(([, cells]) => cells[0] ?? null)],
+      [null, 2, 'Botol Agro', '100 ml', 'MaxOil', 90, 'Kardus XL', 'Done', 9.9, ...extra.map(([, cells]) => cells[1] ?? null)],
+      [null, 3, 'Botol Zam Zam', '55 gr', 'MaxOil', 198, 'Kardus XL', 'Done', 9.9, ...extra.map(([, cells]) => cells[2] ?? null)],
+    ],
+  })
+
+const weightsOf = (extra: Array<[string, FixtureCell[]]>) => parseKarton03b(readWorkbook('03B.xlsx', weightFixture(extra)))
+
+test('03B: berat dari kolom Gross, sel kosong dan di luar batas diberi peringatan', () => {
+  const result = weightsOf([['Gross (kg)', [12.55, null, '12550']]])
+  assert.deepEqual(result.problems, [])
+  assert.deepEqual([result.content.rows.map(row => row.weightGrams), result.content.weightColumn], [[12550, null, null], true])
+  assert.deepEqual(result.warnings, ['03B_Standar_Karton baris 4: berat 12550 di luar 0,05–60 kg, dianggap kosong.', '2 baris belum punya Gross (kg): sel berat di label dibiarkan kosong (kg) untuk ditulis tangan.'])
+})
+
+test('03B: kolom Berat kardus didahulukan dari Gross; kolom Total berat isi tidak dipakai', () => {
+  const result = weightsOf([['Gross (kg)', [1, 1, 1]], ['Berat kardus (kg)', [12.55, 11.2, 3.5]]])
+  assert.deepEqual([result.content.rows.map(row => row.weightGrams), result.warnings], [[12550, 11200, 3500], []])
+})
+
+test('03B tanpa kolom berat: semua berat kosong dan nilai lama dipakai', () => {
+  const result = weightsOf([])
+  assert.deepEqual([result.content.rows.map(row => row.weightGrams), result.content.weightColumn, result.warnings], [[null, null, null], false, ['Kolom Gross (kg) tidak ditemukan di berkas; nilai lama dipakai.']])
+})

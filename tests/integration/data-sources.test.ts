@@ -5,7 +5,7 @@ import { AppError } from '@/domain/errors'
 import type { SourceKind } from '@/domain/sources/versions'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
-import { dataImports, dataSourceVersions, producers, productCodes, purchaseOrders } from '@/server/db/schema'
+import { cartonStandards, dataImports, dataSourceActive, dataSourceVersions, producers, productCodes, purchaseOrders } from '@/server/db/schema'
 import { applyImport, listSources, productCodeView, restorePreview, restoreVersion, startImport } from '@/server/services/data-source-service'
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, PRICE, type SourceFile } from '../support/source-files'
@@ -69,6 +69,16 @@ test('Master PO tersimpan dan dicocokkan, impor identik ditahan, perubahan deadl
   const changedReview = await startImport(ctx, 'po', masterPoFile(changed))
   assert.deepEqual([changedReview.summary, changedReview.rowCount], ['0 baru, 1 berubah, 0 hilang', 2])
   assert.equal(await auditCount('data_source.imported'), 4)
+})
+
+test('Master PO: file yang sama persis tetap ditolak walau versi aktif menyimpan PO yang tidak ada di file', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  await importAndApply(ctx, 'po', masterPoFile())
+  const shorter = masterPoFile([CANTIGA_ORDERS[0]!])
+  await importAndApply(ctx, 'po', shorter)
+  const again = await startImport(ctx, 'po', shorter)
+  assert.ok(again.problems.includes('Isinya sama dengan versi yang sekarang dipakai.'), again.problems.join(' | '))
 })
 
 test('EAN-13 baru tanpa produk sebuah PO: peringatan menyebut nomor PO yang menjadi Perlu review', async () => {
@@ -178,4 +188,43 @@ test('pratinjau pulihkan menampilkan perbedaan dan masalah sebelum password dimi
   assert.ok(preview.totals.added + preview.totals.changed + preview.totals.removed > 0)
   assert.deepEqual(preview.problems, [])
   assert.deepEqual((await restorePreview('kode', 2)).problems, ['Isinya sama dengan versi yang sekarang dipakai.'])
+})
+
+const standardWeights = async (): Promise<Array<number | null>> => (await db().select({ weight: cartonStandards.weightGrams }).from(cartonStandards).orderBy(cartonStandards.position)).map(row => row.weight)
+
+test('03B: Gross masuk ke standar kardus dan PO; berkas tanpa kolom memakai berat lama', async () => {
+  const ctx = await superadmin()
+  await createProducer('CNTG', 'Cantiga')
+  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()], ['po', masterPoFile()]] as const) await importAndApply(ctx, source, file)
+  assert.deepEqual(await standardWeights(), [12550, 11200])
+  const [po] = await db().select({ weight: purchaseOrders.cartonWeightGrams }).from(purchaseOrders).where(eq(purchaseOrders.number, 'PO.001/CNTG/FLEXO/2026'))
+  assert.equal(po?.weight, 12550)
+  const review = await startImport(ctx, 'karton', kartonFile({ gross: null, extraUser: 'AquaCure' }))
+  assert.deepEqual(review.problems, [])
+  assert.ok(review.warnings.includes('Kolom Gross (kg) tidak ditemukan di berkas; nilai lama dipakai.'))
+  await applyImport(ctx, 'karton', review.id, null, meta)
+  assert.deepEqual(await standardWeights(), [12550, 11200])
+})
+
+test('impor ulang berkas yang sha256-nya sama tetapi hasil uraiannya berbeda diterima', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'karton', kartonFile())
+  const [active] = await db().select({ id: dataSourceActive.versionId }).from(dataSourceActive).where(eq(dataSourceActive.source, 'karton'))
+  const [version] = await db().select({ content: dataSourceVersions.content }).from(dataSourceVersions).where(eq(dataSourceVersions.id, active?.id ?? ''))
+  const rows = (version?.content as { rows: Array<Record<string, unknown>> }).rows.map(row => ({ ...row, weightGrams: undefined }))
+  await db().update(dataSourceVersions).set({ content: { rows } }).where(eq(dataSourceVersions.id, active?.id ?? ''))
+  const again = await startImport(ctx, 'karton', kartonFile())
+  assert.deepEqual([again.problems, again.totals.changed], [[], 2])
+  await importAndApply(ctx, 'karton', kartonFile({ extraUser: 'AquaCure' }))
+  assert.deepEqual((await startImport(ctx, 'karton', kartonFile({ extraUser: 'AquaCure' }))).problems, ['Isinya sama dengan versi yang sekarang dipakai.'])
+})
+
+test('pulihkan versi 03B tanpa kolom berat membawa berat dari versi aktif', async () => {
+  const ctx = await superadmin()
+  await importAndApply(ctx, 'karton', kartonFile({ gross: null }))
+  await importAndApply(ctx, 'karton', kartonFile({ extraUser: 'AquaCure' }))
+  const preview = await restorePreview('karton', 1)
+  assert.ok(preview.warnings.includes('Versi ini belum punya kolom Gross (kg); berat dari versi aktif dipakai.'))
+  await restoreVersion(ctx, 'karton', 1, null, meta)
+  assert.deepEqual(await standardWeights(), [12550, 11200])
 })

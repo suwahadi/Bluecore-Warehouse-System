@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { JobSnapshot } from '@/domain/po/status'
 import type { DerivedOrder } from '@/domain/sources/derive'
+import { carryCartonWeights, type CartonRow } from '@/domain/sources/karton'
 import type { SourceOrder } from '@/domain/sources/types'
 import { diffRows, diffView, isSourceKind, lockViolations, mergeMasterPo, rowsOf, SOURCE_INFO, SOURCE_KINDS } from '@/domain/sources/versions'
 
@@ -19,7 +20,7 @@ const orderA: SourceOrder = {
   fileBox: { perBox: 90, box: 'XL (46 x 26 x 28 cm)' },
 }
 const orderB: SourceOrder = { ...orderA, no: 2, number: 'PO.002/CNTG/FLEXO/2026', variant: '500 ml', qty: 375 }
-const derivedA: DerivedOrder = { ...orderA, origin: 'file', ean13: '8991002010024', code: 'PX', perBox: 90, box: 'Kardus XL', issues: [] }
+const derivedA: DerivedOrder = { ...orderA, origin: 'file', ean13: '8991002010024', code: 'PX', perBox: 90, box: 'Kardus XL', cartonWeightGrams: null, issues: [] }
 const snapshotA: JobSnapshot = { number: derivedA.number, product: derivedA.product, variant: derivedA.variant, ean13: derivedA.ean13, code: derivedA.code, qty: derivedA.qty, issued: derivedA.issued, perBox: derivedA.perBox, box: derivedA.box }
 
 test('empat sumber dengan nama dan kegunaan dari prototipe', () => {
@@ -117,4 +118,22 @@ test('tampilan perbedaan memotong daftar tetapi menyimpan jumlah sebenarnya', ()
   const view = diffView(diff, 1)
   assert.deepEqual(view.totals, { added: 2, changed: 1, removed: 1 })
   assert.deepEqual([view.added.length, view.changed, view.removed.length, view.summary], [1, [{ key: 'a', label: 'A', before: '1', after: '2' }], 1, '2 baru, 1 berubah, 1 hilang'])
+})
+
+const row = (pack: string, size: string, weightGrams: number | null | undefined): CartonRow => ({ package: pack, size, perBox: 15, box: 'Kardus L', status: 'Done', users: [], layout: '', layer: '', partition: '', weightGrams })
+
+test('berat lama dibawa bila berkas atau versi belum punya kolom berat', () => {
+  const previous = { rows: [row('Botol Agro', '500 ml', 12550), row('Botol Agro', '100 ml', 9800)], weightColumn: true }
+  assert.deepEqual(carryCartonWeights({ rows: [row('Botol  agro', '500 ML', null), row('Jerigen', '5 L', null)], weightColumn: false }, previous).rows.map(item => item.weightGrams), [12550, null])
+  assert.deepEqual(carryCartonWeights({ rows: [row('Botol Agro', '100 ml', undefined)] }, previous).rows.map(item => item.weightGrams), [9800])
+  const withColumn = { rows: [row('Botol Agro', '500 ml', null)], weightColumn: true }
+  assert.equal(carryCartonWeights(withColumn, previous), withColumn)
+  assert.deepEqual(carryCartonWeights({ rows: [row('Botol Agro', '500 ml', null)], weightColumn: false }, null).rows.map(item => item.weightGrams), [null])
+})
+
+test('ringkasan baris 03B diawali berat, dan perubahan berat menjadi baris berubah', () => {
+  const before = rowsOf('karton', { rows: [row('Botol Agro', '500 ml', null)] })
+  const after = rowsOf('karton', { rows: [row('Botol Agro', '500 ml', 12550)] })
+  assert.deepEqual([before[0]?.value.split(', ')[0], after[0]?.value.split(', ')[0]], ['berat belum diisi', 'berat 12,55 kg'])
+  assert.equal(diffRows(before, after).summary, '0 baru, 1 berubah, 0 hilang')
 })

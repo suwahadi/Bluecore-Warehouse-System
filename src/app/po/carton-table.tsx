@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 import { PackageCheck, RotateCcw } from 'lucide-react'
 import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { formatDateTime } from '@/lib/format'
-import type { CartonRow, PoDetail } from '@/server/services/po-service'
+import type { CartonPacking, CartonRow, PoDetail } from '@/server/services/po-service'
+import { packingNote } from './packing-note'
 
 type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onReprint: (index: number, requestId: string) => void; onRequest: (index: number, reason: string) => void; onUnpack: (carton: CartonRow & { id: string }) => void }
 
@@ -32,6 +33,26 @@ function RequestForm({ index, onCancel, onSubmit }: { index: number; onCancel: (
         </button>
       </div>
     </form>
+  )
+}
+
+function PackingCell({ packing }: { packing: CartonPacking }) {
+  const note = packingNote(packing, formatDateTime)
+  return (
+    <>
+      {packing.by}
+      <small>{note.line}</small>
+      {note.warn && (
+        <b className="ob-weight-warn" title={note.warn.title}>
+          {note.warn.text}
+        </b>
+      )}
+      {note.manual && (
+        <b className="ob-weight-manual" title={note.manual.title}>
+          Berat ditulis manual
+        </b>
+      )}
+    </>
   )
 }
 
@@ -117,10 +138,7 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
                 </td>
                 <td>
                   {carton.packing?.done ? (
-                    <>
-                      {carton.packing.by}
-                      <small>{`${carton.packing.weightGrams === null ? '' : `${carton.packing.weightGrams.toLocaleString('id-ID')} gram`} · ${carton.packing.at ? formatDateTime(carton.packing.at) : ''}`}</small>
-                    </>
+                    <PackingCell packing={carton.packing} />
                   ) : (
                     (carton.packing?.by ?? '—')
                   )}

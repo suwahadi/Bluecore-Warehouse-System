@@ -251,6 +251,7 @@ const poItemShape = {
   notes: z.array(z.string()),
   late: z.boolean(),
   producing: z.boolean(),
+  reprintOk: z.boolean(),
 }
 
 const reprintView = z.strictObject({
@@ -269,6 +270,7 @@ const reprintView = z.strictObject({
   decidedAt: timestamp.nullable(),
   note: z.string().nullable(),
   version: z.int(),
+  usable: z.boolean(),
 })
 
 export const reprintList = z.strictObject({ items: z.array(reprintView) })
@@ -286,7 +288,18 @@ const cartonRow = z.strictObject({
   bn: z.string().nullable(),
   print: z.strictObject({ by: z.string(), count: z.int(), reason: z.string().nullable(), at: timestamp }).nullable(),
   status: z.enum(['Siap packing', 'Dipacking', 'Selesai packing', 'Terkirim']).nullable(),
-  packing: z.strictObject({ by: z.string(), done: z.boolean(), weightGrams: z.int().nullable(), at: timestamp.nullable() }).nullable(),
+  packing: z
+    .strictObject({
+      by: z.string(),
+      done: z.boolean(),
+      weightGrams: z.int().nullable(),
+      at: timestamp.nullable(),
+      weightCheck: z.enum(['sesuai', 'menyimpang', 'manual']).nullable(),
+      labelGrams: z.int().nullable(),
+      diffGrams: z.int().nullable(),
+      confirmedAt: timestamp.nullable(),
+    })
+    .nullable(),
   cancellations: z.array(z.strictObject({ at: timestamp, by: z.string(), reason: z.string() })),
 })
 
@@ -295,6 +308,7 @@ export const poList = z.strictObject({ items: z.array(z.strictObject(poItemShape
 const poDetail = z.strictObject({
   ...poItemShape,
   manufacturerNo: z.int().nullable(),
+  cartonWeightGrams: z.int().nullable(),
   job: z.strictObject({ lots: z.array(lot), cartons: z.array(cartonRow) }).nullable(),
   peerLots: z.array(z.strictObject({ ean13: z.string(), code: z.string(), producedOn: z.string(), seq: z.int() })),
   numbers: z.strictObject({ asked: z.int(), packed: z.int(), held: z.int(), left: z.int() }),
@@ -303,7 +317,7 @@ const poDetail = z.strictObject({
   lockState: z.enum(['none', 'prepared', 'printed']),
   sticker: z.strictObject({ producerLabel: z.string() }),
   packingNotes: z.array(z.string()),
-  batchLabels: z.array(z.strictObject({ at: z.string(), by: z.string(), size: z.enum(['kecil', 'besar']) })),
+  batchLabels: z.array(z.strictObject({ at: z.string(), by: z.string(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']) })),
   reprints: z.array(reprintView),
 })
 
@@ -323,6 +337,7 @@ const sticker = z.strictObject({
   ed: z.string(),
   producerLabel: z.string(),
   barcode: z.string().nullable(),
+  weightGrams: z.int().nullable(),
 })
 
 export const batchLabelsResult = z.strictObject({ bn: z.string(), ed: z.string(), count: z.int(), message: z.string(), purchaseOrder: poDetail })
@@ -349,6 +364,7 @@ const packingCarton = z.strictObject({
   bn: z.string(),
   ed: z.string(),
   label: z.string().nullable(),
+  labelWeightGrams: z.int().nullable(),
   poCartons: z.array(z.strictObject({ index: z.int(), status: z.enum(['siap', 'packing', 'selesai', 'terkirim', 'belum']), qty: z.int(), scanned: z.int().nullable() })),
 })
 

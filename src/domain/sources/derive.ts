@@ -6,9 +6,9 @@ import type { ProducerRef, StoredOrder } from './types'
 
 export type ActiveSources = { orders: StoredOrder[]; products: SourceProduct[]; codes: ProductCode[]; manufacturers: Manufacturer[]; cartons: CartonRow[] }
 
-export type DerivedProduct = SourceProduct & { code: string | null; carton: { package: string; perBox: number; box: CartonBox } | null }
+export type DerivedProduct = SourceProduct & { code: string | null; carton: { package: string; perBox: number; box: CartonBox; weightGrams: number | null } | null }
 
-export type DerivedOrder = StoredOrder & { ean13: string | null; code: string | null; perBox: number | null; box: CartonBox | null; issues: string[] }
+export type DerivedOrder = StoredOrder & { ean13: string | null; code: string | null; perBox: number | null; box: CartonBox | null; cartonWeightGrams: number | null; issues: string[] }
 
 export type DerivedCarton = CartonRow & { codes: string[] }
 
@@ -71,7 +71,7 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
     const matches = cartons.filter(carton => carton.codes.includes(code) && normalizeSize(carton.size) === normalizeSize(product.size))
     if (matches.length > 1) warnings.add(`${code} ${product.size} cocok dengan dua baris 03B: ${matches.slice(0, 2).map(row => `${row.package} isi ${row.perBox} per ${row.box}`).join(' dan ')}.`)
     const match = matches.length === 1 ? matches[0] : undefined
-    return { ...product, code, carton: match ? { package: match.package, perBox: match.perBox, box: match.box } : null }
+    return { ...product, code, carton: match ? { package: match.package, perBox: match.perBox, box: match.box, weightGrams: match.weightGrams ?? null } : null }
   })
 
   const producerById = new Map(producers.map(producer => [producer.id, producer]))
@@ -92,7 +92,7 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
     const fileLetter = /^\s*(XL|L)\b/i.exec(order.fileBox.box)?.[1]?.toUpperCase()
     const cartonLetter = carton?.box === 'Kardus XL' ? 'XL' : 'L'
     if (carton && fileLetter && fileLetter !== cartonLetter) boxMismatches.push(`${order.number}: Master PO menulis kardus ${fileLetter}, 03B kardus ${cartonLetter}`)
-    return { ...order, ean13: product?.ean13 ?? null, code: product?.code ?? null, perBox: carton?.perBox ?? null, box: carton?.box ?? null, issues }
+    return { ...order, ean13: product?.ean13 ?? null, code: product?.code ?? null, perBox: carton?.perBox ?? null, box: carton?.box ?? null, cartonWeightGrams: carton?.weightGrams ?? null, issues }
   })
 
   return { products, cartons, orders, warnings: [...warnings], boxMismatches }

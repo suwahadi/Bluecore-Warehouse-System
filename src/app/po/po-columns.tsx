@@ -31,6 +31,7 @@ export const poColumns = (role: Role, onOpen: (id: string) => void): SheetColumn
           <button type="button" className="po-open" onClick={() => onOpen(item.id)}>
             {item.number}
           </button>
+          {item.reprintOk && <small className="po-tag-reprint">Pengajuan diterima</small>}
           {item.origin === 'aplikasi' && <small>Dibuat di aplikasi</small>}
         </>
       ),

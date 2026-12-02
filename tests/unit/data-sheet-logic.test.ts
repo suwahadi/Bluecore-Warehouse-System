@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clampWidth, nextSort, readStored, sortRows, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
+import { clampWidth, nextSort, pinRows, readStored, sameKeys, sortRows, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 
 test('klik kolom: urut naik, lalu turun, lalu kembali naik', () => {
   assert.deepEqual(nextSort(null, 'status'), { key: 'status', direction: 'asc' })
@@ -37,4 +37,10 @@ test('kolom bawaan tersembunyi dan kolom yang diurutkan selalu tampil', () => {
 test('penyimpanan browser yang tidak tersedia memberi null tanpa galat', () => {
   assert.equal(readStored('bluecore-uji'), null)
   writeStored('bluecore-uji', [1, 2])
+})
+
+test('baris yang disematkan tampil di atas dengan urutan tetap', () => {
+  assert.deepEqual(pinRows([1, 2, 3, 4], value => value % 2 === 0), [2, 4, 1, 3])
+  assert.deepEqual(pinRows([1, 2], undefined), [1, 2])
+  assert.deepEqual([sameKeys(['a', 'b'], ['b', 'a']), sameKeys(['a'], ['a', 'b'])], [true, false])
 })

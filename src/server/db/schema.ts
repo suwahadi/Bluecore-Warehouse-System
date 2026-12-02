@@ -207,6 +207,7 @@ export const cartonStandards = mysqlTable('carton_standards', {
   layout: varchar('layout', { length: 255 }).notNull(),
   layer: varchar('layer', { length: 255 }).notNull(),
   partitionNote: varchar('partition_note', { length: 255 }).notNull(),
+  weightGrams: int('weight_grams'),
 })
 
 export const purchaseOrders = mysqlTable(
@@ -233,6 +234,7 @@ export const purchaseOrders = mysqlTable(
     productCode: varchar('product_code', { length: 6 }),
     perBox: int('per_box'),
     box: cartonBox('box'),
+    cartonWeightGrams: int('carton_weight_grams'),
     issues: json('issues').$type<string[]>().notNull(),
     updatedAt: timestamp('updated_at').notNull(),
   },
@@ -280,6 +282,9 @@ export const cartons = mysqlTable(
     closedStation: varchar('closed_station', { length: 20 }),
     closedAt: timestamp('closed_at'),
     weightGrams: int('weight_grams'),
+    weightLabelGrams: int('weight_label_grams'),
+    weightCheck: mysqlEnum('weight_check', ['sesuai', 'menyimpang', 'manual']),
+    weightConfirmedAt: timestamp('weight_confirmed_at'),
     scanned: int('scanned'),
     recording: json('recording').$type<RecordingData>(),
   },
@@ -300,6 +305,7 @@ export const cartonPrints = mysqlTable(
       .references(() => users.id),
     reason: varchar('reason', { length: 200 }),
     barcode: char('barcode', { length: 14 }),
+    weightGrams: int('weight_grams'),
   },
   table => [index('carton_prints_run_idx').on(table.runId), index('carton_prints_barcode_idx').on(table.barcode)],
 )
@@ -375,6 +381,7 @@ export const batchLabelPrints = mysqlTable(
       .notNull()
       .references(() => productionJobs.id),
     size: mysqlEnum('size', ['kecil', 'besar']).notNull(),
+    sheet: mysqlEnum('sheet', ['a3', 'tj']).notNull().default('a3'),
     printedAt: timestamp('printed_at').notNull(),
     printedBy: id('printed_by')
       .notNull()

@@ -17,7 +17,7 @@ import { PrintStickers } from './print-stickers'
 import { ReprintRequestList } from './reprint-requests'
 import { UnpackDialog } from './unpack-dialog'
 
-type PoDetailDialogProps = { id: string; role: Role; onClose: () => void; onEdit?: (detail: PoDetail) => void; onDelete?: (detail: PoDetail) => void }
+type PoDetailDialogProps = { id: string; role: Role; tomJerry: boolean; onClose: () => void; onEdit?: (detail: PoDetail) => void; onDelete?: (detail: PoDetail) => void }
 
 const count = (value: number): string => value.toLocaleString('id-ID')
 
@@ -26,7 +26,7 @@ const subtitleOf = (detail: PoDetail): string => {
   return `${detail.producer.name} · ${detail.product} ${detail.variant} · ${count(detail.qty)} pcs · ${carton}`
 }
 
-export function PoDetailDialog({ id, role, onClose, onEdit, onDelete }: PoDetailDialogProps) {
+export function PoDetailDialog({ id, role, tomJerry, onClose, onEdit, onDelete }: PoDetailDialogProps) {
   const router = useRouter()
   const admin = role === 'admin'
   const [detail, setDetail] = useState<PoDetail | null>(null)
@@ -188,7 +188,7 @@ export function PoDetailDialog({ id, role, onClose, onEdit, onDelete }: PoDetail
                       {sampleOpen ? 'Tutup contoh label batch' : 'Lihat contoh label batch'}
                     </button>
                   </div>
-                  {batchOpen && <BatchLabelPanel detail={detail} onSaved={updated} onError={setError} onSessionLost={sessionLost} />}
+                  {batchOpen && <BatchLabelPanel detail={detail} tomJerry={tomJerry} onSaved={updated} onError={setError} onSessionLost={sessionLost} />}
                   {sampleOpen && <BatchSample detail={detail} />}
                 </section>
               )}

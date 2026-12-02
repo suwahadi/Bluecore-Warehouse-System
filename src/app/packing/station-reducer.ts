@@ -1,7 +1,18 @@
 import { pickNextCarton } from '@/domain/packing/next-carton'
 import type { ScanInput } from '@/domain/packing/scan'
-import { formatGrams } from '@/domain/packing/weight'
-import type { PackingCarton } from '@/server/services/packing-service'
+import {
+  formatDiffGrams,
+  formatGrams,
+  formatKg,
+  formatKgShort,
+  MANUAL_WEIGHT_HINT,
+  manualConfirmMessage,
+  parseWeightGrams,
+  WEIGHT_PROBLEM,
+  weightCheck,
+  weightMismatchMessage,
+} from '@/domain/packing/weight'
+import type { PackingCarton, WeightConfirmation } from '@/server/services/packing-service'
 
 export type StationPhase = 'idle' | 'scan' | 'weigh' | 'close' | 'saving'
 
@@ -23,6 +34,9 @@ export type StationState = {
   openId: string | null
   scanned: number
   weightGrams: number | null
+  pending: { diffGrams: number; labelGrams: number } | null
+  manualPending: boolean
+  confirmation: WeightConfirmation | null
   notice: StationNotice | null
   wrong: string | null
   closing: string | null
@@ -40,7 +54,7 @@ export type StationEvent =
       labelText: string
     }
   | { type: 'scan'; input: ScanInput }
-  | { type: 'weighed'; grams: number }
+  | { type: 'weight-entered'; text: string }
   | { type: 'edit-weight' }
   | { type: 'saved'; message: string; next: string | null; poDone: boolean }
   | { type: 'cancelled' }
@@ -61,6 +75,9 @@ export const INITIAL_STATION: StationState = {
   openId: null,
   scanned: 0,
   weightGrams: null,
+  pending: null,
+  manualPending: false,
+  confirmation: null,
   notice: null,
   wrong: null,
   closing: null,
@@ -115,6 +132,68 @@ export const savedNext = (carton: PackingCarton): { next: string | null; poDone:
   }
 }
 
+export const weighNotice = (state: StationState, fallback: string): string => {
+  if (state.pending) return weightMismatchMessage(state.pending.diffGrams)
+  if (state.manualPending && state.weightGrams !== null) return manualConfirmMessage(state.weightGrams)
+  if (state.carton?.labelWeightGrams === null) return MANUAL_WEIGHT_HINT
+  return fallback
+}
+
+type WeightStep = { state: StationState; markers: string[] }
+
+const unreadable = (state: StationState): string => {
+  if (state.pending) return weightMismatchMessage(state.pending.diffGrams)
+  if (state.manualPending && state.weightGrams !== null) return manualConfirmMessage(state.weightGrams)
+  return WEIGHT_PROBLEM
+}
+
+export const enterWeight = (state: StationState, text: string): WeightStep => {
+  const carton = state.carton
+  if (state.phase !== 'weigh' || !carton) return { state, markers: [] }
+  const empty = text.trim() === ''
+  if (state.pending && empty)
+    return {
+      state: { ...state, phase: 'close', pending: null, confirmation: { check: 'menyimpang', labelGrams: state.pending.labelGrams }, notice: null },
+      markers: [`Berat menyimpang ${formatDiffGrams(state.pending.diffGrams)} dikonfirmasi: isi kardus ditunjukkan ke kamera`],
+    }
+  if (state.manualPending && state.weightGrams !== null && empty)
+    return {
+      state: { ...state, phase: 'close', manualPending: false, confirmation: { check: 'manual', labelGrams: null }, notice: null },
+      markers: [`Berat ditulis manual ${formatKgShort(state.weightGrams)} dikonfirmasi: angka timbangan dan isi kardus ditunjukkan ke kamera`],
+    }
+  const grams = parseWeightGrams(text)
+  if (grams === null) return { state: { ...withNotice(state, 'error', unreadable(state)), confirmation: null }, markers: [] }
+  const weighed = `Berat kardus ${formatKgShort(grams)}`
+  const labelGrams = carton.labelWeightGrams
+  if (labelGrams === null)
+    return {
+      state: { ...state, weightGrams: grams, pending: null, manualPending: true, confirmation: null, notice: { tone: 'info', text: manualConfirmMessage(grams) } },
+      markers: [`${weighed} (ditulis manual)`],
+    }
+  const { check, diffGrams } = weightCheck(grams, labelGrams)
+  const base = { ...state, weightGrams: grams, manualPending: false, confirmation: null }
+  if (check === 'menyimpang' && diffGrams !== null)
+    return {
+      state: { ...base, pending: { diffGrams, labelGrams }, notice: { tone: 'error', text: weightMismatchMessage(diffGrams) } },
+      markers: [weighed, `Berat menyimpang ${formatDiffGrams(diffGrams)} dari label ${formatKg(labelGrams)}`],
+    }
+  return { state: { ...base, phase: 'close', pending: null, notice: null }, markers: [weighed] }
+}
+
+const onRetarget = (state: StationState, event: Extract<StationEvent, { type: 'retargeted' }>): StationState => {
+  if (state.phase !== 'close') return state
+  const labelGrams = event.carton.labelWeightGrams
+  const grams = state.weightGrams ?? 0
+  const result = weightCheck(grams, labelGrams)
+  const confirmed = state.confirmation?.check === result.check && state.confirmation.labelGrams === labelGrams
+  const moved = { ...state, carton: event.carton, openId: event.openId }
+  if (result.check === 'sesuai' || confirmed) return { ...moved, phase: 'saving', notice: null, closing: event.labelText }
+  const again = { ...moved, phase: 'weigh' as const, closing: null, confirmation: null }
+  if (result.diffGrams !== null && labelGrams !== null)
+    return { ...again, pending: { diffGrams: result.diffGrams, labelGrams }, manualPending: false, notice: { tone: 'error', text: weightMismatchMessage(result.diffGrams) } }
+  return { ...again, pending: null, manualPending: true, notice: { tone: 'info', text: manualConfirmMessage(grams) } }
+}
+
 const onClose = (state: StationState, input: ScanInput): StationState => {
   if (input.kind === 'product') return withNotice(state, 'info', 'Kardus sudah penuh. Tutup kardus, lalu scan labelnya.')
   const action = closeLabel(state, input)
@@ -136,9 +215,9 @@ const onScan = (state: StationState, input: ScanInput): StationState => {
   if (input.kind === 'po') return withNotice(state, 'error', 'Kardus sudah terbuka. Scan EAN produk tiap pcs.')
   if (input.kind === 'carton-barcode' || input.kind === 'carton-code') {
     if (!isOwnLabel(carton, input)) return withNotice(state, 'error', `Ini label kardus lain. Selesaikan ${cartonName(carton)} dulu.`)
-    return withNotice(state, 'info', state.phase === 'scan' ? `Isi belum penuh: ${state.scanned} dari ${carton.qty} pcs.` : 'Timbang dan isi berat dulu, lalu scan label ini.')
+    return withNotice(state, 'info', state.phase === 'scan' ? `Isi belum penuh: ${state.scanned} dari ${carton.qty} pcs.` : weighNotice(state, 'Timbang dan isi berat dulu, lalu scan label ini.'))
   }
-  if (state.phase === 'weigh') return withNotice(state, 'info', 'Isi sudah penuh. Timbang kardus dan isi beratnya.')
+  if (state.phase === 'weigh') return withNotice(state, 'info', weighNotice(state, 'Isi sudah penuh. Timbang kardus dan isi beratnya.'))
   if (input.kind === 'product' && input.ean13 === carton.ean13) {
     const scanned = state.scanned + 1
     return {
@@ -178,22 +257,13 @@ export const stationReducer = (state: StationState, event: StationEvent): Statio
         openId: event.openId,
       }
     case 'retargeted':
-      return state.phase === 'close'
-        ? {
-            ...state,
-            phase: 'saving',
-            carton: event.carton,
-            openId: event.openId,
-            notice: null,
-            closing: event.labelText,
-          }
-        : state
+      return onRetarget(state, event)
     case 'scan':
       return onScan(state, event.input)
-    case 'weighed':
-      return state.phase === 'weigh' ? { ...state, phase: 'close', weightGrams: event.grams, notice: null } : state
+    case 'weight-entered':
+      return enterWeight(state, event.text).state
     case 'edit-weight':
-      return state.phase === 'close' ? { ...state, phase: 'weigh', weightGrams: null } : state
+      return state.phase === 'close' ? { ...state, phase: 'weigh', weightGrams: null, pending: null, manualPending: false, confirmation: null } : state
     case 'saved':
       return state.carton
         ? {

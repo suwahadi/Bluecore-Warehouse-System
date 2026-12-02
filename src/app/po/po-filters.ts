@@ -29,3 +29,11 @@ export const poTotals = (items: PoListItem[]): string => {
 }
 
 export const poSearchText = (item: PoListItem): string => `${item.number} ${item.product} ${item.variant} ${item.code ?? ''} ${item.ean13 ?? ''} ${item.producer.name}`
+
+const chipDate = (deadline: string): string => new Date(`${deadline}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export const poFilterChips = (input: { producerName: string; deadline: string; status: string }): Array<{ key: 'producer' | 'deadline' | 'status'; label: string }> => [
+  ...(input.producerName ? [{ key: 'producer' as const, label: `Produsen: ${input.producerName}` }] : []),
+  ...(input.deadline ? [{ key: 'deadline' as const, label: `Deadline: ${chipDate(input.deadline)}` }] : []),
+  ...(input.status ? [{ key: 'status' as const, label: `Status: ${input.status}` }] : []),
+]

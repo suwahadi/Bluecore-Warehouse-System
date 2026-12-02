@@ -20,8 +20,6 @@
 .po-action{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:44px;color:inherit;border-radius:8px;align-items:center;gap:8px;padding:8px 16px;font-size:14px;font-weight:600;text-decoration:none;display:inline-flex}
 .po-action.is-primary{color:#fff;background:#024c90;border-color:#024c90}
 .po-action:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
-.po-date{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);border-radius:8px;align-items:center;gap:8px;min-height:44px;padding:0 12px;display:inline-flex}
-.po-date input{min-height:40px;color:inherit;font:inherit;background:0 0;border:0}
 .sa-table .po-columns{margin-left:auto}
 td.is-late-cell{font-weight:600;color:#a52236!important;background:#fde8eb!important}
 td.is-late-cell small{font-weight:500;display:block;color:#a52236!important}
@@ -133,3 +131,15 @@ html body .workspace-main .sop-panel.ob-panel h2{font-size:clamp(16px,1.15vw,20p
 :is([data-theme=dark],[data-theme=contrast]) .sop-panel.ob-panel.ob-running,:is([data-theme=dark],[data-theme=contrast]) .ob-inner-table,:is([data-theme=dark],[data-theme=contrast]) .batch-panel,:is([data-theme=dark],[data-theme=contrast]) .batch-sample figure{background:var(--card)}
 :is([data-theme=dark],[data-theme=contrast]) .batch-head span,:is([data-theme=dark],[data-theme=contrast]) .batch-sample figcaption small,:is([data-theme=dark],[data-theme=contrast]) .batch-sample-row>div{color:var(--muted)}
 .reprint-list{margin-top:16px}
+.ob-weight-warn{color:#a52236;background:#fde8eb;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
+.ob-weight-manual{color:#024c90;background:#e8f0f9;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
+[data-theme=dark] .ob-weight-warn{color:#ffb3c0;background:#4a1c26}
+[data-theme=dark] .ob-weight-manual{color:#9cc8f2;background:#14304f}
+.batch-check b{color:#8a5a00}
+:is([data-theme=dark],[data-theme=contrast]) .batch-check b{color:#f3c868}
+tr.is-reprint-ok>*{box-shadow:inset 0 3px #e0a800,inset 0 -3px #e0a800;background:#fffbea!important}
+tr.is-reprint-ok>:first-child{box-shadow:inset 3px 0 #e0a800,inset 0 3px #e0a800,inset 0 -3px #e0a800}
+tr.is-reprint-ok>:last-child{box-shadow:inset -3px 0 #e0a800,inset 0 3px #e0a800,inset 0 -3px #e0a800}
+.po-tag-reprint,small.po-tag-reprint,td small.po-tag-reprint,th small.po-tag-reprint,.resi-sheet th small.po-tag-reprint{color:#8a6100;white-space:nowrap;margin-top:4px;font-size:12px;font-weight:700;display:block}
+:is([data-theme=dark],[data-theme=contrast]) tr.is-reprint-ok>*{background:#3a3110!important}
+:is([data-theme=dark],[data-theme=contrast]) :is(.po-tag-reprint,td small.po-tag-reprint,th small.po-tag-reprint){color:#f3c868}

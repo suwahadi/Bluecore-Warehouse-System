@@ -4,7 +4,7 @@ import { AppError } from '@/domain/errors'
 import { cartonCodeClashes } from '@/domain/po/cartons'
 import { deriveMaster, type ActiveSources, type DerivedOrder, type DeriveProducer } from '@/domain/sources/derive'
 import { parseEan13 } from '@/domain/sources/ean'
-import { parseKarton03b } from '@/domain/sources/karton'
+import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
 import { parseKode } from '@/domain/sources/kode'
 import { parseMasterPo } from '@/domain/sources/master-po'
 import type { ParseResult, StoredOrder } from '@/domain/sources/types'
@@ -201,10 +201,11 @@ export const startImport = async (ctx: AuthContext, source: SourceKind, file: { 
   const parsed = parseFor(source, file, producerList)
   const current = await activeContents(db())
   const merged = source === 'po' ? mergeMasterPo(current.po?.content.orders ?? [], (parsed.content as { orders: SourceContent['po']['orders'] }).orders) : null
-  const evaluation = evaluate(source, current, merged ? { orders: merged.orders } : parsed.content, producerList, await loadLocks(db()))
+  const nextContent = merged ? { orders: merged.orders } : source === 'karton' ? carryCartonWeights(parsed.content as KartonContent, current.karton?.content ?? null) : parsed.content
+  const evaluation = evaluate(source, current, nextContent, producerList, await loadLocks(db()))
   const hash = sha256(file.bytes)
   const keptMissing = merged ? merged.orders.length > (parsed.content as { orders: unknown[] }).orders.length : false
-  const identical = hash === current[source]?.version.sha256 || (evaluation.diff.summary === 'Tidak ada perbedaan' && !keptMissing)
+  const identical = evaluation.diff.summary === 'Tidak ada perbedaan' && (!keptMissing || hash === current[source]?.version.sha256)
   const review: StoredReview = {
     rowCount: rowsOf(source, parsed.content as never).length,
     ...diffView(evaluation.diff, REVIEW_LIMIT),
@@ -305,6 +306,7 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
           layout: carton.layout,
           layer: carton.layer,
           partitionNote: carton.partition,
+          weightGrams: carton.weightGrams ?? null,
         })),
       ),
   )
@@ -330,13 +332,14 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
     productCode: order.code,
     perBox: order.perBox,
     box: order.box,
+    cartonWeightGrams: order.cartonWeightGrams,
     issues: order.issues,
     updatedAt: now,
   }))
   const keep = new Set(rows.map(row => row.id))
   const stale = existing.filter(row => !keep.has(row.id)).map(row => row.id)
   await inChunks(stale, 500, chunk => executor.delete(purchaseOrders).where(inArray(purchaseOrders.id, chunk)))
-  const updatable = ['position', 'no', 'planned', 'issued', 'deadline', 'product', 'variant', 'sku', 'qty', 'origin', 'filePerBox', 'fileBox', 'ean13', 'productCode', 'perBox', 'box', 'issues', 'updatedAt'] as const
+  const updatable = ['position', 'no', 'planned', 'issued', 'deadline', 'product', 'variant', 'sku', 'qty', 'origin', 'filePerBox', 'fileBox', 'ean13', 'productCode', 'perBox', 'box', 'cartonWeightGrams', 'issues', 'updatedAt'] as const
   await inChunks(rows, 500, chunk =>
     executor
       .insert(purchaseOrders)
@@ -379,9 +382,12 @@ const restoreEvaluation = async (executor: Executor, source: SourceKind, n: numb
     .where(and(eq(dataSourceVersions.source, source), eq(dataSourceVersions.n, n)))
   if (!version) throw new AppError('NOT_FOUND')
   const current = await activeContents(executor)
-  const evaluation = evaluate(source, current, version.content, await deriveProducers(executor), await loadLocks(executor))
+  const withoutWeights = source === 'karton' && (version.content as KartonContent).weightColumn !== true
+  const content = source === 'karton' ? carryCartonWeights(version.content as KartonContent, current.karton?.content ?? null) : version.content
+  const evaluation = evaluate(source, current, content, await deriveProducers(executor), await loadLocks(executor))
   const identical = current[source]?.version.sha256 === version.sha256 && evaluation.diff.summary === 'Tidak ada perbedaan'
-  return { version, evaluation, problems: [...(identical ? [SAME_CONTENT] : []), ...evaluation.problems] }
+  const warnings = withoutWeights ? [RESTORED_WITHOUT_WEIGHT, ...evaluation.warnings] : evaluation.warnings
+  return { version, evaluation: { ...evaluation, warnings }, problems: [...(identical ? [SAME_CONTENT] : []), ...evaluation.problems] }
 }
 
 export const restorePreview = async (source: SourceKind, n: number): Promise<RestorePreview> => {
@@ -393,12 +399,12 @@ export const restoreVersion = async (ctx: AuthContext, source: SourceKind, n: nu
   requireStepUp(ctx, now)
   await db().transaction(async tx => {
     await lockActive(tx, source, now)
-    const { version, problems } = await restoreEvaluation(tx, source, n)
+    const { version, evaluation, problems } = await restoreEvaluation(tx, source, n)
     if (problems.length > 0) throw new AppError('VALIDATION_FAILED', { message: problems[0] })
     const created = await activate(
       tx,
       source,
-      { label: `Pulihan versi ${n}: ${version.label}`.slice(0, 160), origin: 'pulihkan', note, summary: `Isi sama dengan versi ${n}`, sha256: version.sha256, content: version.content },
+      { label: `Pulihan versi ${n}: ${version.label}`.slice(0, 160), origin: 'pulihkan', note, summary: `Isi sama dengan versi ${n}`, sha256: version.sha256, content: evaluation.content },
       ctx,
       now,
     )

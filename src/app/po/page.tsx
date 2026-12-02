@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { WorkspaceShell } from '@/components/workspace/workspace-shell'
+import { config } from '@/server/config'
 import { currentSession, guardedMetadata } from '@/server/page-session'
 import type { AuthContext } from '@/server/sessions'
 import { listPurchaseOrders, purchaseOrderFormOptions } from '@/server/services/po-service'
@@ -41,6 +42,7 @@ export default async function PoPage({ searchParams }: { searchParams: Promise<{
         openCreate={single(params.buat) === '1'}
         initialOpenId={single(params.buka)}
         requests={requests}
+        tomJerry={config().labelBatchTomJerry}
       />
     </WorkspaceShell>
   )

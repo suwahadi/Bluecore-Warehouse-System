@@ -13,6 +13,7 @@ import { auditEvents, cartonPrints, cartons, dataSourceActive, producers } from 
 import { listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
 import { cancelPacking, openCarton } from '@/server/services/packing-service'
 import { printBatchLabels, printLabels, saveLots } from '@/server/services/production-service'
+import { decideReprint, requestReprint } from '@/server/services/reprint-service'
 import { newId } from '@/server/security'
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
@@ -246,4 +247,33 @@ test('cetak label batch: satu stiker per pcs, PO Sedang diproduksi, cetak kedua 
   assert.equal((await purchaseOrderDetail(admin, po.id, new Date('2026-11-18T03:00:00.000Z'))).status, 'Sedang diproduksi')
   await assert.rejects(printBatchLabels(admin, po.id, { size: 'kecil' }, meta, NOW), { message: 'Label batch PO ini sudah dicetak. Ajukan cetak ulang ke Superadmin.' })
   assert.equal(await auditCount('po.batch_labels_printed'), 1)
+})
+
+test('cetak label menyimpan berat 03B kardus penuh; cetak ulang memakai berat terkini', async () => {
+  const { admin, po, superadminCtx } = await adminWithLots()
+  const printed = await printLabels(admin, po.id, { from: 1, to: 2 }, meta, NOW)
+  assert.deepEqual(printed.stickers.map(sticker => sticker.weightGrams), [12550, 12550])
+  assert.deepEqual((await db().select({ weight: cartonPrints.weightGrams }).from(cartonPrints)).map(row => row.weight), [12550, 12550])
+  await importAndApply(superadminCtx, 'karton', kartonFile({ gross: [12.8, 11.2] }))
+  const asked = (await requestReprint(admin, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW)).reprints[0]
+  assert.ok(asked)
+  await decideReprint(superadminCtx, asked.id, { version: asked.version, approve: true, note: '' }, meta, NOW)
+  const reprinted = await printLabels(admin, po.id, { index: 1, requestId: asked.id }, meta, NOW)
+  assert.equal(reprinted.stickers[0]?.weightGrams, 12800)
+  assert.equal((await purchaseOrderDetail(admin, po.id, NOW)).cartonWeightGrams, 12800)
+})
+
+test('label batch: lembar A3 tercatat; Tom & Jerry ditolak saat pengaturan mati', async () => {
+  const { admin, po } = await adminWithPo()
+  await saveLots(admin, po.id, ONE_BATCH, meta, NOW)
+  await assert.rejects(printBatchLabels(admin, po.id, { size: 'kecil', sheet: 'tj' }, meta, NOW, false), { message: 'Lembar Tom & Jerry tidak aktif.' })
+  await printBatchLabels(admin, po.id, { size: 'kecil' }, meta, NOW, false)
+  assert.deepEqual((await purchaseOrderDetail(admin, po.id, NOW)).batchLabels.map(item => [item.sheet, item.size]), [['a3', 'kecil']])
+})
+
+test('label batch: Tom & Jerry tercatat bila pengaturannya menyala', async () => {
+  const { admin, po } = await adminWithPo()
+  await saveLots(admin, po.id, ONE_BATCH, meta, NOW)
+  await printBatchLabels(admin, po.id, { size: 'besar', sheet: 'tj' }, meta, NOW, true)
+  assert.deepEqual((await purchaseOrderDetail(admin, po.id, NOW)).batchLabels.map(item => item.sheet), ['tj'])
 })

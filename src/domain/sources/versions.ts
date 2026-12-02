@@ -1,8 +1,7 @@
-import { normalizeName } from './cells'
 import type { JobSnapshot } from '../po/status'
 import type { DerivedOrder } from './derive'
 import type { SourceProduct } from './ean'
-import type { CartonRow } from './karton'
+import { cartonRowKey, type KartonContent } from './karton'
 import type { Manufacturer, ProductCode } from './kode'
 import type { SourceOrder, StoredOrder } from './types'
 
@@ -20,7 +19,7 @@ export const SOURCE_INFO: Record<SourceKind, { name: string; file: string; use: 
 
 export type SourceContent = {
   ean: { products: SourceProduct[] }
-  karton: { rows: CartonRow[] }
+  karton: KartonContent
   kode: { codes: ProductCode[]; manufacturers: Manufacturer[] }
   po: { orders: StoredOrder[] }
 }
@@ -41,6 +40,9 @@ export const diffView = (diff: RowDiff, limit: number): DiffView => ({
 export const orderKey = (order: { producerId: string; number: string }): string => `${order.producerId}:${order.number}`
 
 const dash = (text: string): string => text || '—'
+
+const weightSummary = (grams: number | null): string =>
+  grams === null ? 'berat belum diisi' : `berat ${(grams / 1000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`
 
 const withUniqueKeys = (rows: DiffRow[]): DiffRow[] => {
   const seen = new Map<string, number>()
@@ -72,9 +74,9 @@ const sourceRows = <K extends SourceKind>(kind: K, content: SourceContent[K]): D
     ]
   }
   return (content as SourceContent['karton']).rows.map(row => ({
-    key: `${normalizeName(row.package)} ${normalizeName(row.size)}`,
+    key: cartonRowKey(row),
     label: `${row.package} ${row.size}`,
-    value: [`${row.perBox} per ${row.box}`, row.layout, row.layer && `layer ${row.layer}`, row.partition && `partisi ${row.partition}`, row.users.join(', ')].filter(Boolean).join(', '),
+    value: [weightSummary(row.weightGrams ?? null), `${row.perBox} per ${row.box}`, row.layout, row.layer && `layer ${row.layer}`, row.partition && `partisi ${row.partition}`, row.users.join(', ')].filter(Boolean).join(', '),
   }))
 }
 

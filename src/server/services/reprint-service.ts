@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
-import { sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
+import { reprintUsable, sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
-import { producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { cartons, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { purchaseOrderDetail, type PoDetail } from './po-service'
@@ -67,6 +67,7 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
       poId: purchaseOrders.id,
       by: requester.name,
       decidedBy: decider.name,
+      cartonStatus: cartons.status,
     })
     .from(reprintRequests)
     .innerJoin(productionJobs, eq(productionJobs.id, reprintRequests.jobId))
@@ -74,6 +75,7 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
     .innerJoin(requester, eq(requester.id, reprintRequests.requestedBy))
     .leftJoin(decider, eq(decider.id, reprintRequests.decidedBy))
     .leftJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
+    .leftJoin(cartons, and(eq(cartons.jobId, reprintRequests.jobId), eq(cartons.index, reprintRequests.cartonIndex)))
     .where(where)
     .orderBy(desc(reprintRequests.requestedAt))
     .limit(LIST_LIMIT)
@@ -93,12 +95,13 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
     decidedAt: row.request.decidedAt?.toISOString() ?? null,
     note: row.request.decisionNote,
     version: row.request.version,
+    usable: reprintUsable(row.request, row.cartonStatus),
   }))
 }
 
 export const pendingReprints = async (ctx: AuthContext, status?: ReprintStatus): Promise<ReprintView[]> => {
   if (ctx.role !== 'superadmin') throw new AppError('FORBIDDEN')
-  return sortReprints(await reprintViews(status ? eq(reprintRequests.status, status) : undefined))
+  return sortReprints(await reprintViews(status ? eq(reprintRequests.status, status) : undefined), 'superadmin')
 }
 
 export const decideReprint = async (ctx: AuthContext, id: string, input: { version: number; approve: boolean; note: string }, meta: RequestMeta, now = new Date()): Promise<ReprintView> => {

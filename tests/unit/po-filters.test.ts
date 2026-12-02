@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filterPos, poSearchText, poTotals, sortFromValue } from '@/app/po/po-filters'
+import { filterPos, poFilterChips, poSearchText, poTotals, sortFromValue } from '@/app/po/po-filters'
 import type { PoListItem } from '@/server/services/po-service'
 
 const po = (overrides: Partial<PoListItem>): PoListItem => ({
@@ -27,6 +27,7 @@ const po = (overrides: Partial<PoListItem>): PoListItem => ({
   notes: [],
   late: false,
   producing: false,
+  reprintOk: false,
   ...overrides,
 })
 
@@ -42,4 +43,13 @@ test('filter status, deadline, dan produsen, serta total yang mengikuti filter',
 test('pilihan urutan dan teks pencarian PO', () => {
   assert.deepEqual(sortFromValue('deadline-asc'), { key: 'deadline', direction: 'asc' })
   assert.equal(poSearchText(po({})), 'PO.001/CNTG/FLEXO/2026 Probiomax 500 ml PX 8992005050024 Cantiga')
+})
+
+test('chip filter Daftar PO', () => {
+  assert.deepEqual(poFilterChips({ producerName: 'Cantiga', deadline: '2026-12-02', status: 'Siap packing' }), [
+    { key: 'producer', label: 'Produsen: Cantiga' },
+    { key: 'deadline', label: 'Deadline: 2 Des 2026' },
+    { key: 'status', label: 'Status: Siap packing' },
+  ])
+  assert.deepEqual(poFilterChips({ producerName: '', deadline: '', status: '' }), [])
 })

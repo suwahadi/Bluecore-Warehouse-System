@@ -207,3 +207,27 @@ html body :is(.picking-expand-dialog) .picking-sheet table.is-resizable col{widt
 .picking-expand-dialog .resi-status.tone-attention{background:var(--resi-attention-bg)!important;color:var(--resi-attention-fg)!important}
 .picking-expand-dialog .resi-status.tone-ready{background:var(--resi-ready-bg)!important;color:var(--resi-ready-fg)!important}
 .picking-expand-dialog .resi-status.tone-done{background:var(--resi-done-bg)!important;color:var(--resi-done-fg)!important}
+.fi-btn{box-sizing:border-box;border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);color:#1d3852;cursor:pointer;border-radius:8px;flex:none;place-items:center;width:40px;height:40px;margin:0;padding:0;display:inline-grid;position:relative}
+.fi-btn:hover{background:#eef3f8}
+.fi-btn:focus-within,.fi-btn:focus-visible{outline-offset:1px;outline:2px solid #024c90}
+.fi-btn.is-active{color:#024c90;background:#e8f0f9;border-color:#024c90}
+.fi-btn>button{width:100%;height:100%;color:inherit;cursor:pointer;background:0 0;border:0;place-items:center;padding:0;display:grid}
+.fi-btn>button:focus-visible{outline:0}
+.fi-btn>select,.sheet-table .resi-db-tools .fi-btn>select{opacity:0;cursor:pointer;width:100%;margin:0;font-size:16px;position:absolute;inset:0;border:0!important;height:100%!important;min-height:0!important;padding:0!important}
+.fi-dot{width:8px;height:8px;box-shadow:0 0 0 2px var(--card,#fff);pointer-events:none;background:#c0223a;border-radius:50%;position:absolute;top:5px;right:5px}
+.fi-date>input[type=date]{opacity:0;pointer-events:none;border:0;width:100%;height:100%;margin:0;padding:0;position:absolute;bottom:0;left:0}
+.fi-date>input[type=date]::-webkit-calendar-picker-indicator{opacity:0;display:none}
+.fi-chips{border-bottom:1px solid var(--border,#d1d3d5);background:var(--card,#fff);flex-wrap:wrap;gap:8px;padding:0 12px 12px;display:flex}
+.fi-chip{color:#024c90;cursor:pointer;background:#e8f0f9;border:1px solid #9db7d3;border-radius:999px;align-items:center;gap:6px;height:32px;padding:0 10px 0 12px;font-size:13px;font-weight:600;display:inline-flex}
+.fi-chip:hover{background:#d6e4f3}
+.fi-chip.is-all{border-color:var(--border,#b6bcc1);background:var(--card,#fff);color:#1d3852}
+.sheet-table .resi-db-tools>.fi-btn{min-height:0;padding:0}
+.sheet-table .resi-db-tools .po-columns>button.fi-btn{place-items:center;gap:0;width:40px;height:40px;min-height:0;padding:0;display:inline-grid}
+.sheet-table .resi-db-tools:has(+.fi-chips){border-bottom:0}
+.stock-order-database .resi-db-tools .fi-btn{place-items:center;gap:0;width:40px;min-width:0;height:40px;display:inline-grid}
+.stock-order-database.sheet-table .resi-db-tools .fi-btn>select{height:100%!important;padding:0!important}
+:is([data-theme=dark],[data-theme=contrast]) .fi-btn{color:var(--foreground)}
+:is([data-theme=dark],[data-theme=contrast]) .fi-btn:hover{background:var(--subtle)}
+:is([data-theme=dark],[data-theme=contrast]) :is(.fi-btn.is-active,.fi-chip){color:#9cc8f2;background:#14304f;border-color:#5b9bd8}
+:is([data-theme=dark],[data-theme=contrast]) .fi-chip:hover{background:#1b3d63}
+:is([data-theme=dark],[data-theme=contrast]) .fi-chip.is-all{color:var(--foreground);background:var(--card)}

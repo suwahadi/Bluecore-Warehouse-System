@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Maximize2, Search, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { clampWidth, nextSort, readStored, sortRows, writeStored, type SheetSort } from './data-sheet-logic'
+import { clampWidth, nextSort, pinRows, readStored, sortRows, writeStored, type SheetSort } from './data-sheet-logic'
 import './data-sheet.css'
 
 export type SheetColumn<T> = {
@@ -33,6 +33,9 @@ type DataSheetProps<T> = {
   widthKey?: string
   actions?: ReactNode
   expandable?: boolean
+  chips?: ReactNode
+  pinFirst?: (row: T) => boolean
+  rowClass?: (row: T) => string | undefined
 }
 
 export function DataSheet<T>(props: DataSheetProps<T>) {
@@ -51,7 +54,27 @@ export function DataSheet<T>(props: DataSheetProps<T>) {
   )
 }
 
-function SheetFrame<T>({ title, icon: Icon, unit, columns, rows, rowKey, searchPlaceholder, searchText, emptyText, initialSort = null, tools, filter, className = '', widthKey, actions, onExpand }: DataSheetProps<T> & { onExpand?: () => void }) {
+function SheetFrame<T>({
+  title,
+  icon: Icon,
+  unit,
+  columns,
+  rows,
+  rowKey,
+  searchPlaceholder,
+  searchText,
+  emptyText,
+  initialSort = null,
+  tools,
+  filter,
+  className = '',
+  widthKey,
+  actions,
+  chips,
+  pinFirst,
+  rowClass,
+  onExpand,
+}: DataSheetProps<T> & { onExpand?: () => void }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SheetSort>(initialSort)
   const [widths, setWidths] = useState(() => columns.map(column => column.width))
@@ -80,8 +103,8 @@ function SheetFrame<T>({ title, icon: Icon, unit, columns, rows, rowKey, searchP
   const visible = useMemo(() => {
     const matching = needle ? filtered.filter(row => searchText(row).toLowerCase().includes(needle)) : filtered
     const column = columns.find(item => item.key === sort?.key)
-    return column?.sortValue && sort ? sortRows(matching, column.sortValue, sort.direction) : matching
-  }, [filtered, needle, searchText, columns, sort])
+    return pinRows(column?.sortValue && sort ? sortRows(matching, column.sortValue, sort.direction) : matching, pinFirst)
+  }, [filtered, needle, searchText, columns, sort, pinFirst])
 
   const setWidth = (index: number, width: number) => setWidths(current => current.map((value, at) => (at === index ? clampWidth(width) : value)))
   const resetWidth = (index: number) => setWidth(index, columns[index]?.width ?? 120)
@@ -135,6 +158,7 @@ function SheetFrame<T>({ title, icon: Icon, unit, columns, rows, rowKey, searchP
               </label>
               {tools}
             </div>
+            {chips}
             <div className="picking-grid-scroll is-scrollable" tabIndex={0} role="region" aria-label={`${title}, gulir untuk melihat semua kolom dan baris`}>
               <table className="is-resizable" ref={tableRef}>
                 <colgroup>
@@ -181,7 +205,7 @@ function SheetFrame<T>({ title, icon: Icon, unit, columns, rows, rowKey, searchP
                 </thead>
                 <tbody>
                   {visible.map(row => (
-                    <tr key={rowKey(row)}>
+                    <tr key={rowKey(row)} className={rowClass?.(row)}>
                       {columns.map(column => (
                         <td key={column.key} className={[column.numeric ? 'sheet-num' : '', column.cellClass?.(row) ?? ''].join(' ').trim() || undefined}>
                           {column.cell(row)}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cellDate, cellInteger, cellText, ean13From, normalizeName, normalizeSize } from '@/domain/sources/cells'
+import { cellDate, cellInteger, cellText, cellWeight, ean13From, normalizeName, normalizeSize } from '@/domain/sources/cells'
 
 test('angka sel dari file asli dibaca sebagai bilangan bulat', () => {
   assert.equal(cellInteger(15), 15)
@@ -45,4 +45,15 @@ test('barcode bertanda hubung menjadi EAN-13 yang sah', () => {
   assert.equal(ean13From('899-1-004-0500-11'), '8991004050011')
   assert.equal(ean13From('8991004050012'), null)
   assert.equal(ean13From('899-1-004'), null)
+})
+
+test('berat kardus: angka kg, angka gram, teks bersatuan, koma, dan di luar 0,05–60 kg', () => {
+  assert.deepEqual(cellWeight(12.55), { kind: 'berat', grams: 12550 })
+  assert.deepEqual(cellWeight(12550), { kind: 'berat', grams: 12550 })
+  assert.deepEqual(cellWeight('12,55 kg'), { kind: 'berat', grams: 12550 })
+  assert.deepEqual(cellWeight('12.55'), { kind: 'berat', grams: 12550 })
+  assert.deepEqual(cellWeight('12.550 g'), { kind: 'berat', grams: 12550 })
+  assert.deepEqual(cellWeight('12550'), { kind: 'di-luar', text: '12550' })
+  assert.deepEqual(cellWeight(0.04), { kind: 'di-luar', text: '0.04' })
+  assert.deepEqual([cellWeight(null), cellWeight(''), cellWeight('-'), cellWeight(0)], [{ kind: 'kosong' }, { kind: 'kosong' }, { kind: 'kosong' }, { kind: 'kosong' }])
 })

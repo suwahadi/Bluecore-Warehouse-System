@@ -1,6 +1,6 @@
 import { code128Bars, code128DigitBars, ean13Bars } from '@/domain/po/barcode'
 import type { StickerData } from '@/server/services/production-service'
-import { barcodePath, boxDimensionText, stickerBarcodes, type StickerKind } from './sticker-logic'
+import { barcodePath, boxDimensionText, stickerBarcodes, weightCell, type StickerKind } from './sticker-logic'
 
 function BarcodeSymbol({ bits, height, label, module = 0.375 }: { bits: string; height: number; label: string; module?: number }) {
   return (
@@ -41,6 +41,7 @@ export function CartonSticker({ sticker, kind }: { sticker: StickerData; kind: S
   const produksi = kind === 'PRODUKSI'
   const codes = stickerBarcodes(sticker, kind)
   const poBits = codes.po ? code128Bars(codes.po) : null
+  const weight = weightCell(sticker.weightGrams)
   const banner = (
     <div className="ol-banner ol-vbanner">
       <span>{kind}</span>
@@ -80,7 +81,7 @@ export function CartonSticker({ sticker, kind }: { sticker: StickerData; kind: S
           <div className="ol-r ol-h1">{produksi ? 'BARCODE KARDUS' : 'BARCODE PRODUK'}</div>
           <div className="ol-r ol-bc">{produksi ? <CartonBarcode code={codes.carton} index={sticker.index} total={sticker.total} /> : codes.product && <ProductBarcode code={codes.product} />}</div>
           <div className="ol-r ol-h1 ol-b">BERAT KARDUS</div>
-          <div className="ol-r ol-h5 ol-v ol-weight">gram</div>
+          <div className={weight.className}>{weight.text}</div>
           <div className="ol-rr ol-h1">
             <div>BATCH NUMBER</div>
             <div>EXP DATE</div>

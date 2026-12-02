@@ -66,6 +66,6 @@ export const recordingFor = (code: string, at: Date): RecordingData => {
 
 export const packOne = async (staff: AuthContext, printed: StickerData, at = PACKING_NOW) => {
   const opened = await openCarton(staff, { text: printed.barcode ?? '' }, meta, at)
-  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at), labelText: printed.barcode ?? '' }, meta, at)
+  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at), labelText: printed.barcode ?? '', weightConfirmation: null }, meta, at)
   return opened.carton
 }

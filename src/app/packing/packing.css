@@ -220,6 +220,14 @@ html body :is(code,kbd,.mon-clock,.mon-circle,.kpi-value,.pk-count,.pk-order-no)
 [data-theme=dark] .kiosk-v1 .obk-resi-part.is-pending{background:#22303c}
 [data-theme=dark] .kiosk-v1 .obk-resi :is(p,li small){color:#b6c2cc}
 [data-theme=dark] .kiosk-v1 .scan-instruction.obk-instruction.is-weigh{color:#ffe29a;background:#463812}
+.kiosk-v1 :is(.obk-weight-warn,.obk-weight-manual){color:#7a1626;background:#fde8eb;border:3px solid #c0223a;border-radius:14px;flex-direction:column;gap:4px;margin:0 0 12px;padding:clamp(12px,1.1vw,18px);display:flex}
+.kiosk-v1 :is(.obk-weight-warn,.obk-weight-manual) strong{font-size:clamp(20px,1.7vw,30px);font-weight:800;line-height:1.15}
+.kiosk-v1 :is(.obk-weight-warn,.obk-weight-manual) span{font-size:clamp(15px,1.15vw,19px);line-height:1.4}
+.kiosk-v1 .obk-weight-manual{color:#0c2f57;background:#e8f0f9;border-color:#024c90}
+.kiosk-v1 .obk-weight-manual.is-confirm{color:#5c3d05;background:#fff6e0;border-color:#b7791f}
+[data-theme=dark] .kiosk-v1 .obk-weight-warn{color:#ffd9de;background:#4a1620;border-color:#e0566a}
+[data-theme=dark] .kiosk-v1 .obk-weight-manual{color:#d6e6f8;background:#14304f;border-color:#5b9bd8}
+[data-theme=dark] .kiosk-v1 .obk-weight-manual.is-confirm{color:#ffe7b0;background:#463812;border-color:#d9a03a}
 @media (max-width:1366px){.kiosk-v1 .scan-instruction.obk-instruction strong{font-size:32px}.kiosk-v1 .scan-instruction.obk-instruction{gap:16px;min-height:112px;padding:16px 24px}}
 .obk-take{align-items:center;gap:24px;display:flex}
 .obk-take img{object-fit:contain;flex-shrink:0;width:136px;height:136px}

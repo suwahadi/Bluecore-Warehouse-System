@@ -10,9 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { stationLabel } from '@/domain/packing/lock'
 import { recordingPath, recordingSidecar, type RecordingData } from '@/domain/packing/recording'
 import { classifyScan, type ScanInput } from '@/domain/packing/scan'
-import { formatGrams, parseWeightGrams, WEIGHT_PROBLEM } from '@/domain/packing/weight'
+import { formatDiffGrams, formatGrams, formatKg, formatKgShort, MANUAL_WEIGHT_HINT, manualConfirmMessage } from '@/domain/packing/weight'
 import { apiGet, apiSend, errorMessageOf, retryable } from '@/lib/api-client'
-import type { StationOverview } from '@/server/services/packing-service'
+import type { StationOverview, WeightConfirmation } from '@/server/services/packing-service'
 import { CAMERA_OFF, closeDevices, openDevices } from './camera'
 import { CameraPanel, clock, type CameraState } from './camera-panel'
 import { chooseFolder, folderReady, folderSupported, hashBlob, loadFolder, writeRecording, type RecordingFolder } from './folder'
@@ -24,7 +24,7 @@ import { PoCartonsPanel } from './po-cartons-panel'
 import { startRecording, type CartonRecording } from './recorder'
 import { routeKey } from './scanner-keys'
 import { SavedWindow } from './saved-window'
-import { closeLabel, INITIAL_STATION, savedNext, stationReducer, stationStep, type StationState } from './station-reducer'
+import { closeLabel, enterWeight, INITIAL_STATION, savedNext, stationReducer, stationStep, type StationState } from './station-reducer'
 import { StickerThumb } from './sticker-thumb'
 
 const STEPS = ['Aktifkan Kamera', 'Mulai Packing', 'Scan tiap pcs', 'Timbang', 'Tutup, scan BARCODE KARDUS', 'Rekaman tersimpan']
@@ -52,6 +52,7 @@ type PendingSave = {
   scanned: number
   weightGrams: number
   labelText: string
+  weightConfirmation: WeightConfirmation | null
 }
 
 function FillBar({ value, max }: { value: number; max: number }) {
@@ -346,6 +347,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       weightGrams: save.weightGrams,
       recording: save.recording,
       labelText: save.labelText,
+      weightConfirmation: save.weightConfirmation,
     })
     if (result.status === 401) return router.replace('/login')
     if (retryable(result.status)) return setSaveError(errorMessageOf(result))
@@ -408,6 +410,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       scanned: current.scanned,
       weightGrams: current.weightGrams,
       labelText: current.closing ?? current.carton.barcode ?? current.carton.code,
+      weightConfirmation: current.confirmation,
     })
   }
 
@@ -456,11 +459,12 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
   }
 
   const submitWeight = () => {
-    const grams = parseWeightGrams(weightText)
-    if (grams === null) return notify('error', WEIGHT_PROBLEM)
-    recordingRef.current?.mark(`Berat kardus ${formatGrams(grams)}`)
+    const current = stateRef.current
+    const step = enterWeight(current, weightText)
+    step.markers.forEach(marker => recordingRef.current?.mark(marker))
+    if (step.state.notice?.tone === 'error') beep(3, 'error')
     setWeightText('')
-    dispatch({ type: 'weighed', grams })
+    dispatch({ type: 'weight-entered', text: weightText })
   }
 
   const leave = () => {
@@ -602,6 +606,20 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
               </div>
             )}
           </div>
+          {carton && state.phase === 'weigh' && state.pending && (
+            <div className="obk-weight-warn" role="alert">
+              <strong>BERAT TIDAK SESUAI (selisih {formatDiffGrams(state.pending.diffGrams)})</strong>
+              <span>
+                Berat di label {formatKg(state.pending.labelGrams)} · ditimbang {formatGrams(state.weightGrams ?? 0)}. Tampilkan isi kardus ke kamera dengan jelas, lalu tekan <b>Enter</b>. Kardus tetap masuk dan dicatat.
+              </span>
+            </div>
+          )}
+          {carton && state.phase === 'weigh' && !state.pending && carton.labelWeightGrams === null && (
+            <div className={`obk-weight-manual${state.manualPending ? ' is-confirm' : ''}`} role="status">
+              <strong>{state.manualPending ? 'TEKAN ENTER SEKALI LAGI' : 'BERAT DITULIS MANUAL'}</strong>
+              <span>{state.manualPending && state.weightGrams !== null ? manualConfirmMessage(state.weightGrams) : MANUAL_WEIGHT_HINT}</span>
+            </div>
+          )}
           {carton && state.phase !== 'saving' && state.phase !== 'idle' && (
             <div className={`scan-instruction obk-instruction is-${state.phase}`} role="status">
               {state.phase === 'weigh' && <Scale size={56} />}
@@ -825,7 +843,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
                           <strong>{cartonLabel(row)}</strong>
                           <small>{`${row.product} ${row.variant}`}</small>
                         </span>
-                        <em>{formatGrams(row.weightGrams)}</em>
+                        <em>{formatKgShort(row.weightGrams)}</em>
                       </li>
                     ))}
                   </ul>

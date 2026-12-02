@@ -3,22 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { documentNonce } from '@/components/workspace/document-nonce'
-import { BATCH_SHEETS, batchSheetPlan, perSheet, slotPosition, type BatchSize, type SheetLayout } from '@/domain/po/batch-sheet'
+import { BATCH_SHEETS, batchPrintPages, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 
-export type BatchPrintJob = { size: BatchSize; layout: SheetLayout; startAt: number; labels: { bn: string; ed: string; count: number } | null }
+export type BatchPrintJob = { sheet: SheetKind; size: BatchSize; layout: SheetLayout; startAt: number; labels: { bn: string; ed: string; count: number } | null; cutMode: CutMode }
 
-type Sticker = { sheet: number; x: number; y: number; text: { bn: string; ed: string } | null; number: number }
-
-const stickersOf = (job: BatchPrintJob): { sheets: number; stickers: Sticker[] } => {
-  const sheet = BATCH_SHEETS[job.size]
-  if (!job.labels) {
-    const slots = Array.from({ length: perSheet(job.layout) }, (_, slot) => ({ sheet: 0, ...slotPosition(sheet, job.layout, slot), text: null, number: slot + 1 }))
-    return { sheets: 1, stickers: slots }
-  }
-  const labels = job.labels
-  const plan = batchSheetPlan(labels.count, job.startAt, sheet, job.layout)
-  return { sheets: plan.sheets, stickers: plan.stickers.map(item => ({ sheet: item.sheet, x: item.x, y: item.y, text: { bn: labels.bn, ed: labels.ed }, number: item.slot + 1 })) }
-}
+const CORNERS = ['is-tl', 'is-tr', 'is-bl', 'is-br'] as const
 
 export function BatchPrint({ job, onDone }: { job: BatchPrintJob | null; onDone: () => void }) {
   const [mounted, setMounted] = useState(false)
@@ -34,7 +23,7 @@ export function BatchPrint({ job, onDone }: { job: BatchPrintJob | null; onDone:
     if (!mounted || !job) return
     let active = true
     const root = document.documentElement
-    const sheet = BATCH_SHEETS[job.size].sheet
+    const sheet = BATCH_SHEETS[job.sheet][job.size].sheet
     const pageStyle = document.createElement('style')
     const finish = () => {
       if (!active) return
@@ -68,26 +57,41 @@ export function BatchPrint({ job, onDone }: { job: BatchPrintJob | null; onDone:
   }, [mounted, job])
 
   if (!mounted || !job) return null
-  const sheet = BATCH_SHEETS[job.size]
-  const { sheets, stickers } = stickersOf(job)
+  const sheet = BATCH_SHEETS[job.sheet][job.size]
+  const a3 = job.sheet === 'a3'
+  const pages = batchPrintPages({ sheet, layout: job.layout, startAt: job.startAt, labels: job.labels, cutMode: job.cutMode, diecut: a3 })
+  const box = (x: number, y: number) => ({ left: `${x}mm`, top: `${y}mm`, width: `${sheet.w}mm`, height: `${sheet.h}mm` })
   return createPortal(
     <div className="batch-print" aria-hidden="true">
-      {Array.from({ length: sheets }, (_, page) => (
-        <div key={page} className="tj-sheet" style={{ width: `${sheet.sheet.w}mm`, height: `${sheet.sheet.h}mm` }}>
-          {stickers
-            .filter(item => item.sheet === page)
-            .map(item => (
-              <div key={item.number} className={`batch-sticker ${item.text ? '' : 'is-test'}`} style={{ left: `${item.x}mm`, top: `${item.y}mm`, width: `${sheet.w}mm`, height: `${sheet.h}mm` }}>
-                {item.text ? (
-                  <span className="tj-text" style={{ fontSize: `${sheet.pt}pt` }}>
-                    <span>BN:{item.text.bn}</span>
-                    <span>ED:{item.text.ed}</span>
-                  </span>
-                ) : (
-                  <span className="tj-no">{item.number}</span>
-                )}
-              </div>
+      {pages.map((page, index) => (
+        <div
+          key={index}
+          className={a3 ? `tj-sheet a3-sheet${page.kind === 'diecut' ? ' is-cut' : ''}` : 'tj-sheet'}
+          data-page={a3 ? page.kind : undefined}
+          style={{ width: `${sheet.sheet.w}mm`, height: `${sheet.sheet.h}mm` }}
+        >
+          {a3 &&
+            CORNERS.map(corner => (
+              <span key={corner} className={`a3-mark ${corner}`}>
+                <i />
+              </span>
             ))}
+          {page.slots.map(item => (
+            <div key={item.number} className={`batch-sticker ${item.text ? '' : 'is-test'}`} style={box(item.x, item.y)}>
+              {item.text ? (
+                <span className="tj-text" style={{ fontSize: `${sheet.pt}pt` }}>
+                  <span>BN:{item.text.bn}</span>
+                  <span>ED:{item.text.ed}</span>
+                </span>
+              ) : (
+                <span className="tj-no">{item.number}</span>
+              )}
+            </div>
+          ))}
+          {page.cuts.map((cut, slot) => (
+            <div key={slot} className="cut-box" style={box(cut.x, cut.y)} />
+          ))}
+          {page.kind === 'diecut' && <span className="a3-cut-name">CutContour</span>}
         </div>
       ))}
     </div>,

@@ -49,8 +49,11 @@ export function ReprintRequestList({ items, title, superadmin, onDecided, onSess
           </thead>
           <tbody>
             {items.map(item => (
-              <tr key={item.id}>
-                <th scope="row">{item.label}</th>
+              <tr key={item.id} className={item.usable ? 'is-reprint-ok' : undefined}>
+                <th scope="row">
+                  {item.label}
+                  {item.usable && <small className="po-tag-reprint">Pengajuan diterima</small>}
+                </th>
                 <td>{item.reason}</td>
                 <td>
                   {item.by}

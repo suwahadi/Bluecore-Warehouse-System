@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { cartonBarcode14 } from '@/domain/po/barcode'
-import type { BatchSize } from '@/domain/po/batch-sheet'
-import { sortReprints, type ReprintView } from '@/domain/po/reprint'
+import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
+import { reprintUsable, sortReprints, type ReprintCartonStatus, type ReprintView } from '@/domain/po/reprint'
 import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
+import type { WeightCheckKind } from '@/domain/packing/weight'
 import type { Lot, PeerLot } from '@/domain/po/lots'
 import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
 import { internalStatus, isLate, poChanges, shownStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
@@ -48,6 +49,7 @@ export type PoListItem = {
   notes: string[]
   late: boolean
   producing: boolean
+  reprintOk: boolean
 }
 
 export type CartonRow = {
@@ -63,10 +65,20 @@ export type CartonRow = {
   cancellations: Array<{ at: string; by: string; reason: string }>
 }
 
-export type CartonPacking = { by: string; done: boolean; weightGrams: number | null; at: string | null }
+export type CartonPacking = {
+  by: string
+  done: boolean
+  weightGrams: number | null
+  at: string | null
+  weightCheck: WeightCheckKind | null
+  labelGrams: number | null
+  diffGrams: number | null
+  confirmedAt: string | null
+}
 
 export type PoDetail = PoListItem & {
   manufacturerNo: number | null
+  cartonWeightGrams: number | null
   job: { lots: Lot[]; cartons: CartonRow[] } | null
   peerLots: PeerLot[]
   numbers: { asked: number; packed: number; held: number; left: number }
@@ -83,7 +95,7 @@ type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: strin
 
 type CartonRecord = { id: string; index: number; code: string; status: keyof typeof CARTON_STATUS; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
 
-export type BatchLabelPrint = { at: string; by: string; size: BatchSize }
+export type BatchLabelPrint = { at: string; by: string; size: BatchSize; sheet: SheetKind }
 
 export type ReprintRecord = Omit<ReprintView, 'poId' | 'number' | 'producer'>
 
@@ -100,12 +112,12 @@ export type PoState = {
   problems: string[]
   changes: string[]
   printed: number
-  item: PoListItem
+  item: Omit<PoListItem, 'reprintOk'>
 }
 
 export const jakartaToday = (now: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
-export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: string | null) => string): ReprintRecord => ({
+export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: string | null) => string, cartonStatusOf: (index: number | null) => ReprintCartonStatus): ReprintRecord => ({
   id: row.id,
   kind: row.kind,
   label: row.label,
@@ -118,7 +130,10 @@ export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf
   decidedAt: row.decidedAt?.toISOString() ?? null,
   note: row.decisionNote,
   version: row.version,
+  usable: reprintUsable(row, cartonStatusOf(row.cartonIndex)),
 })
+
+export const listItemFor = (ctx: AuthContext, state: PoState): PoListItem => ({ ...state.item, reprintOk: ctx.role === 'admin' && (state.job?.reprints ?? []).some(record => record.usable) })
 
 export type PoScope = { producerId: string; number?: string }
 
@@ -159,8 +174,18 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   const holdsByJob = Map.groupBy(await executor.select().from(packingHolds).where(scope ? inArray(packingHolds.jobId, jobIds) : undefined).orderBy(asc(packingHolds.at)), row => row.jobId)
   const lacksByCarton = Map.groupBy(await executor.select().from(cartonLacks).where(scope ? inArray(cartonLacks.cartonId, cartonIds) : undefined).orderBy(asc(cartonLacks.at)), row => row.cartonId)
   const packingOf = (carton: (typeof cartonRows)[number]): CartonPacking | null => {
-    if (carton.status === 'packing' && carton.packingBy) return { by: nameOf(carton.packingBy), done: false, weightGrams: null, at: null }
-    if ((carton.status === 'selesai' || carton.status === 'terkirim') && carton.closedBy) return { by: nameOf(carton.closedBy), done: true, weightGrams: carton.weightGrams, at: carton.closedAt?.toISOString() ?? null }
+    if (carton.status === 'packing' && carton.packingBy) return { by: nameOf(carton.packingBy), done: false, weightGrams: null, at: null, weightCheck: null, labelGrams: null, diffGrams: null, confirmedAt: null }
+    if ((carton.status === 'selesai' || carton.status === 'terkirim') && carton.closedBy)
+      return {
+        by: nameOf(carton.closedBy),
+        done: true,
+        weightGrams: carton.weightGrams,
+        at: carton.closedAt?.toISOString() ?? null,
+        weightCheck: carton.weightCheck,
+        labelGrams: carton.weightLabelGrams,
+        diffGrams: carton.weightGrams !== null && carton.weightLabelGrams !== null ? carton.weightGrams - carton.weightLabelGrams : null,
+        confirmedAt: carton.weightConfirmedAt?.toISOString() ?? null,
+      }
     return null
   }
   const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
@@ -185,8 +210,8 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
           version: job.version,
           cartons: jobCartons,
           holds: (holdsByJob.get(job.id) ?? []).map(row => ({ bn: row.bn, qty: row.qty, reason: row.reason, by: nameOf(row.by) })),
-          batchLabels: (batchesByJob.get(job.id) ?? []).map(row => ({ at: row.printedAt.toISOString(), by: nameOf(row.printedBy), size: row.size })),
-          reprints: (reprintsByJob.get(job.id) ?? []).map(row => reprintRecordOf(row, nameOf)),
+          batchLabels: (batchesByJob.get(job.id) ?? []).map(row => ({ at: row.printedAt.toISOString(), by: nameOf(row.printedBy), size: row.size, sheet: row.sheet })),
+          reprints: (reprintsByJob.get(job.id) ?? []).map(row => reprintRecordOf(row, nameOf, index => jobCartons.find(carton => carton.index === index)?.status ?? null)),
           lacks: lacksOf(jobCartons),
         },
       ]
@@ -220,7 +245,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
       batchPrinted: (job?.batchLabels.length ?? 0) > 0,
     })
     const notes = [...new Set([...problems, ...(changes.length ? [`PO berubah di Bluecore: ${changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.`] : [])]), ...(job ? packingNotes(job) : [])]
-    const item: PoListItem = {
+    const item: Omit<PoListItem, 'reprintOk'> = {
       id: row.id,
       producer: { id: producer.id, code: producer.code, name: producer.name },
       no: row.no,
@@ -256,7 +281,7 @@ export const listPurchaseOrders = async (ctx: AuthContext, now = new Date()): Pr
   const scope = ctx.role !== 'superadmin' && ctx.producer ? { producerId: ctx.producer.id } : undefined
   const states = (await loadPoState(db(), now, scope)).filter(state => visibleTo(ctx, state))
   if (states.length > PO_LIST_LIMIT) throw new AppError('VALIDATION_FAILED', { message: 'Data PO terlalu banyak untuk satu halaman. Hubungi Superadmin.' })
-  return states.map(state => state.item)
+  return states.map(state => listItemFor(ctx, state))
 }
 
 const plannedBarcode = (state: PoState, index: number): string | null => {
@@ -305,8 +330,9 @@ export const detailOf = (ctx: AuthContext, state: PoState, all: PoState[]): PoDe
     .filter(other => other !== state && other.producer.id === state.producer.id && other.job)
     .flatMap(other => (other.job?.lots ?? []).flatMap(lot => (other.job?.snapshot.ean13 && other.job.snapshot.code ? [{ ean13: other.job.snapshot.ean13, code: other.job.snapshot.code, producedOn: lot.producedOn, seq: lot.seq }] : [])))
   return {
-    ...state.item,
+    ...listItemFor(ctx, state),
     manufacturerNo: state.producer.manufacturerNo,
+    cartonWeightGrams: state.row.cartonWeightGrams,
     job: state.job ? { lots: state.job.lots, cartons: cartonRowsOf(state) } : null,
     peerLots,
     numbers: { asked: state.row.qty, packed, held: state.job ? heldTotal(state.job) : 0, left: state.row.qty - packed },
@@ -316,7 +342,10 @@ export const detailOf = (ctx: AuthContext, state: PoState, all: PoState[]): PoDe
     sticker: { producerLabel: state.producer.labelName ?? state.producer.name.toUpperCase() },
     packingNotes: state.job ? packingNotes(state.job) : [],
     batchLabels: state.job?.batchLabels ?? [],
-    reprints: sortReprints((state.job?.reprints ?? []).map(record => ({ ...record, poId: state.row.id, number: state.row.number, producer: state.producer.name }))),
+    reprints: sortReprints(
+      (state.job?.reprints ?? []).map(record => ({ ...record, poId: state.row.id, number: state.row.number, producer: state.producer.name })),
+      ctx.role === 'superadmin' ? 'superadmin' : 'admin',
+    ),
   }
 }
 
@@ -479,7 +508,7 @@ const auditPo = async (executor: Executor, ctx: AuthContext, meta: RequestMeta, 
 const listItemByKey = async (ctx: AuthContext, key: string, now: Date): Promise<PoListItem> => {
   const state = (await loadPoState(db(), now)).find(candidate => orderKey(candidate.row) === key)
   if (!state) throw new AppError('NOT_FOUND')
-  return state.item
+  return listItemFor(ctx, state)
 }
 
 export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note: string | null, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {

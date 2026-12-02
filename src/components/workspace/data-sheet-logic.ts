@@ -37,3 +37,7 @@ export const writeStored = (key: string, value: unknown): void => {
     return
   }
 }
+
+export const pinRows = <T>(rows: T[], pin: ((row: T) => boolean) | undefined): T[] => (pin ? [...rows.filter(row => pin(row)), ...rows.filter(row => !pin(row))] : rows)
+
+export const sameKeys = (a: string[], b: string[]): boolean => a.length === b.length && a.every(key => b.includes(key))

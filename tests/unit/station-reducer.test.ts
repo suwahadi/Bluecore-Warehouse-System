@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closeLabel, INITIAL_STATION, RECORDING_STOPPED, savedNext, stationReducer, stationStep, type StationState } from '@/app/packing/station-reducer'
+import { closeLabel, enterWeight, INITIAL_STATION, RECORDING_STOPPED, savedNext, stationReducer, stationStep, type StationState } from '@/app/packing/station-reducer'
 import { classifyScan } from '@/domain/packing/scan'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import type { PackingCarton } from '@/server/services/packing-service'
@@ -26,6 +26,7 @@ const carton: PackingCarton = {
   bn: 'PX/2/261117-01',
   ed: '17/11/28',
   label: null,
+  labelWeightGrams: 12550,
   poCartons: [
     { index: 1, status: 'packing', qty: 2, scanned: null },
     { index: 2, status: 'siap', qty: 2, scanned: null },
@@ -86,7 +87,7 @@ test('pindah kardus fisik: kardus dan openId baru, hitungan dan berat tetap, lal
 
 test('timbang, ubah berat, menyimpan menolak scan, batal menjaga Terakhir tersimpan', () => {
   let state: StationState = { ...INITIAL_STATION, phase: 'weigh', carton, openId: 'o1', scanned: 2 }
-  state = stationReducer(state, { type: 'weighed', grams: 12550 })
+  state = stationReducer(state, { type: 'weight-entered', text: '12550' })
   assert.deepEqual([state.phase, state.weightGrams, stationStep(state, true)], ['close', 12550, 5])
   assert.equal(stationReducer(state, { type: 'edit-weight' }).phase, 'weigh')
   const saving = scan(state, OWN_BARCODE)
@@ -123,4 +124,50 @@ test('rekaman putus: scan pcs dan tutup ditolak sampai kardus dibatalkan', () =>
   assert.deepEqual([scan(state, OWN_BARCODE).phase, scan(state, OWN_BARCODE).notice?.text], ['close', RECORDING_STOPPED])
   assert.equal(stationReducer(state, { type: 'clear-notice' }).notice?.text, RECORDING_STOPPED)
   assert.equal(stationReducer(state, { type: 'cancelled' }).broken, false)
+})
+
+const weighing = (labelWeightGrams: number | null): StationState => ({ ...INITIAL_STATION, phase: 'weigh', carton: { ...carton, labelWeightGrams }, openId: 'o1', scanned: 2 })
+const MISMATCH = 'BERAT TIDAK SESUAI (selisih +350 g). Tampilkan isi kardus ke kamera dengan jelas, lalu tekan Enter.'
+const MANUAL_8400 = 'Berat 8.400 gram. Pastikan angka timbangan dan isi kardus terlihat di kamera dan berat sudah ditulis di label, lalu tekan Enter sekali lagi.'
+
+test('berat sesuai label langsung ke langkah tutup', () => {
+  const step = enterWeight(weighing(12550), '12.700')
+  assert.deepEqual([step.state.phase, step.state.weightGrams, step.state.confirmation, step.markers], ['close', 12700, null, ['Berat kardus 12,7 kg']])
+})
+
+test('berat menyimpang: tetap di timbang, berat lain diproses ulang, Enter kosong mengonfirmasi', () => {
+  const warned = enterWeight(weighing(12550), '12900')
+  assert.deepEqual([warned.state.phase, warned.state.pending, warned.state.notice, warned.markers], ['weigh', { diffGrams: 350, labelGrams: 12550 }, { tone: 'error', text: MISMATCH }, ['Berat kardus 12,9 kg', 'Berat menyimpang +350 g dari label 12,55 kg']])
+  assert.equal(enterWeight(warned.state, 'abc').state.notice?.text, MISMATCH)
+  assert.deepEqual([enterWeight(warned.state, '12600').state.phase, enterWeight(warned.state, '12600').state.pending], ['close', null])
+  const confirmed = enterWeight(warned.state, '')
+  assert.deepEqual([confirmed.state.phase, confirmed.state.pending, confirmed.state.confirmation, confirmed.markers], ['close', null, { check: 'menyimpang', labelGrams: 12550 }, ['Berat menyimpang +350 g dikonfirmasi: isi kardus ditunjukkan ke kamera']])
+})
+
+test('label tanpa berat: ketik berat, lalu Enter kosong sekali lagi', () => {
+  assert.equal(enterWeight(weighing(null), '').state.notice?.text, 'Isi berat dalam gram, misalnya 12550.')
+  const typed = enterWeight(weighing(null), '8400')
+  assert.deepEqual([typed.state.phase, typed.state.manualPending, typed.state.notice, typed.markers], ['weigh', true, { tone: 'info', text: MANUAL_8400 }, ['Berat kardus 8,4 kg (ditulis manual)']])
+  const confirmed = enterWeight(typed.state, '')
+  assert.deepEqual([confirmed.state.phase, confirmed.state.confirmation, confirmed.markers], ['close', { check: 'manual', labelGrams: null }, ['Berat ditulis manual 8,4 kg dikonfirmasi: angka timbangan dan isi kardus ditunjukkan ke kamera']])
+})
+
+test('scan saat menunggu konfirmasi mengulang pesan berat; ubah mengosongkan semua keadaan berat', () => {
+  const warned = enterWeight(weighing(12550), '12900').state
+  assert.equal(scan(warned, '8992005050024').notice?.text, MISMATCH)
+  assert.equal(scan(weighing(null), OWN_BARCODE).notice?.text, 'Tampilkan angka timbangan dan isi kardus ke kamera dengan jelas, tulis beratnya di label, lalu ketik berat dan tekan Enter.')
+  const edited = stationReducer(enterWeight(warned, '').state, { type: 'edit-weight' })
+  assert.deepEqual([edited.phase, edited.weightGrams, edited.pending, edited.manualPending, edited.confirmation], ['weigh', null, null, false, null])
+})
+
+test('pindah kardus fisik: kembali timbang bila label kardus fisik menuntut konfirmasi baru', () => {
+  const physical = { ...carton, id: 'k2', index: 2, code: 'CNTG-26-0001-002', barcode: OTHER_BARCODE }
+  const move = (state: StationState, labelWeightGrams: number | null) => stationReducer(state, { type: 'retargeted', openId: 'o2', carton: { ...physical, labelWeightGrams }, labelText: OTHER_BARCODE })
+  assert.equal(move(closing, 12600).phase, 'saving')
+  const differs = move(closing, 12000)
+  assert.deepEqual([differs.phase, differs.openId, differs.pending, differs.closing, differs.notice?.text], ['weigh', 'o2', { diffGrams: 550, labelGrams: 12000 }, null, 'BERAT TIDAK SESUAI (selisih +550 g). Tampilkan isi kardus ke kamera dengan jelas, lalu tekan Enter.'])
+  assert.deepEqual([move(closing, null).phase, move(closing, null).manualPending], ['weigh', true])
+  const confirmed: StationState = { ...closing, weightGrams: 12900, confirmation: { check: 'menyimpang', labelGrams: 12550 } }
+  assert.equal(move(confirmed, 12550).phase, 'saving')
+  assert.equal(move(confirmed, 12000).phase, 'weigh')
 })

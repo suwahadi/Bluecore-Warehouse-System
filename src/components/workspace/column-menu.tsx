@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Columns3 } from 'lucide-react'
+import { sameKeys } from './data-sheet-logic'
 
 type ColumnMenuProps = {
   columns: Array<{ key: string; label: string }>
@@ -30,9 +31,16 @@ export function ColumnMenu({ columns, hidden, defaults, onChange }: ColumnMenuPr
 
   return (
     <div className="po-columns" ref={root}>
-      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(value => !value)}>
-        <Columns3 size={17} aria-hidden="true" />
-        Kolom ({shown}/{columns.length})
+      <button
+        type="button"
+        className={`fi-btn${sameKeys(hidden, defaults) ? '' : ' is-active'}`}
+        title={`Kolom yang tampil (${shown}/${columns.length})`}
+        aria-label={`Kolom yang tampil, ${shown} dari ${columns.length}`}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen(value => !value)}
+      >
+        <Columns3 size={18} aria-hidden="true" />
       </button>
       {open && (
         <fieldset className="po-columns-menu">

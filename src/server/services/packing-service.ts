@@ -4,6 +4,7 @@ import { ADMIN_STATION, lockHeld } from '@/domain/packing/lock'
 import { nextCartonMessage, pickNextCarton, retargetProblem, type CartonStatusKey, type NextCandidate } from '@/domain/packing/next-carton'
 import { holdProblem } from '@/domain/packing/notes'
 import { recordingProblem, type RecordingData } from '@/domain/packing/recording'
+import { labelWeightOf, manualConfirmMessage, weightCheck, weightMismatchMessage } from '@/domain/packing/weight'
 import { dashedCartonCode, matchTypedPo, parseManualEntry } from '@/domain/packing/scan'
 import { cartonBarcode14, cartonBarcodeKey, parseCartonBarcode14 } from '@/domain/po/barcode'
 import { cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
@@ -15,6 +16,8 @@ import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { requireFreshPassword } from '../guards'
 import { jakartaToday, loadPoState, purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
+
+export type WeightConfirmation = { check: 'menyimpang' | 'manual'; labelGrams: number | null }
 
 export type PoCartonRow = { index: number; status: CartonStatusKey | 'belum'; qty: number; scanned: number | null }
 
@@ -34,6 +37,7 @@ export type PackingCarton = {
   bn: string
   ed: string
   label: string | null
+  labelWeightGrams: number | null
   poCartons: PoCartonRow[]
 }
 
@@ -159,9 +163,20 @@ const candidatesOf = (state: PoState, rows: CartonRow[]): Array<NextCandidate & 
   })
 }
 
+const lastPrint = async (executor: Executor, cartonId: string) =>
+  (
+    await executor
+      .select({ barcode: cartonPrints.barcode, weightGrams: cartonPrints.weightGrams })
+      .from(cartonPrints)
+      .where(eq(cartonPrints.cartonId, cartonId))
+      .orderBy(desc(cartonPrints.printedAt), desc(cartonPrints.id))
+      .limit(1)
+  )[0]
+
 const packingCartonOf = async (executor: Executor, state: PoState, carton: CartonRow, rows: CartonRow[]): Promise<PackingCarton> => {
   const lot = state.job?.lots.find(candidate => carton.index >= candidate.from && carton.index <= candidate.to)
-  const [print] = await executor.select({ barcode: cartonPrints.barcode }).from(cartonPrints).where(eq(cartonPrints.cartonId, carton.id)).orderBy(desc(cartonPrints.printedAt), desc(cartonPrints.id)).limit(1)
+  const print = await lastPrint(executor, carton.id)
+  const qty = pcsInCarton(state.row.qty, state.row.perBox ?? 1, carton.index)
   return {
     id: carton.id,
     code: carton.code,
@@ -173,11 +188,12 @@ const packingCartonOf = async (executor: Executor, state: PoState, carton: Carto
     product: state.row.product,
     variant: state.row.variant,
     ean13: state.row.ean13 ?? '',
-    qty: pcsInCarton(state.row.qty, state.row.perBox ?? 1, carton.index),
+    qty,
     box: state.row.box,
     bn: lot?.bn ?? '',
     ed: lot ? shortDate(lot.ed) : '',
     label: carton.packingLabel,
+    labelWeightGrams: labelWeightOf(qty, state.row.perBox, print?.weightGrams ?? null),
     poCartons: candidatesOf(state, rows).map(row => ({ index: row.index, status: row.printed ? row.status : 'belum', qty: row.qty, scanned: row.scanned })),
   }
 }
@@ -330,7 +346,7 @@ export const closeCarton = async (
   ctx: AuthContext,
   cartonId: string,
   openId: string,
-  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string },
+  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string; weightConfirmation: WeightConfirmation | null },
   meta: RequestMeta,
   now = new Date(),
 ): Promise<{ message: string }> => {
@@ -348,13 +364,40 @@ export const closeCarton = async (
     const qty = pcsInCarton(state.row.qty, state.row.perBox ?? 1, carton.index)
     if (input.scanned !== qty) throw invalid(`Isi belum lengkap: ${input.scanned} dari ${qty} pcs.`)
     if (!Number.isInteger(input.weightGrams) || input.weightGrams < 50 || input.weightGrams > 60000) throw invalid('Isi berat kardus.')
+    const labelGrams = labelWeightOf(qty, state.row.perBox, (await lastPrint(tx, carton.id))?.weightGrams ?? null)
+    const weight = weightCheck(input.weightGrams, labelGrams)
+    const confirmed = input.weightConfirmation?.check === weight.check && input.weightConfirmation.labelGrams === labelGrams
+    if (weight.check !== 'sesuai' && !confirmed) throw invalid(weight.diffGrams === null ? manualConfirmMessage(input.weightGrams) : weightMismatchMessage(weight.diffGrams))
     const problem = recordingProblem(input.recording, carton.code)
     if (problem) throw invalid(problem)
+    const confirmedAt = weight.check === 'sesuai' ? null : now
+    const recording: RecordingData = { ...input.recording, weight: { check: weight.check, labelGrams, diffGrams: weight.diffGrams, confirmedAt: confirmedAt?.toISOString() ?? null } }
     await tx
       .update(cartons)
-      .set({ status: 'selesai', closedBy: ctx.userId, closedStation: station, closedAt: now, weightGrams: input.weightGrams, scanned: input.scanned, recording: input.recording, ...RELEASED, packingLabel: carton.packingLabel })
+      .set({
+        status: 'selesai',
+        closedBy: ctx.userId,
+        closedStation: station,
+        closedAt: now,
+        weightGrams: input.weightGrams,
+        weightLabelGrams: labelGrams,
+        weightCheck: weight.check,
+        weightConfirmedAt: confirmedAt,
+        scanned: input.scanned,
+        recording,
+        ...RELEASED,
+        packingLabel: carton.packingLabel,
+      })
       .where(eq(cartons.id, carton.id))
-    await auditPacking(tx, ctx, meta, now, 'packing.closed', carton.id, { code: carton.code, weightGrams: input.weightGrams, recordingId: input.recording.id, device: input.recording.device })
+    await auditPacking(tx, ctx, meta, now, 'packing.closed', carton.id, {
+      code: carton.code,
+      weightGrams: input.weightGrams,
+      weightCheck: weight.check,
+      labelGrams,
+      diffGrams: weight.diffGrams,
+      recordingId: input.recording.id,
+      device: input.recording.device,
+    })
     return { message }
   })
 }
@@ -415,7 +458,7 @@ export const unpackCarton = async (ctx: AuthContext, cartonId: string, input: { 
     await tx.insert(packingCancellations).values({ id: newId(), cartonId: carton.id, cancelledBy: ctx.userId, cancelledAt: now, reason, recording: carton.recording })
     await tx
       .update(cartons)
-      .set({ status: 'siap', ...RELEASED, closedBy: null, closedStation: null, closedAt: null, weightGrams: null, scanned: null, recording: null })
+      .set({ status: 'siap', ...RELEASED, closedBy: null, closedStation: null, closedAt: null, weightGrams: null, weightLabelGrams: null, weightCheck: null, weightConfirmedAt: null, scanned: null, recording: null })
       .where(eq(cartons.id, carton.id))
     await recordAudit(
       tx,

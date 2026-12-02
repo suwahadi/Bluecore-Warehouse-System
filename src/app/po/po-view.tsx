@@ -3,9 +3,10 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, CircleCheck, Eye, Factory, FilePlus2, FileText, Upload, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, CircleCheck, Eye, Factory, FilePlus2, FileText, ListFilter, Upload, X } from 'lucide-react'
 import { ColumnMenu } from '@/components/workspace/column-menu'
 import { DataSheet } from '@/components/workspace/data-sheet'
+import { FilterChips, FilterDate, FilterSelect } from '@/components/workspace/filter-controls'
 import { readStored, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 import { PageHeading } from '@/components/workspace/page-heading'
 import { SHOWN_STATUSES } from '@/domain/po/status'
@@ -18,7 +19,7 @@ import { PoFormDialog } from './po-form-dialog'
 import { ReprintRequestList } from './reprint-requests'
 import type { ReprintView } from '@/domain/po/reprint'
 import { poColumns } from './po-columns'
-import { filterPos, PO_DEFAULT_HIDDEN, PO_SORTS, poSearchText, poTotals, sortFromValue } from './po-filters'
+import { filterPos, PO_DEFAULT_HIDDEN, PO_SORTS, poFilterChips, poSearchText, poTotals, sortFromValue } from './po-filters'
 
 type PoViewProps = {
   items: PoListItem[]
@@ -31,11 +32,12 @@ type PoViewProps = {
   openCreate: boolean
   initialOpenId: string
   requests: ReprintView[]
+  tomJerry: boolean
 }
 
 type FormState = { kind: 'create' } | { kind: 'edit'; detail: PoDetail } | { kind: 'delete'; detail: PoDetail } | null
 
-export function PoView({ items, role, userId, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests }: PoViewProps) {
+export function PoView({ items, role, userId, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, tomJerry }: PoViewProps) {
   const router = useRouter()
   const notify = useToast()
   const [form, setForm] = useState<FormState>(null)
@@ -76,7 +78,8 @@ export function PoView({ items, role, userId, producerName, producers, initialPr
   const columns = allColumns.filter(column => shownKeys.includes(column.key))
   const rows = filterPos(items, { producerId, deadline, status })
   const running = items.filter(item => item.producing && (producerId === '' || item.producer.id === producerId))
-  const filtered = producerId !== '' || deadline !== '' || status !== ''
+  const clearFilter = { producer: () => setProducerId(''), deadline: () => setDeadline(''), status: () => setStatus('') }
+  const chips = poFilterChips({ producerName: producers.find(producer => producer.id === producerId)?.name ?? '', deadline, status }).map(chip => ({ ...chip, onRemove: clearFilter[chip.key] }))
   const noProducts = !superadmin && !items.some(item => item.ean13)
 
   return (
@@ -141,50 +144,47 @@ export function PoView({ items, role, userId, producerName, producers, initialPr
         expandable
         searchPlaceholder="Masukkan atau scan nomor PO / produk / EAN-13"
         searchText={poSearchText}
+        pinFirst={item => item.reprintOk}
+        rowClass={item => (item.reprintOk ? 'is-reprint-ok' : undefined)}
         emptyText={items.length ? 'Tidak ada PO untuk filter ini' : 'Belum ada PO'}
         actions={<span className="po-totals">{poTotals(rows)}</span>}
+        chips={
+          <FilterChips
+            chips={chips}
+            onClearAll={() => {
+              setProducerId('')
+              setDeadline('')
+              setStatus('')
+            }}
+          />
+        }
         tools={
           <>
             {superadmin && (
-              <select aria-label="Filter produsen" value={producerId} onChange={event => setProducerId(event.target.value)}>
-                <option value="">Semua produsen</option>
-                {producers.map(producer => (
-                  <option key={producer.id} value={producer.id}>
-                    {producer.name}
-                  </option>
-                ))}
-              </select>
+              <FilterSelect
+                icon={Factory}
+                label="Filter produsen"
+                value={producerId}
+                onChange={setProducerId}
+                options={[{ value: '', label: 'Semua produsen' }, ...producers.map(producer => ({ value: producer.id, label: producer.name }))]}
+              />
             )}
-            <label className="po-date">
-              <CalendarDays size={17} aria-hidden="true" />
-              <span className="sr-only">Deadline</span>
-              <input type="date" aria-label="Pilih tanggal deadline" value={deadline} onChange={event => setDeadline(event.target.value)} />
-            </label>
-            <select aria-label="Urutkan" value={sortValue} onChange={event => setSortValue(event.target.value)}>
-              {PO_SORTS.filter(option => superadmin || !option.superadminOnly).map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Filter status" value={status} onChange={event => setStatus(event.target.value)}>
-              <option value="">Semua status</option>
-              {SHOWN_STATUSES.map(option => (
-                <option key={option}>{option}</option>
-              ))}
-            </select>
-            {filtered && (
-              <button
-                type="button"
-                onClick={() => {
-                  setProducerId('')
-                  setDeadline('')
-                  setStatus('')
-                }}
-              >
-                Hapus filter
-              </button>
-            )}
+            <FilterDate icon={CalendarDays} label="Pilih tanggal deadline" value={deadline} onChange={setDeadline} />
+            <FilterSelect
+              icon={ArrowUpDown}
+              label="Urutkan"
+              value={sortValue}
+              onChange={setSortValue}
+              options={PO_SORTS.filter(option => superadmin || !option.superadminOnly).map(option => ({ value: option.value, label: option.label }))}
+              mark={false}
+            />
+            <FilterSelect
+              icon={ListFilter}
+              label="Filter status"
+              value={status}
+              onChange={setStatus}
+              options={[{ value: '', label: 'Semua status' }, ...SHOWN_STATUSES.map(option => ({ value: option, label: option }))]}
+            />
             <ColumnMenu
               columns={allColumns}
               hidden={hidden.filter(key => allColumns.some(column => column.key === key))}
@@ -244,6 +244,7 @@ export function PoView({ items, role, userId, producerName, producers, initialPr
           key={openId}
           id={openId}
           role={role}
+          tomJerry={tomJerry}
           onClose={() => setOpenId('')}
           onEdit={detail => setForm({ kind: 'edit', detail })}
           onDelete={detail => setForm({ kind: 'delete', detail })}

@@ -15,6 +15,28 @@ export const cellInteger = (cell: Cell): number | null => {
   return null
 }
 
+export type WeightCell = { kind: 'kosong' } | { kind: 'berat'; grams: number } | { kind: 'di-luar'; text: string }
+
+const MIN_CARTON_GRAMS = 50
+const MAX_CARTON_GRAMS = 60000
+const GRAM_CELL_LIMIT = 200
+
+const gramsFromText = (text: string): number => {
+  if (/\d\s*(g|gr|gram)\b/i.test(text) && !/kg/i.test(text)) return Number(text.replace(/\D/g, ''))
+  const kept = text.replace(/[^\d.,]/g, '')
+  const kg = kept.includes(',') ? Number(kept.replace(/\./g, '').replace(',', '.')) : Number(kept)
+  return kg * 1000
+}
+
+export const cellWeight = (cell: Cell): WeightCell => {
+  const text = cell === null ? '' : String(cell).trim()
+  if (text === '' || text === '-') return { kind: 'kosong' }
+  const raw = typeof cell === 'number' ? (cell > GRAM_CELL_LIMIT ? cell : cell * 1000) : gramsFromText(text)
+  if (!Number.isFinite(raw) || raw <= 0) return { kind: 'kosong' }
+  const grams = Math.round(raw)
+  return grams >= MIN_CARTON_GRAMS && grams <= MAX_CARTON_GRAMS ? { kind: 'berat', grams } : { kind: 'di-luar', text }
+}
+
 const isoDate = (year: number, month: number, day: number): string | null => {
   const date = new Date(Date.UTC(year, month - 1, day))
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null

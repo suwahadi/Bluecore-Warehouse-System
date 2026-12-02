@@ -1,3 +1,4 @@
+import { formatKg, labelWeightOf } from '@/domain/packing/weight'
 import { code128Values, poBarcodeText } from '@/domain/po/barcode'
 import { shortDate } from '@/domain/po/lots'
 import type { PoDetail } from '@/server/services/po-service'
@@ -34,6 +35,9 @@ export const boxDimensionText = (box: 'L' | 'XL' | null): string | null => {
   return `${box} = Panjang ${length} cm x Lebar ${width} cm x Tinggi ${height} cm`
 }
 
+export const weightCell = (weightGrams: number | null): { className: string; text: string } =>
+  weightGrams === null ? { className: 'ol-r ol-h5 ol-v ol-weight is-manual', text: 'kg' } : { className: 'ol-r ol-h5 ol-v ol-weight has-kg', text: formatKg(weightGrams) }
+
 export const stickerBarcodes = (sticker: StickerData, kind: StickerKind): { po: string | null; product: string | null; carton: string | null } => {
   const po = poBarcodeText(sticker.number)
   return { po: code128Values(po) ? po : null, product: kind === 'FULFILLMENT' && sticker.ean13 ? sticker.ean13 : null, carton: kind === 'PRODUKSI' ? sticker.barcode : null }
@@ -58,5 +62,6 @@ export const previewSticker = (detail: PoDetail, index: number): StickerData | n
     ed: shortDate(lot.ed),
     producerLabel: detail.sticker.producerLabel,
     barcode: carton.barcode,
+    weightGrams: labelWeightOf(carton.qty, detail.perBox, detail.cartonWeightGrams),
   }
 }

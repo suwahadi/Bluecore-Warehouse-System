@@ -26,6 +26,7 @@
 .ol-right>.ol-h6{border-bottom:0;height:13.45mm}
 .ol-bc{height:23.71mm}
 .ol-weight{justify-content:flex-end;padding-right:8mm}
+.ol-v2 .ol-weight.has-kg{justify-content:center;font-weight:700}
 .ol-h6 small{margin-top:1mm;font-size:8.4pt;display:block}
 .ol svg{display:block}
 .ol-ean{position:relative}
@@ -74,5 +75,19 @@
 .tj-sheet:last-child{break-after:auto}
 .batch-sticker{box-sizing:border-box;color:#000;justify-content:center;align-items:center;font-family:Arial,Helvetica,sans-serif;display:flex;position:absolute;overflow:hidden}
 .batch-sticker.is-test{border:.2mm solid #000}
+.a3-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.a3-sheet .batch-sticker{border:0}
+.a3-sheet .batch-sticker.is-test{border:.2mm solid #000}
+.cut-box{box-sizing:border-box;border:.088mm solid #f0f;position:absolute}
+.a3-mark{width:8mm;height:8mm;position:absolute}
+.a3-mark.is-tl{top:1mm;left:1mm}
+.a3-mark.is-tr{top:1mm;right:1mm}
+.a3-mark.is-bl{bottom:1mm;left:1mm}
+.a3-mark.is-br{bottom:1mm;right:1mm}
+.a3-mark:before,.a3-mark:after{content:"";box-sizing:border-box;position:absolute}
+.a3-mark:before{height:0;border-top:.1mm solid #000;top:50%;left:0;right:0}
+.a3-mark:after{width:0;border-left:.1mm solid #000;top:0;bottom:0;left:50%}
+.a3-mark i{box-sizing:border-box;border:.1mm solid #000;border-radius:50%;position:absolute;inset:2mm}
+.a3-cut-name{color:#f0f;font:6pt Arial,sans-serif;position:absolute;bottom:2mm;left:12mm}
 .tj-no{font-size:6pt}
 .tj-text{white-space:nowrap;flex-direction:column;justify-content:center;align-items:center;line-height:1.2;display:flex}

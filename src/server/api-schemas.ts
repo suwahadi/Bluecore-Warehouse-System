@@ -181,7 +181,7 @@ export const poEditBody = z.strictObject({ ...poInputShape, reason })
 
 export const unpackBody = z.strictObject({ reason: z.string().max(300, 'Alasan maksimal 300 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'), packedAt: z.string().max(40) })
 
-export const batchLabelsBody = z.strictObject({ size: z.enum(['kecil', 'besar']), requestId: z.string().max(36).optional() })
+export const batchLabelsBody = z.strictObject({ size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']).optional(), requestId: z.string().max(36).optional() })
 
 export const reprintRequestBody = z.strictObject({
   kind: z.enum(['label', 'batch']),
@@ -219,6 +219,13 @@ const recordingBody = z.strictObject({
   device: z.strictObject({ id: z.string().max(60), name: z.string().max(60) }),
 })
 
-export const closeCartonBody = z.strictObject({ openId: z.string().max(36), scanned: z.int().min(0), weightGrams: z.int(), recording: recordingBody, labelText: z.string().max(40) })
+export const closeCartonBody = z.strictObject({
+  openId: z.string().max(36),
+  scanned: z.int().min(0),
+  weightGrams: z.int(),
+  recording: recordingBody,
+  labelText: z.string().max(40),
+  weightConfirmation: z.strictObject({ check: z.enum(['menyimpang', 'manual']), labelGrams: z.int().nullable() }).nullable(),
+})
 
 export const retargetBody = z.strictObject({ openId: z.string().max(36), labelText: z.string().max(40) })

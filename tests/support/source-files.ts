@@ -65,15 +65,20 @@ export const kodeFile = (extra: Array<[string, string]> = [], name = 'Kode.xlsm'
   }),
 })
 
-export const kartonFile = (): SourceFile => ({
-  name: '03B.xlsx',
-  bytes: buildXlsx({
-    '03B_Standar_Karton': [
-      [null, '03B · STANDAR KARTON / KARDUS'],
-      [],
-      [null, 'No', 'Jenis kemasan / botol', 'Ukuran produk / size', 'Produk yang memakai', 'Isi per dus (pcs)', 'Tipe kardus', 'Status'],
-      [null, 1, 'Botol Agro', '500 ml', 'MaxOil, ProbioMax, MaxiCure', { raw: '15.0' }, 'Kardus L', 'Done'],
-      [null, 2, 'Botol Agro', '100 ml', 'MaxOil, ProbioMax', 90, 'Kardus XL', 'Done'],
-    ],
-  }),
-})
+export const kartonFile = (options: { gross?: [FixtureCell, FixtureCell] | null; extraUser?: string } = {}): SourceFile => {
+  const gross = options.gross === undefined ? [12.55, 11.2] : options.gross
+  const users = `MaxOil, ProbioMax, MaxiCure${options.extraUser ? `, ${options.extraUser}` : ''}`
+  const weight = (index: 0 | 1): FixtureCell[] => (gross ? [gross[index]] : [])
+  return {
+    name: '03B.xlsx',
+    bytes: buildXlsx({
+      '03B_Standar_Karton': [
+        [null, '03B · STANDAR KARTON / KARDUS'],
+        [],
+        [null, 'No', 'Jenis kemasan / botol', 'Ukuran produk / size', 'Produk yang memakai', 'Isi per dus (pcs)', 'Tipe kardus', 'Status', ...(gross ? ['Gross (kg)'] : [])],
+        [null, 1, 'Botol Agro', '500 ml', users, { raw: '15.0' }, 'Kardus L', 'Done', ...weight(0)],
+        [null, 2, 'Botol Agro', '100 ml', 'MaxOil, ProbioMax', 90, 'Kardus XL', 'Done', ...weight(1)],
+      ],
+    }),
+  }
+}

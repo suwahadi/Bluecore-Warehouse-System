@@ -133,3 +133,10 @@ test('tipe kardus L atau XL di Master PO dibandingkan dengan 03B', () => {
   ]
   assert.deepEqual(deriveMaster({ ...sources, orders }, producers).boxMismatches, ['PO.002/CNTG/FLEXO/2026: Master PO menulis kardus XL, 03B kardus L'])
 })
+
+test('berat kardus 03B ikut ke PO; baris 03B lama tanpa berat menjadi kosong', () => {
+  const [agro, ...rest] = sources.cartons
+  const weighed = deriveMaster({ ...sources, cartons: [{ ...agro!, weightGrams: 12550 }, ...rest] }, producers)
+  assert.equal(weighed.orders.find(item => item.product === 'Probiomax')?.cartonWeightGrams, 12550)
+  assert.equal(derived.orders.find(item => item.product === 'Probiomax')?.cartonWeightGrams, null)
+})

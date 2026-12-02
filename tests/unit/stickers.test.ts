@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barcodePath, boxDimensionText, stickerBarcodes, stickerPages } from '@/app/po/sticker-logic'
+import { barcodePath, boxDimensionText, stickerBarcodes, stickerPages, weightCell } from '@/app/po/sticker-logic'
 import type { StickerData } from '@/server/services/production-service'
 
 const sticker = (index: number): StickerData => ({
@@ -17,6 +17,7 @@ const sticker = (index: number): StickerData => ({
   ed: '17/11/28',
   producerLabel: 'CANTIGA',
   barcode: '12739991701874',
+  weightGrams: 12550,
 })
 
 test('setiap kardus menjadi dua halaman: FULFILLMENT dulu, lalu PRODUKSI', () => {
@@ -43,4 +44,9 @@ test('stiker v5: FULFILLMENT memuat EAN produk, PRODUKSI memuat BARCODE KARDUS, 
   assert.deepEqual(stickerBarcodes(sample, 'FULFILLMENT'), { po: 'PO0018CNTGFLEXO2026', product: '8991004050011', carton: null })
   assert.deepEqual(stickerBarcodes(sample, 'PRODUKSI'), { po: 'PO0018CNTGFLEXO2026', product: null, carton: '12739991701874' })
   assert.equal(stickerBarcodes({ ...sample, number: 'PO.ABC/CNTG' }, 'PRODUKSI').po, null)
+})
+
+test('sel BERAT KARDUS: angka kg tebal di tengah, atau kosong berakhiran kg', () => {
+  assert.deepEqual(weightCell(12550), { className: 'ol-r ol-h5 ol-v ol-weight has-kg', text: '12,55 kg' })
+  assert.deepEqual(weightCell(null), { className: 'ol-r ol-h5 ol-v ol-weight is-manual', text: 'kg' })
 })

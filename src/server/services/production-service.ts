@@ -1,10 +1,12 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
+import { labelWeightOf } from '@/domain/packing/weight'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import { cartonCode, pcsInCarton, serialOf } from '@/domain/po/cartons'
-import type { BatchSize } from '@/domain/po/batch-sheet'
+import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
 import { preparationMessage, shortDate, validateLots, type LotInput } from '@/domain/po/lots'
 import { recordAudit, type RequestMeta } from '../audit'
+import { config } from '../config'
 import { db, type Executor } from '../db/client'
 import { duplicateIndex, duplicateValue } from '../db-errors'
 import { batchLabelPrints, cartonPrints, cartons, dataSourceActive, productionJobs, purchaseOrders, reprintRequests } from '../db/schema'
@@ -26,6 +28,7 @@ export type StickerData = {
   ed: string
   producerLabel: string
   barcode: string | null
+  weightGrams: number | null
 }
 
 export type PrintRequest = { from: number; to: number } | { index: number; requestId: string }
@@ -91,6 +94,8 @@ export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[]
 
 const boxLetter = (box: string | null): 'L' | 'XL' | null => (box === 'Kardus XL' ? 'XL' : box === 'Kardus L' ? 'L' : null)
 
+const labelWeight = (state: PoState, index: number): number | null => labelWeightOf(pcsInCarton(state.row.qty, state.row.perBox ?? 1, index), state.row.perBox, state.row.cartonWeightGrams)
+
 const stickerOf = (state: PoState, index: number, code: string, barcode: string | null): StickerData => {
   const lot = lotOf(state, index)
   return {
@@ -107,6 +112,7 @@ const stickerOf = (state: PoState, index: number, code: string, barcode: string 
     ed: lot ? shortDate(lot.ed) : '',
     producerLabel: state.producer.labelName ?? state.producer.name.toUpperCase(),
     barcode,
+    weightGrams: labelWeight(state, index),
   }
 }
 
@@ -154,7 +160,7 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
       if (!approved) throw new AppError('VALIDATION_FAILED', { message: `Kardus ${request.index} sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.` })
       await markUsed(tx, approved, now)
       const barcode = barcodeFor(carton.index)
-      await tx.insert(cartonPrints).values({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: approved.reason, barcode })
+      await tx.insert(cartonPrints).values({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: approved.reason, barcode, weightGrams: labelWeight(state, carton.index) })
       await recordAudit(
         tx,
         meta,
@@ -180,7 +186,7 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
       const code = duplicateValue(error)
       throw new AppError('VALIDATION_FAILED', { message: code ? `Kode kardus ${code} sudah dipakai PO lain.` : 'Kode kardus sudah dipakai PO lain.' })
     }
-    await tx.insert(cartonPrints).values(rows.map(row => ({ id: newId(), cartonId: row.id, runId, printedAt: now, printedBy: ctx.userId, reason: null, barcode: barcodeFor(row.index) })))
+    await tx.insert(cartonPrints).values(rows.map(row => ({ id: newId(), cartonId: row.id, runId, printedAt: now, printedBy: ctx.userId, reason: null, barcode: barcodeFor(row.index), weightGrams: labelWeight(state, row.index) })))
     await recordAudit(
       tx,
       meta,
@@ -196,11 +202,14 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
 export const printBatchLabels = async (
   ctx: AuthContext,
   poId: string,
-  input: { size: BatchSize; requestId?: string },
+  input: { size: BatchSize; sheet?: SheetKind; requestId?: string },
   meta: RequestMeta,
   now = new Date(),
+  allowTomJerry = config().labelBatchTomJerry,
 ): Promise<{ bn: string; ed: string; count: number; message: string; detail: PoDetail }> => {
   if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN', { message: 'Label batch dicetak admin produsen.' })
+  const sheet = input.sheet ?? 'a3'
+  if (sheet === 'tj' && !allowTomJerry) throw new AppError('VALIDATION_FAILED', { message: 'Lembar Tom & Jerry tidak aktif.' })
   const printed = await db().transaction(async tx => {
     const { state, job } = await lockedState(tx, ctx, poId, now)
     const lot = state.job?.lots[0]
@@ -208,11 +217,11 @@ export const printBatchLabels = async (
     const approved = state.job.batchLabels.length > 0 && input.requestId ? await approvedRequest(tx, input.requestId, job.id, 'batch', null) : null
     if (state.job.batchLabels.length > 0 && !approved) throw new AppError('VALIDATION_FAILED', { message: 'Label batch PO ini sudah dicetak. Ajukan cetak ulang ke Superadmin.' })
     if (approved) await markUsed(tx, approved, now)
-    await tx.insert(batchLabelPrints).values({ id: newId(), jobId: job.id, size: input.size, printedAt: now, printedBy: ctx.userId, reprintRequestId: approved?.id ?? null })
+    await tx.insert(batchLabelPrints).values({ id: newId(), jobId: job.id, size: input.size, sheet, printedAt: now, printedBy: ctx.userId, reprintRequestId: approved?.id ?? null })
     await recordAudit(
       tx,
       meta,
-      { action: 'po.batch_labels_printed', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), after: { number: state.row.number, size: input.size, count: state.row.qty } },
+      { action: 'po.batch_labels_printed', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), after: { number: state.row.number, size: input.size, sheet, count: state.row.qty } },
       now,
     )
     return { bn: lot.bn, ed: shortDate(lot.ed), count: state.row.qty }
