@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
-import { reprintUsable, sortReprints, type ReprintCartonStatus, type ReprintView } from '@/domain/po/reprint'
+import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
 import type { WeightCheckKind } from '@/domain/packing/weight'
@@ -117,7 +117,7 @@ export type PoState = {
 
 export const jakartaToday = (now: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
-export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: string | null) => string, cartonStatusOf: (index: number | null) => ReprintCartonStatus): ReprintRecord => ({
+export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: string | null) => string): ReprintRecord => ({
   id: row.id,
   kind: row.kind,
   label: row.label,
@@ -130,10 +130,9 @@ export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf
   decidedAt: row.decidedAt?.toISOString() ?? null,
   note: row.decisionNote,
   version: row.version,
-  usable: reprintUsable(row, cartonStatusOf(row.cartonIndex)),
 })
 
-export const listItemFor = (ctx: AuthContext, state: PoState): PoListItem => ({ ...state.item, reprintOk: ctx.role === 'admin' && (state.job?.reprints ?? []).some(record => record.usable) })
+export const listItemFor = (ctx: AuthContext, state: PoState): PoListItem => ({ ...state.item, reprintOk: ctx.role === 'admin' && (state.job?.reprints ?? []).some(record => record.status === 'disetujui') })
 
 export type PoScope = { producerId: string; number?: string }
 
@@ -211,7 +210,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
           cartons: jobCartons,
           holds: (holdsByJob.get(job.id) ?? []).map(row => ({ bn: row.bn, qty: row.qty, reason: row.reason, by: nameOf(row.by) })),
           batchLabels: (batchesByJob.get(job.id) ?? []).map(row => ({ at: row.printedAt.toISOString(), by: nameOf(row.printedBy), size: row.size, sheet: row.sheet })),
-          reprints: (reprintsByJob.get(job.id) ?? []).map(row => reprintRecordOf(row, nameOf, index => jobCartons.find(carton => carton.index === index)?.status ?? null)),
+          reprints: (reprintsByJob.get(job.id) ?? []).map(row => reprintRecordOf(row, nameOf)),
           lacks: lacksOf(jobCartons),
         },
       ]

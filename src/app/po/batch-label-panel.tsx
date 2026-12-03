@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
 import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 import { shortDate } from '@/domain/po/lots'
@@ -58,9 +58,9 @@ const CALIBRATION_FIELDS: CalibrationField[] = [
   { key: 'shiftY', label: 'Geser Y', offset: () => 0 },
 ]
 
-type BatchLabelPanelProps = { detail: PoDetail; tomJerry: boolean; onSaved: (detail: PoDetail, message: string) => void; onError: (message: string) => void; onSessionLost: () => void }
+type BatchLabelPanelProps = { ref?: Ref<HTMLDivElement>; detail: PoDetail; tomJerry: boolean; onSaved: (detail: PoDetail, message: string) => void; onError: (message: string) => void; onSessionLost: () => void }
 
-export function BatchLabelPanel({ detail, tomJerry, onSaved, onError, onSessionLost }: BatchLabelPanelProps) {
+export function BatchLabelPanel({ ref, detail, tomJerry, onSaved, onError, onSessionLost }: BatchLabelPanelProps) {
   const fit = defaultBatchSize(detail.variant)
   const [sheet, setSheet] = useState<SheetKind>('a3')
   const [size, setSize] = useState<BatchSize>(fit)
@@ -120,7 +120,7 @@ export function BatchLabelPanel({ detail, tomJerry, onSaved, onError, onSessionL
   const latest = detail.reprints.find(item => item.kind === 'batch')
 
   return (
-    <div className="batch-panel">
+    <div ref={ref} className="batch-panel">
       <div className="batch-head">
         <strong>Label batch (stiker BN/ED)</strong>
         {lot && <span>{`${lot.bn}: ${count.toLocaleString('id-ID')} stiker`}</span>}
@@ -172,7 +172,7 @@ export function BatchLabelPanel({ detail, tomJerry, onSaved, onError, onSessionL
         >
           <label>
             Alasan cetak ulang label batch
-            <input autoFocus value={reason} maxLength={120} placeholder="Mis. stiker rusak saat dicetak" onChange={event => setReason(event.target.value)} />
+            <input autoFocus autoComplete="off" value={reason} maxLength={120} placeholder="Mis. stiker rusak saat dicetak" onChange={event => setReason(event.target.value)} />
           </label>
           <div className="ds-buttons">
             <button type="button" onClick={() => setAsking(false)}>

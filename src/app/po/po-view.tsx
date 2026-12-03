@@ -25,6 +25,7 @@ type PoViewProps = {
   items: PoListItem[]
   role: Role
   userId: string
+  username: string
   producerName: string
   producers: Array<{ id: string; name: string }>
   initialProducer: string
@@ -37,7 +38,7 @@ type PoViewProps = {
 
 type FormState = { kind: 'create' } | { kind: 'edit'; detail: PoDetail } | { kind: 'delete'; detail: PoDetail } | null
 
-export function PoView({ items, role, userId, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, tomJerry }: PoViewProps) {
+export function PoView({ items, role, userId, username, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, tomJerry }: PoViewProps) {
   const router = useRouter()
   const notify = useToast()
   const [form, setForm] = useState<FormState>(null)
@@ -244,6 +245,7 @@ export function PoView({ items, role, userId, producerName, producers, initialPr
           key={openId}
           id={openId}
           role={role}
+          username={username}
           tomJerry={tomJerry}
           onClose={() => setOpenId('')}
           onEdit={detail => setForm({ kind: 'edit', detail })}

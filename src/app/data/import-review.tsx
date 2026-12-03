@@ -21,9 +21,10 @@ type ConfirmFormProps = {
   passwordLabel?: string
   cancelLabel?: string
   saveLabel?: string
+  username?: string
 }
 
-export function ConfirmForm({ title, facts, children, problems, warnings, busy, error, password, onPassword, onCancel, onSave, noteLabel = 'Catatan (opsional)', noteRequired = false, passwordLabel = 'Password superadmin', cancelLabel = 'Batal', saveLabel = 'Simpan perubahan' }: ConfirmFormProps) {
+export function ConfirmForm({ title, facts, children, problems, warnings, busy, error, password, onPassword, onCancel, onSave, noteLabel = 'Catatan (opsional)', noteRequired = false, passwordLabel = 'Password superadmin', cancelLabel = 'Batal', saveLabel = 'Simpan perubahan', username }: ConfirmFormProps) {
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState('')
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -35,6 +36,7 @@ export function ConfirmForm({ title, facts, children, problems, warnings, busy, 
   }
   return (
     <form className="ds-confirm" onSubmit={submit}>
+      {username !== undefined && <input type="text" name="username" autoComplete="username" value={username} readOnly hidden aria-hidden="true" tabIndex={-1} />}
       <h3>{title}</h3>
       <dl>
         {facts.map(([label, value]) => (

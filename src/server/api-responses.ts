@@ -270,7 +270,6 @@ const reprintView = z.strictObject({
   decidedAt: timestamp.nullable(),
   note: z.string().nullable(),
   version: z.int(),
-  usable: z.boolean(),
 })
 
 export const reprintList = z.strictObject({ items: z.array(reprintView) })

@@ -9,7 +9,7 @@ export const POST = defineRoute({
   doc: {
     tag: 'PO',
     summary: 'Mencatat cetak label kardus dan mengembalikan data stiker',
-    description: 'Isinya rentang kardus untuk cetak pertama, atau satu kardus dengan alasan untuk cetak ulang. Setiap kardus dicetak sebagai sepasang stiker FULFILLMENT dan PRODUKSI.',
+    description: 'Isinya rentang kardus untuk cetak pertama, atau satu kardus dengan pengajuan cetak ulang yang disetujui. Cetak ulang tetap bisa setelah kardus dipacking atau terkirim. Setiap kardus dicetak sebagai sepasang stiker FULFILLMENT dan PRODUKSI.',
     success: { status: 201, schema: printResult },
     errors: ['NOT_FOUND'],
   },

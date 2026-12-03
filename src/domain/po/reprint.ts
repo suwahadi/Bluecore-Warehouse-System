@@ -27,13 +27,7 @@ export type ReprintView = {
   decidedAt: string | null
   note: string | null
   version: number
-  usable: boolean
 }
-
-export type ReprintCartonStatus = 'siap' | 'packing' | 'selesai' | 'terkirim' | null
-
-export const reprintUsable = (request: { kind: ReprintKind; status: ReprintStatus }, cartonStatus: ReprintCartonStatus): boolean =>
-  request.status === 'disetujui' && (request.kind === 'batch' || (cartonStatus !== 'selesai' && cartonStatus !== 'terkirim'))
 
 const GROUPS: Record<'superadmin' | 'admin', ReprintStatus[]> = { superadmin: ['menunggu', 'disetujui'], admin: ['disetujui', 'menunggu'] }
 

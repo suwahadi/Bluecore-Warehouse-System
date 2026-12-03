@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
-import { reprintUsable, sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
+import { sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
-import { cartons, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { purchaseOrderDetail, type PoDetail } from './po-service'
@@ -26,7 +26,7 @@ export const requestReprint = async (ctx: AuthContext, poId: string, input: { ki
     if (input.kind === 'label') {
       const carton = state.job.cartons.find(item => item.index === input.index)
       if (!carton || carton.prints.length === 0) throw invalid('Pilih kardus yang dicetak.')
-      if (carton.status === 'selesai' || carton.status === 'terkirim') throw invalid(`Kardus ${carton.index} sudah dipacking. Label tidak bisa dicetak ulang.`)
+      if (carton.status === 'selesai' || carton.status === 'terkirim') throw invalid(`Kardus ${carton.index} sudah dipacking. Cetak ulang tidak bisa diajukan.`)
       label = `Label ${state.row.number} · Kardus ${carton.index}/${state.totals.total}`
       cartonIndex = carton.index
     } else if (state.job.batchLabels.length === 0) throw invalid('Label batch PO ini belum dicetak.')
@@ -67,7 +67,6 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
       poId: purchaseOrders.id,
       by: requester.name,
       decidedBy: decider.name,
-      cartonStatus: cartons.status,
     })
     .from(reprintRequests)
     .innerJoin(productionJobs, eq(productionJobs.id, reprintRequests.jobId))
@@ -75,7 +74,6 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
     .innerJoin(requester, eq(requester.id, reprintRequests.requestedBy))
     .leftJoin(decider, eq(decider.id, reprintRequests.decidedBy))
     .leftJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
-    .leftJoin(cartons, and(eq(cartons.jobId, reprintRequests.jobId), eq(cartons.index, reprintRequests.cartonIndex)))
     .where(where)
     .orderBy(desc(reprintRequests.requestedAt))
     .limit(LIST_LIMIT)
@@ -95,7 +93,6 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
     decidedAt: row.request.decidedAt?.toISOString() ?? null,
     note: row.request.decisionNote,
     version: row.request.version,
-    usable: reprintUsable(row.request, row.cartonStatus),
   }))
 }
 

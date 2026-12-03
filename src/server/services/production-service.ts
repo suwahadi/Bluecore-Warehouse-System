@@ -155,7 +155,6 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
     if ('requestId' in request) {
       const carton = existing.get(request.index)
       if (!carton || carton.prints.length === 0) throw new AppError('VALIDATION_FAILED', { message: 'Pilih kardus yang dicetak.' })
-      if (carton.status === 'selesai' || carton.status === 'terkirim') throw new AppError('VALIDATION_FAILED', { message: `Kardus ${request.index} sudah dipacking. Label tidak bisa dicetak ulang.` })
       const approved = await approvedRequest(tx, request.requestId, job.id, 'label', carton.index)
       if (!approved) throw new AppError('VALIDATION_FAILED', { message: `Kardus ${request.index} sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.` })
       await markUsed(tx, approved, now)

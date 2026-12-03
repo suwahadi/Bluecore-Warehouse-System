@@ -184,11 +184,11 @@ test('PO berubah sesudah BN dan ED disimpan: cetak ditolak', async () => {
   await assert.rejects(printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW), /PO berubah di Bluecore: qty 375 menjadi 400. Simpan ulang tanggal produksi supaya memakai data baru./)
 })
 
-test('kardus yang sudah dipacking tidak bisa dicetak ulang', async () => {
+test('kardus yang sudah dipacking tetap butuh pengajuan yang disetujui untuk dicetak ulang', async () => {
   const { admin, po } = await adminWithLots()
   await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
   await db().update(cartons).set({ status: 'selesai' })
-  await assert.rejects(printLabels(admin, po.id, { index: 1, requestId: newId() }, meta, NOW), { message: 'Kardus 1 sudah dipacking. Label tidak bisa dicetak ulang.' })
+  await assert.rejects(printLabels(admin, po.id, { index: 1, requestId: newId() }, meta, NOW), { message: 'Kardus 1 sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.' })
 })
 
 test('alasan cetak ulang tidak boleh berisi karakter kontrol', async () => {

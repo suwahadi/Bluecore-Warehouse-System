@@ -22,7 +22,7 @@ function RequestForm({ index, onCancel, onSubmit }: { index: number; onCancel: (
     >
       <label>
         {`Ajukan cetak ulang kardus ${index}`}
-        <input autoFocus value={reason} maxLength={120} placeholder="Alasan" onChange={event => setReason(event.target.value)} />
+        <input autoFocus name="alasan" autoComplete="off" value={reason} maxLength={120} placeholder="Alasan" onChange={event => setReason(event.target.value)} />
       </label>
       <div className="ds-buttons">
         <button type="button" onClick={onCancel}>
@@ -56,15 +56,16 @@ function PackingCell({ packing }: { packing: CartonPacking }) {
   )
 }
 
-function ReprintAction({ carton, detail, busy, onReprint, onAsk }: { carton: number; detail: PoDetail; busy: boolean; onReprint: (index: number, requestId: string) => void; onAsk: (index: number) => void }) {
+function ReprintAction({ carton, askable, detail, busy, onReprint, onAsk }: { carton: number; askable: boolean; detail: PoDetail; busy: boolean; onReprint: (index: number, requestId: string) => void; onAsk: (index: number) => void }) {
   const request = detail.reprints.find(item => item.kind === 'label' && item.index === carton && (item.status === 'menunggu' || item.status === 'disetujui'))
   if (request?.status === 'disetujui') {
     return (
-      <button type="button" className="is-primary" disabled={busy} onClick={() => onReprint(carton, request.id)}>
+      <button type="button" className="is-primary" disabled={busy} aria-label={`Cetak ulang kardus ${carton}`} onClick={() => onReprint(carton, request.id)}>
         Cetak ulang
       </button>
     )
   }
+  if (!askable) return null
   if (request?.status === 'menunggu') return <small>Menunggu Superadmin</small>
   return (
     <button type="button" disabled={busy} aria-label={`Ajukan cetak ulang kardus ${carton}`} title="Ajukan cetak ulang ke Superadmin" onClick={() => onAsk(carton)}>
@@ -158,7 +159,7 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
                 {admin && (
                   <td>
                     <div className="ds-buttons">
-                      {carton.print && (carton.status === 'Siap packing' || carton.status === 'Dipacking') && <ReprintAction carton={carton.index} detail={detail} busy={busy} onReprint={onReprint} onAsk={setRequesting} />}
+                      {carton.print && <ReprintAction carton={carton.index} askable={carton.status === 'Siap packing' || carton.status === 'Dipacking'} detail={detail} busy={busy} onReprint={onReprint} onAsk={setRequesting} />}
                       {carton.status === 'Selesai packing' && carton.id && (
                         <button type="button" disabled={busy} onClick={() => onUnpack({ ...carton, id: carton.id ?? '' })}>
                           Batalkan packing

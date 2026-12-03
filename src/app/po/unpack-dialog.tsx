@@ -11,9 +11,9 @@ import { formatDateTime } from '@/lib/format'
 import type { CartonRow, PoDetail } from '@/server/services/po-service'
 import { ConfirmForm } from '../data/import-review'
 
-type UnpackDialogProps = { detail: PoDetail; carton: CartonRow & { id: string }; total: number; onClose: () => void; onDone: (next: PoDetail) => void }
+type UnpackDialogProps = { detail: PoDetail; carton: CartonRow & { id: string }; total: number; username: string; onClose: () => void; onDone: (next: PoDetail) => void }
 
-export function UnpackDialog({ detail, carton, total, onClose, onDone }: UnpackDialogProps) {
+export function UnpackDialog({ detail, carton, total, username, onClose, onDone }: UnpackDialogProps) {
   const router = useRouter()
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ export function UnpackDialog({ detail, carton, total, onClose, onDone }: UnpackD
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
-      <DialogContent className="ds-dialog" showCloseButton={false} onInteractOutside={event => event.preventDefault()}>
+      <DialogContent className="ds-dialog ob-cancel-dialog" showCloseButton={false} onInteractOutside={event => event.preventDefault()}>
         <DialogHeader className="ds-head">
           <DialogTitle>Batalkan packing</DialogTitle>
           <DialogDescription>{`${detail.number} · Kardus ${carton.index}/${total}. Kardus kembali Siap packing. Rekaman sebelumnya ditandai Dibatalkan.`}</DialogDescription>
@@ -64,6 +64,7 @@ export function UnpackDialog({ detail, carton, total, onClose, onDone }: UnpackD
             passwordLabel="Password Admin"
             cancelLabel="Kembali"
             saveLabel="Batalkan packing"
+            username={username}
           />
         </div>
       </DialogContent>

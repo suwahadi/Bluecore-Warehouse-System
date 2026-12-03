@@ -108,16 +108,24 @@ test('daftar pengajuan hanya untuk Superadmin dan mencakup semua produsen', asyn
   await assert.rejects(requestReprint(other, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW), { code: 'NOT_FOUND' })
 })
 
-test('Pengajuan diterima hanya untuk Admin dan hilang bila kardusnya sudah dipacking', async () => {
+test('Pengajuan diterima hanya untuk Admin, tetap ada setelah kardusnya dipacking, dan hilang setelah dicetak ulang', async () => {
   const { admin, superadmin, po, cantigaId, printed } = await printedCarton()
   const asked = (await requestReprint(admin, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW)).reprints[0]
   assert.ok(asked)
   await decideReprint(superadmin, asked.id, { version: asked.version, approve: true, note: '' }, meta, NOW)
   assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, true)
   assert.equal((await listPurchaseOrders(superadmin, NOW)).find(row => row.id === po.id)?.reprintOk, false)
-  assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.usable, true)
   await packOne(await secondStaff(cantigaId, 'Staf Satu', 'ST-01'), printed[0]!, NOW)
+  assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, true)
+  const run = await printLabels(admin, po.id, { index: 1, requestId: asked.id }, meta, NOW)
+  assert.deepEqual(run.stickers.map(sticker => sticker.barcode), [printed[0]!.barcode])
+  assert.equal(run.detail.job?.cartons.find(carton => carton.index === 1)?.status, 'Selesai packing')
   assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, false)
-  assert.equal((await purchaseOrderDetail(admin, po.id, NOW)).reprints[0]?.usable, false)
-  assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.usable, false)
+  assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.status, 'dipakai')
+})
+
+test('kardus yang sudah dipacking tidak bisa diajukan cetak ulang', async () => {
+  const { admin, po, cantigaId, printed } = await printedCarton()
+  await packOne(await secondStaff(cantigaId, 'Staf Satu', 'ST-01'), printed[0]!, NOW)
+  await assert.rejects(requestReprint(admin, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW), { message: 'Kardus 1 sudah dipacking. Cetak ulang tidak bisa diajukan.' })
 })

@@ -28,6 +28,7 @@ td.is-late-cell small{font-weight:500;display:block;color:#a52236!important}
 
 [data-slot=dialog-content].ob-dialog{width:1080px}
 .ob-flush{margin:0}
+.ds-body>:is(.ds-saved,.sa-error).ob-flush{z-index:3;position:sticky;top:-24px;box-shadow:0 4px 12px #0000001f}
 .ob-notice{color:#6d4a00;background:#fff6d6;border:1px solid #e7c35a;border-radius:8px;align-items:flex-start;gap:8px;margin:0;padding:16px;font-size:14px;font-weight:600;line-height:1.5;display:flex}
 .ob-notice svg{flex-shrink:0;margin-top:2px}
 .ob-lots{flex-direction:column;gap:16px;display:flex}
@@ -131,6 +132,8 @@ html body .workspace-main .sop-panel.ob-panel h2{font-size:clamp(16px,1.15vw,20p
 :is([data-theme=dark],[data-theme=contrast]) .sop-panel.ob-panel.ob-running,:is([data-theme=dark],[data-theme=contrast]) .ob-inner-table,:is([data-theme=dark],[data-theme=contrast]) .batch-panel,:is([data-theme=dark],[data-theme=contrast]) .batch-sample figure{background:var(--card)}
 :is([data-theme=dark],[data-theme=contrast]) .batch-head span,:is([data-theme=dark],[data-theme=contrast]) .batch-sample figcaption small,:is([data-theme=dark],[data-theme=contrast]) .batch-sample-row>div{color:var(--muted)}
 .reprint-list{margin-top:16px}
+.reprint-list .reprint-now{color:#fff;cursor:pointer;background:#024c90;border:1px solid #024c90;border-radius:8px;align-items:center;gap:6px;min-height:36px;margin-top:6px;padding:6px 12px;font-size:14px;font-weight:700;display:inline-flex}
+[data-slot=dialog-content].ds-dialog.ob-cancel-dialog{width:560px}
 .ob-weight-warn{color:#a52236;background:#fde8eb;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
 .ob-weight-manual{color:#024c90;background:#e8f0f9;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
 [data-theme=dark] .ob-weight-warn{color:#ffb3c0;background:#4a1c26}

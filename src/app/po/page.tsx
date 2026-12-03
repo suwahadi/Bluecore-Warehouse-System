@@ -35,6 +35,7 @@ export default async function PoPage({ searchParams }: { searchParams: Promise<{
         items={items}
         role={session.role}
         userId={session.userId}
+        username={session.username}
         producerName={session.producer?.name ?? ''}
         producers={options?.producers ?? []}
         initialProducer={single(params.produsen)}

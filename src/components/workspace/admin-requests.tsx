@@ -58,6 +58,7 @@ export function AdminRequests({ items }: { items: ReprintView[] }) {
                     <input
                       value={notes[item.id] ?? ''}
                       maxLength={200}
+                      autoComplete="off"
                       placeholder="Alasan bila ditolak"
                       aria-label={`Alasan penolakan ${item.label}`}
                       onChange={event => setNotes(current => ({ ...current, [item.id]: event.target.value }))}
