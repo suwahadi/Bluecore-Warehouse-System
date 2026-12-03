@@ -1,0 +1,188 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { JobSnapshot } from '@/domain/po/status'
+import type { DerivedOrder } from '@/domain/sources/derive'
+import { applyMasterPoPlan, conflictOutcome, mergeConfirmation, planMasterPo, type MergeView } from '@/domain/sources/po-merge'
+import type { SourceOrder, StoredOrder } from '@/domain/sources/types'
+
+const orderA: SourceOrder = {
+  producerId: 'cantiga',
+  no: 1,
+  number: 'PO.001/CNTG/FLEXO/2026',
+  planned: '',
+  issued: '2026-11-17',
+  deadline: '2026-11-26',
+  product: 'Probiomax',
+  variant: '100 ml',
+  sku: '',
+  qty: 450,
+  fileBox: { perBox: 90, box: 'XL (46 x 26 x 28 cm)' },
+}
+const orderB: SourceOrder = { ...orderA, no: 2, number: 'PO.002/CNTG/FLEXO/2026', variant: '500 ml', qty: 375 }
+const keyA = 'cantiga:PO.001/CNTG/FLEXO/2026'
+const keyB = 'cantiga:PO.002/CNTG/FLEXO/2026'
+const stored = (order: SourceOrder, origin: StoredOrder['origin'] = 'file'): StoredOrder => ({ ...order, origin })
+const derivedA: DerivedOrder = { ...orderA, origin: 'file', ean13: '8991002010024', code: 'PX', perBox: 90, box: 'Kardus XL', cartonWeightGrams: null, issues: [] }
+const snapshotA: JobSnapshot = { number: derivedA.number, product: derivedA.product, variant: derivedA.variant, ean13: derivedA.ean13, code: derivedA.code, qty: derivedA.qty, issued: derivedA.issued, perBox: derivedA.perBox, box: derivedA.box }
+
+test('rencana: PO baru, sama persis, dan berbeda per kolom urut kolom', () => {
+  const plan = planMasterPo([stored(orderA), stored(orderB)], [orderA, { ...orderB, qty: 400, deadline: '2026-11-30' }, { ...orderA, no: 3, number: 'PO.003/CNTG/FLEXO/2026' }])
+  assert.deepEqual(
+    plan.added.map(item => item.number),
+    ['PO.003/CNTG/FLEXO/2026'],
+  )
+  assert.equal(plan.same, 1)
+  assert.deepEqual(plan.conflicts, [
+    {
+      key: keyB,
+      number: 'PO.002/CNTG/FLEXO/2026',
+      label: 'PO.002/CNTG/FLEXO/2026 · Probiomax 500 ml',
+      changes: [
+        { field: 'deadline', before: '2026-11-26', after: '2026-11-30' },
+        { field: 'qty', before: '375', after: '400' },
+      ],
+    },
+  ])
+  assert.deepEqual(plan.problems, [])
+})
+
+test('sel kosong di file tidak berbeda dan tidak menimpa', () => {
+  const blank = { ...orderA, planned: '', deadline: '', sku: '', variant: '', qty: 500 }
+  assert.deepEqual(
+    planMasterPo([stored({ ...orderA, sku: 'PX' })], [blank]).conflicts[0]?.changes.map(change => change.field),
+    ['qty'],
+  )
+  const [result] = applyMasterPoPlan([stored({ ...orderA, sku: 'PX' })], [blank], new Set([keyA]))
+  assert.deepEqual([result?.deadline, result?.sku, result?.variant, result?.qty], [orderA.deadline, 'PX', orderA.variant, 500])
+})
+
+test('teks dibandingkan persis, no tidak dibandingkan', () => {
+  assert.deepEqual(planMasterPo([stored(orderA)], [{ ...orderA, variant: '100ml' }]).conflicts[0]?.changes, [{ field: 'variant', before: '100 ml', after: '100ml' }])
+  assert.equal(planMasterPo([stored(orderA)], [{ ...orderA, no: 9 }]).same, 1)
+})
+
+test('Ganti mempertahankan no dan asal, urutan PO lama tetap', () => {
+  const result = applyMasterPoPlan([stored({ ...orderA, no: 5 }, 'aplikasi'), stored(orderB)], [{ ...orderB, qty: 1 }, { ...orderA, deadline: '2026-12-01' }], new Set([keyA, keyB]))
+  assert.deepEqual(
+    result.map(item => [item.number, item.origin, item.no, item.qty, item.deadline]),
+    [
+      [orderA.number, 'aplikasi', 5, orderA.qty, '2026-12-01'],
+      [orderB.number, 'file', 2, 1, orderB.deadline],
+    ],
+  )
+})
+
+test('Ganti pada produk, varian, atau Kode SKU mengosongkan EAN-13 pilihan; Ganti tanggal atau qty mempertahankannya', () => {
+  const pinned: StoredOrder = { ...orderA, origin: 'aplikasi', ean13: '8992005050024' }
+  assert.equal(applyMasterPoPlan([pinned], [{ ...orderA, sku: 'PX 100' }], new Set([keyA]))[0]?.ean13, null)
+  assert.equal(applyMasterPoPlan([pinned], [{ ...orderA, qty: 999 }], new Set([keyA]))[0]?.ean13, '8992005050024')
+})
+
+test('Abaikan tidak mengubah kolom PO, tetapi isi per karton dan ukuran kardus file diperbarui', () => {
+  const [ignored] = applyMasterPoPlan([stored(orderA)], [{ ...orderA, deadline: '2026-12-09', fileBox: { perBox: 12, box: 'L (36 x 21.5 x 20 cm)' } }], new Set())
+  assert.deepEqual([ignored?.deadline, ignored?.fileBox], [orderA.deadline, { perBox: 12, box: 'L (36 x 21.5 x 20 cm)' }])
+  const [kept] = applyMasterPoPlan([stored(orderA)], [{ ...orderA, fileBox: { perBox: null, box: '' } }], new Set())
+  assert.deepEqual(kept?.fileBox, orderA.fileBox)
+})
+
+test('PO baru mendapat no terbesar + 1 per produsen dan masuk di akhir urut file', () => {
+  const tbbs = { ...orderA, producerId: 'tbbs', number: 'PO.001/TBBS/FLEXO/2026', no: 3 }
+  const result = applyMasterPoPlan(
+    [stored({ ...orderA, no: 7 }), stored(tbbs)],
+    [
+      { ...orderA, no: 1, number: 'PO.010/CNTG/FLEXO/2026' },
+      { ...tbbs, no: 1, number: 'PO.002/TBBS/FLEXO/2026' },
+      { ...orderA, no: 2, number: 'PO.011/CNTG/FLEXO/2026' },
+    ],
+    new Set(),
+  )
+  assert.deepEqual(
+    result.slice(2).map(item => [item.number, item.no, item.origin]),
+    [
+      ['PO.010/CNTG/FLEXO/2026', 8, 'file'],
+      ['PO.002/TBBS/FLEXO/2026', 4, 'file'],
+      ['PO.011/CNTG/FLEXO/2026', 9, 'file'],
+    ],
+  )
+})
+
+test('nomor yang hanya beda huruf besar-kecil menjadi masalah dan tidak ditambahkan', () => {
+  const lower = { ...orderA, number: 'po.001/cntg/flexo/2026' }
+  const plan = planMasterPo([stored(orderA)], [lower])
+  assert.deepEqual([plan.added, plan.problems], [[], ['Nomor po.001/cntg/flexo/2026 sudah ada sebagai PO.001/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.']])
+  assert.equal(applyMasterPoPlan([stored(orderA)], [lower], new Set()).length, 1)
+})
+
+test('kunci per PO: label tercetak dengan qty berbeda terkunci, deadline tidak', () => {
+  const printed = { state: 'printed' as const, snapshot: snapshotA }
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, qty: 400 }, printed), { locked: 'Label kardus sudah dicetak: qty tidak bisa diubah.', notes: [] })
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, deadline: '2026-12-09' }, printed), { locked: null, notes: [] })
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, ean13: '8991001001001', code: 'MO', perBox: 90 }, printed).locked, 'Label kardus sudah dicetak: produk tidak bisa diubah.')
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, ean13: '8991001001001', code: 'MO', perBox: 15 }, printed).locked, 'Label kardus sudah dicetak: produk, isi kardus tidak bisa diubah.')
+})
+
+test('BN/ED tersimpan: catatan Perlu review hanya bila Ganti yang menimbulkannya', () => {
+  const note = 'Tanggal produksi sudah diisi admin. Bila diganti, PO menjadi Perlu review sampai BN dan ED disimpan ulang.'
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, qty: 400 }, { state: 'prepared', snapshot: snapshotA }).notes, [note])
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, qty: 400 }, { state: 'prepared', snapshot: { ...snapshotA, qty: 300 } }).notes, [])
+})
+
+test('Ganti yang memunculkan masalah baru memberi catatan', () => {
+  assert.deepEqual(conflictOutcome(derivedA, { ...derivedA, issues: ['Produk belum cocok dengan master'] }, undefined), { locked: null, notes: ['Bila diganti, PO menjadi Perlu review (Produk belum cocok dengan master).'] })
+})
+
+const merge: MergeView = {
+  same: 3,
+  missingColumns: [],
+  conflicts: [
+    {
+      key: 'k1',
+      number: 'PO.001/CNTG/FLEXO/2026',
+      label: 'PO.001/CNTG/FLEXO/2026 · Probiomax 500 ml',
+      changes: [{ label: 'Qty', before: '375', after: '400' }],
+      locked: null,
+      notes: ['Bila diganti, PO menjadi Perlu review (Produk belum cocok dengan master).'],
+    },
+    {
+      key: 'k2',
+      number: 'PO.002/CNTG/FLEXO/2026',
+      label: 'PO.002/CNTG/FLEXO/2026 · Maxicure 500 ml',
+      changes: [{ label: 'Qty', before: '75', after: '80' }],
+      locked: 'Label kardus sudah dicetak: qty tidak bisa diubah.',
+      notes: [],
+    },
+  ],
+}
+const review = {
+  label: 'MASTER PO.xlsm',
+  totals: { added: 1, changed: 0, removed: 0 },
+  added: [{ key: 'cantiga:PO.003/CNTG/FLEXO/2026', label: 'PO.003/CNTG/FLEXO/2026 · Probiomax 500 ml', value: '375 pcs' }],
+  problems: [],
+  warnings: ['Kolom harga tidak dibaca dan tidak disimpan.'],
+  merge,
+}
+
+test('konfirmasi: fakta, perbedaan, dan catatan PO yang diganti', () => {
+  const result = mergeConfirmation(review, new Set(['k1']))
+  assert.deepEqual(result.facts, [
+    ['Sumber', 'MASTER PO.xlsm'],
+    ['PO baru ditambahkan', '1'],
+    ['Sama persis, dilewati', '3'],
+    ['Berbeda: diganti / diabaikan', '1 / 1'],
+    ['PO lain', 'Tetap dipakai, tidak dihapus'],
+  ])
+  assert.deepEqual(
+    [result.diff.summary, result.diff.totals, result.diff.changed],
+    ['1 baru, 1 berubah, 0 hilang', { added: 1, changed: 1, removed: 0 }, [{ key: 'k1', label: 'PO.001/CNTG/FLEXO/2026 · Probiomax 500 ml', before: 'Qty 375', after: 'Qty 400' }]],
+  )
+  assert.deepEqual(result.warnings, ['Kolom harga tidak dibaca dan tidak disimpan.', 'PO.001/CNTG/FLEXO/2026: Bila diganti, PO menjadi Perlu review (Produk belum cocok dengan master).'])
+  assert.deepEqual(result.problems, [])
+})
+
+test('konfirmasi tanpa PO baru dan tanpa Ganti memunculkan masalah', () => {
+  assert.deepEqual(mergeConfirmation({ ...review, totals: { added: 0, changed: 0, removed: 0 }, added: [] }, new Set()).problems, ['Tidak ada PO baru atau perubahan yang dipilih.'])
+})
+
+test('PO terkunci tidak terhitung Ganti walau ada di pilihan', () => {
+  assert.deepEqual(mergeConfirmation(review, new Set(['k2'])).facts[3], ['Berbeda: diganti / diabaikan', '0 / 2'])
+})

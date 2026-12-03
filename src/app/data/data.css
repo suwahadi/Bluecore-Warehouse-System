@@ -75,3 +75,18 @@ html body .sa-table.ds-table :is(.picking-sheets,.picking-sheet){height:auto!imp
 :is([data-theme="dark"], [data-theme="contrast"]) :is(.ds-hint, .ds-scroll small) {
   color: var(--muted);
 }
+
+.ds-merge{flex-direction:column;gap:10px;display:flex}
+.ds-merge-all{margin:4px 0 8px}
+.ds-merge-count{color:#405a70;margin-right:auto;font-weight:700}
+.ds-merge td small{display:block}
+.ds-merge label{align-items:center;gap:6px;margin-right:12px;display:inline-flex}
+.ds-merge td small.ds-merge-lock{color:#6d4a00;font-weight:600}
+
+:is([data-theme="dark"], [data-theme="contrast"]) .ds-merge-count {
+  color: var(--muted);
+}
+
+:is([data-theme="dark"], [data-theme="contrast"]) .ds-merge td small.ds-merge-lock {
+  color: #ffe29a;
+}

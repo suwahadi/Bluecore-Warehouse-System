@@ -6,13 +6,13 @@ import { deriveMaster, type ActiveSources, type DerivedOrder, type DeriveProduce
 import { parseEan13 } from '@/domain/sources/ean'
 import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
 import { parseKode } from '@/domain/sources/kode'
-import { parseMasterPo } from '@/domain/sources/master-po'
-import type { ParseResult, StoredOrder } from '@/domain/sources/types'
+import { parseMasterPo, type MasterPoParse, type TabReport } from '@/domain/sources/master-po'
+import { applyMasterPoPlan, conflictOutcome, FIELD_LABEL, NOTHING_CHOSEN, planMasterPo, type ComparedField, type ConflictOutcome, type MergeView } from '@/domain/sources/po-merge'
+import type { ParseResult, SourceOrder, StoredOrder } from '@/domain/sources/types'
 import {
   diffRows,
   diffView,
   lockViolations,
-  mergeMasterPo,
   orderKey,
   rowsOf,
   SOURCE_INFO,
@@ -23,6 +23,7 @@ import {
   type SourceContent,
   type SourceKind,
 } from '@/domain/sources/versions'
+import { formatDay } from '@/lib/format'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
 import { cartonPrints, cartons, cartonStandards, dataImports, dataSourceActive, dataSourceVersions, manufacturers, productCodes, producers, productionJobs, products, purchaseOrders, users } from '../db/schema'
@@ -43,7 +44,10 @@ export type ImportReview = DiffView & {
   problems: string[]
   warnings: string[]
   expiresAt: Date
+  tabs: TabReport | null
+  merge: MergeView | null
 }
+export type ImportChoice = { note: string | null; replace?: string[] }
 export type RestorePreview = DiffView & { problems: string[]; warnings: string[] }
 export type VersionView = { n: number; label: string; origin: Origin; note: string | null; summary: string; createdAt: Date; createdBy: string; active: boolean }
 export type HistoryEntry = { source: SourceKind; n: number; label: string; origin: Origin; note: string | null; summary: string; createdAt: Date; createdBy: string }
@@ -72,6 +76,8 @@ const SAME_CONTENT = 'Isinya sama dengan versi yang sekarang dipakai.'
 const EMPTY: SourceContent = { ean: { products: [] }, karton: { rows: [] }, kode: { codes: [], manufacturers: [] }, po: { orders: [] } }
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+const contentHash = (content: unknown): string => createHash('sha256').update(JSON.stringify(content)).digest('hex')
 
 const versionColumns = {
   id: dataSourceVersions.id,
@@ -134,9 +140,8 @@ export const loadLocks = async (executor: Executor): Promise<Map<string, OrderLo
   return new Map(jobs.map(job => [orderKey(job), { state: printedJobs.has(job.id) ? 'printed' : 'prepared', snapshot: job.snapshot }]))
 }
 
-const parseFor = (source: SourceKind, file: { name: string; bytes: Uint8Array }, producerList: DeriveProducer[]): ParseResult<unknown> => {
+const parseFor = (source: Exclude<SourceKind, 'po'>, file: { name: string; bytes: Uint8Array }): ParseResult<unknown> => {
   const workbook = readWorkbook(file.name, file.bytes)
-  if (source === 'po') return parseMasterPo(workbook, producerList)
   if (source === 'ean') return parseEan13(workbook)
   if (source === 'kode') return parseKode(workbook)
   return parseKarton03b(workbook)
@@ -195,29 +200,84 @@ export const listSources = async (): Promise<SourceSummary[]> => {
   return SOURCE_KINDS.map(source => sourceSummary(source, active[source]))
 }
 
+type CheckedImport = { content: unknown; review: StoredReview }
+
+const checkSource = async (source: Exclude<SourceKind, 'po'>, parsed: ParseResult<unknown>, current: ActiveContents, producerList: DeriveProducer[]): Promise<CheckedImport> => {
+  const nextContent = source === 'karton' ? carryCartonWeights(parsed.content as KartonContent, current.karton?.content ?? null) : parsed.content
+  const evaluation = evaluate(source, current, nextContent, producerList, await loadLocks(db()))
+  const identical = evaluation.diff.summary === 'Tidak ada perbedaan'
+  return {
+    content: evaluation.content,
+    review: {
+      rowCount: rowsOf(source, parsed.content as never).length,
+      ...diffView(evaluation.diff, REVIEW_LIMIT),
+      problems: [...parsed.problems, ...evaluation.problems, ...(identical ? [SAME_CONTENT] : [])],
+      warnings: [...parsed.warnings, ...evaluation.warnings],
+      tabs: null,
+      merge: null,
+    },
+  }
+}
+
+const fieldText = (field: ComparedField, value: string): string => {
+  if (value === '') return '—'
+  if (field === 'planned' || field === 'issued' || field === 'deadline') return formatDay(value)
+  if (field === 'qty') return Number(value).toLocaleString('id-ID')
+  return value
+}
+
+const UNLOCKED: ConflictOutcome = { locked: null, notes: [] }
+
+const checkMasterPo = async (parsed: MasterPoParse, current: ActiveContents, producerList: DeriveProducer[]): Promise<CheckedImport> => {
+  const fileOrders = parsed.content.orders
+  const base = { rowCount: fileOrders.length, tabs: parsed.tabs }
+  if (parsed.problems.length > 0) {
+    return { content: parsed.content, review: { ...base, ...diffView(diffRows([], []), REVIEW_LIMIT), problems: parsed.problems, warnings: parsed.warnings, merge: null } }
+  }
+  const orders = current.po?.content.orders ?? []
+  const plan = planMasterPo(orders, fileOrders)
+  const kept = applyMasterPoPlan(orders, fileOrders, new Set())
+  const replacedAll = applyMasterPoPlan(orders, fileOrders, new Set(plan.conflicts.map(conflict => conflict.key)))
+  const locks = await loadLocks(db())
+  const evaluation = evaluate('po', current, { orders: kept }, producerList, locks)
+  const sources = contentsOf(current)
+  const keptDerived = deriveMaster(activeSources({ ...sources, po: { orders: kept } }), producerList).orders
+  const replacedDerived = deriveMaster(activeSources({ ...sources, po: { orders: replacedAll } }), producerList).orders
+  const outcomes = new Map(
+    keptDerived.flatMap((order, index) => {
+      const replaced = replacedDerived[index]
+      return replaced ? [[orderKey(order), conflictOutcome(order, replaced, locks.get(orderKey(order)))] as const] : []
+    }),
+  )
+  const merge: MergeView = {
+    same: plan.same,
+    conflicts: plan.conflicts.map(conflict => ({
+      key: conflict.key,
+      number: conflict.number,
+      label: conflict.label,
+      changes: conflict.changes.map(change => ({ label: FIELD_LABEL[change.field], before: fieldText(change.field, change.before), after: fieldText(change.field, change.after) })),
+      ...(outcomes.get(conflict.key) ?? UNLOCKED),
+    })),
+    missingColumns: parsed.missingColumns,
+  }
+  return {
+    content: parsed.content,
+    review: { ...base, ...diffView(evaluation.diff, REVIEW_LIMIT), problems: [...plan.problems, ...evaluation.problems], warnings: [...parsed.warnings, ...evaluation.warnings], merge },
+  }
+}
+
 export const startImport = async (ctx: AuthContext, source: SourceKind, file: { name: string; bytes: Uint8Array }, now = new Date()): Promise<ImportReview> => {
   await db().delete(dataImports).where(lte(dataImports.expiresAt, now))
   const producerList = await deriveProducers(db())
-  const parsed = parseFor(source, file, producerList)
   const current = await activeContents(db())
-  const merged = source === 'po' ? mergeMasterPo(current.po?.content.orders ?? [], (parsed.content as { orders: SourceContent['po']['orders'] }).orders) : null
-  const nextContent = merged ? { orders: merged.orders } : source === 'karton' ? carryCartonWeights(parsed.content as KartonContent, current.karton?.content ?? null) : parsed.content
-  const evaluation = evaluate(source, current, nextContent, producerList, await loadLocks(db()))
-  const hash = sha256(file.bytes)
-  const keptMissing = merged ? merged.orders.length > (parsed.content as { orders: unknown[] }).orders.length : false
-  const identical = evaluation.diff.summary === 'Tidak ada perbedaan' && (!keptMissing || hash === current[source]?.version.sha256)
-  const review: StoredReview = {
-    rowCount: rowsOf(source, parsed.content as never).length,
-    ...diffView(evaluation.diff, REVIEW_LIMIT),
-    problems: [...parsed.problems, ...evaluation.problems, ...(identical ? [SAME_CONTENT] : [])],
-    warnings: [...parsed.warnings, ...(merged?.warnings ?? []), ...evaluation.warnings],
-  }
+  const { content, review } =
+    source === 'po' ? await checkMasterPo(parseMasterPo(readWorkbook(file.name, file.bytes), producerList), current, producerList) : await checkSource(source, parseFor(source, file), current, producerList)
   const id = newId()
   const label = file.name.slice(0, 160)
   const expiresAt = new Date(now.getTime() + IMPORT_TTL_MS)
   await db()
     .insert(dataImports)
-    .values({ id, source, label, sha256: hash, content: evaluation.content, review, baseVersionId: current[source]?.version.id ?? null, createdBy: ctx.userId, expiresAt })
+    .values({ id, source, label, sha256: sha256(file.bytes), content, review, baseVersionId: current[source]?.version.id ?? null, createdBy: ctx.userId, expiresAt })
   return { id, source, label, expiresAt, ...review }
 }
 
@@ -257,9 +317,8 @@ export const activateMasterPo = async (tx: Executor, orders: StoredOrder[], vers
   const evaluation = evaluate('po', current, content, await deriveProducers(tx), await loadLocks(tx))
   const [problem] = evaluation.problems
   if (problem) throw new AppError('VALIDATION_FAILED', { message: problem })
-  const hash = createHash('sha256').update(JSON.stringify(content)).digest('hex')
   const summary = evaluation.diff.summary.slice(0, 200)
-  return { n: await activate(tx, 'po', { label: version.label.slice(0, 160), origin: 'aplikasi', note: version.note, summary, sha256: hash, content }, ctx, now), summary }
+  return { n: await activate(tx, 'po', { label: version.label.slice(0, 160), origin: 'aplikasi', note: version.note, summary, sha256: contentHash(content), content }, ctx, now), summary }
 }
 
 const inChunks = async <T>(items: T[], size: number, write: (chunk: T[]) => Promise<unknown>): Promise<void> => {
@@ -348,7 +407,24 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
   )
 }
 
-export const applyImport = async (ctx: AuthContext, source: SourceKind, importId: string, note: string | null, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
+const chosenMasterPo = (orders: StoredOrder[], fileOrders: SourceOrder[], replace: string[]) => {
+  const plan = planMasterPo(orders, fileOrders)
+  const conflictKeys = new Set(plan.conflicts.map(conflict => conflict.key))
+  if (replace.some(key => !conflictKeys.has(key))) throw new AppError('VALIDATION_FAILED', { message: 'Pilihan Ganti tidak cocok dengan hasil periksa. Tutup, lalu periksa lagi.' })
+  const chosen = new Set(replace)
+  if (plan.added.length === 0 && chosen.size === 0) throw new AppError('VALIDATION_FAILED', { message: NOTHING_CHOSEN })
+  const content = { orders: applyMasterPoPlan(orders, fileOrders, chosen) }
+  const replacedNumbers = plan.conflicts.filter(conflict => chosen.has(conflict.key)).map(conflict => conflict.number)
+  return {
+    content,
+    sha256: contentHash(content),
+    audit: { added: plan.added.length, same: plan.same, replaced: replacedNumbers.length, ignored: plan.conflicts.length - replacedNumbers.length, replacedNumbers },
+  }
+}
+
+export const applyImport = async (ctx: AuthContext, source: SourceKind, importId: string, choice: ImportChoice, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
+  const replace = choice.replace ?? []
+  if (source !== 'po' && replace.length > 0) throw new AppError('VALIDATION_FAILED', { message: 'Pilihan Ganti hanya untuk Master PO.' })
   await db().transaction(async tx => {
     const [pending] = await tx
       .select()
@@ -361,13 +437,29 @@ export const applyImport = async (ctx: AuthContext, source: SourceKind, importId
     if (review.problems.length > 0) throw new AppError('VALIDATION_FAILED', { message: 'Belum bisa disimpan.' })
     const activeVersionId = await lockActive(tx, source, now)
     if (activeVersionId !== pending.baseVersionId) throw new AppError('VERSION_CONFLICT', { message: 'Sumber ini baru diubah. Tutup, lalu periksa lagi.' })
-    const [problem] = evaluate(source, await activeContents(tx), pending.content, await deriveProducers(tx), await loadLocks(tx)).problems
+    const current = await activeContents(tx)
+    const version =
+      source === 'po'
+        ? chosenMasterPo(current.po?.content.orders ?? [], (pending.content as SourceContent['po']).orders, replace)
+        : { content: pending.content, sha256: pending.sha256, audit: {} }
+    const evaluation = evaluate(source, current, version.content, await deriveProducers(tx), await loadLocks(tx))
+    const [problem] = evaluation.problems
     if (problem) throw new AppError('VALIDATION_FAILED', { message: problem })
-    const n = await activate(tx, source, { label: pending.label, origin: 'impor', note, summary: review.summary.slice(0, 200), sha256: pending.sha256, content: pending.content }, ctx, now)
+    const summary = (source === 'po' ? evaluation.diff.summary : review.summary).slice(0, 200)
+    const n = await activate(tx, source, { label: pending.label, origin: 'impor', note: choice.note, summary, sha256: version.sha256, content: version.content }, ctx, now)
     await recordAudit(
       tx,
       meta,
-      { action: 'data_source.imported', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'data_source', targetId: source, reason: note ?? undefined, after: { n, label: pending.label, summary: review.summary } },
+      {
+        action: 'data_source.imported',
+        outcome: 'success',
+        actorUserId: ctx.userId,
+        actorSessionId: ctx.sessionId,
+        targetType: 'data_source',
+        targetId: source,
+        reason: choice.note ?? undefined,
+        after: { n, label: pending.label, summary, ...version.audit },
+      },
       now,
     )
     await tx.delete(dataImports).where(eq(dataImports.id, importId))

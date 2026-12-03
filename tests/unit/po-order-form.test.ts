@@ -40,7 +40,7 @@ test('Ubah PO: label tercetak mengunci selain deadline', () => {
   const printed: OrderFormContext = { ...context, edit: { order: stored, lock: 'printed' } }
   assert.deepEqual(checkOrderInput({ ...base, qty: 45 }, printed).problems, ['Label kardus sudah dicetak: hanya deadline dan rencana terbit yang bisa diubah.'])
   const moved = checkOrderInput({ ...base, deadline: '2026-12-05' }, printed)
-  assert.deepEqual([moved.problems, moved.order?.deadline, moved.warnings], [[], '2026-12-05', ['PO ini dari file Master PO. Impor berikutnya memakai data file lagi; ubah juga di file.']])
+  assert.deepEqual([moved.problems, moved.order?.deadline, moved.warnings], [[], '2026-12-05', ['PO ini dari file Master PO. Ubah juga di file; impor berikutnya menampilkan bedanya untuk dipilih.']])
   assert.deepEqual(checkOrderInput({ ...base }, printed).problems, ['Tidak ada perubahan.'])
 })
 

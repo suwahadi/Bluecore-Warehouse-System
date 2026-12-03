@@ -83,7 +83,7 @@ export const checkOrderInput = (input: PoInput, context: OrderFormContext): { pr
     if (edit.lock === 'printed' && coreChanged) problems.push('Label kardus sudah dicetak: hanya deadline dan rencana terbit yang bisa diubah.')
     if (edit.lock === 'prepared' && changed.number) problems.push('Admin produsen sudah mengisi tanggal produksi untuk nomor ini. Nomor PO tidak bisa diganti.')
     if (edit.lock === 'prepared' && (changed.ean13 || changed.qty || changed.issued)) warnings.push('Admin produsen sudah mengisi tanggal produksi. PO akan tertulis Perlu review sampai admin menyimpan ulang BN dan ED.')
-    if (old.origin === 'file') warnings.push('PO ini dari file Master PO. Impor berikutnya memakai data file lagi; ubah juga di file.')
+    if (old.origin === 'file') warnings.push('PO ini dari file Master PO. Ubah juga di file; impor berikutnya menampilkan bedanya untuk dipilih.')
   }
 
   if (problems.length > 0 || !product || !context.producer) return { problems, warnings, order: null }

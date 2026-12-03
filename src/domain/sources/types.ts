@@ -28,7 +28,7 @@ export type HeaderMatch = { row: number; col: (pattern: RegExp) => number }
 export const findHeader = (sheet: Sheet, required: RegExp[], scanRows = 400): HeaderMatch | null => {
   const limit = Math.min(scanRows, sheet.rows.length)
   for (let row = 0; row < limit; row++) {
-    const labels = (sheet.rows[row] ?? []).map(cell => (cell === null ? '' : String(cell).trim()))
+    const labels = (sheet.rows[row] ?? []).map(cell => (cell === null ? '' : String(cell).replace(/\s+/g, ' ').trim()))
     if (required.every(pattern => labels.some(label => pattern.test(label)))) return { row, col: pattern => labels.findIndex(label => pattern.test(label)) }
   }
   return null

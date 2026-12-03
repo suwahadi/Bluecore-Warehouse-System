@@ -5,6 +5,7 @@ import { GET as producersRoute, POST as createProducerRoute } from '@/app/api/v1
 import type { RequestMeta } from '@/server/audit'
 import { applyImport, startImport } from '@/server/services/data-source-service'
 import { loadSession } from '@/server/sessions'
+import { replaceableKeys } from '../support/imports'
 import { masterPoFile } from '../support/source-files'
 import { superadminWithStepUp } from './flows'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
@@ -47,7 +48,7 @@ test('kode bisa diganti selama belum ada PO, lalu terkunci', async () => {
   const ctx = await loadSession(account.cookie)
   assert.ok(ctx)
   const review = await startImport(ctx, 'po', masterPoFile())
-  await applyImport(ctx, 'po', review.id, null, meta)
+  await applyImport(ctx, 'po', review.id, { note: null, replace: replaceableKeys(review) }, meta)
   const listed = await (await call(producersRoute, { cookie: account.cookie })).json()
   assert.equal(listed.items[0].hasPurchaseOrders, true)
   const locked = await call(patchProducerRoute, { method: 'PATCH', cookie: account.cookie, params: { id: created.producer.id }, body: { version: 2, code: 'CNTB' } })

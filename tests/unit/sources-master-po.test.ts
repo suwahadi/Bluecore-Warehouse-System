@@ -104,7 +104,7 @@ test('nomor ganda, qty bukan bilangan bulat, tanggal rusak, dan tab tanpa produs
   )
   assert.ok(result.problems.includes('PO Cantiga baris 6: nomor PO.001/CNTG/FLEXO/2026 ganda untuk produsen yang sama.'))
   assert.ok(result.problems.includes('PO Cantiga baris 7: qty harus bilangan bulat.'))
-  assert.ok(result.warnings.includes('PO Cantiga baris 8: tanggal deadline tidak terbaca, dikosongkan.'))
+  assert.ok(result.warnings.includes('PO Cantiga baris 8: tanggal deadline tidak terbaca dan tidak dipakai.'))
   assert.ok(result.problems.includes('PO Lain baris 5: produsen tidak dikenal.'))
 })
 
@@ -177,4 +177,46 @@ test('nomor PO yang hanya beda huruf besar-kecil dianggap ganda, sama seperti da
     }),
   )
   assert.ok(result.problems.includes('PO Cantiga baris 6: nomor po.001/cntg/flexo/2026 ganda untuk produsen yang sama.'), result.problems.join(' | '))
+})
+
+test('judul kolom berganti baris atau berspasi ganda tetap dikenali, isi sel hanya di-trim', () => {
+  const header = HEADER.map(cell => (cell === 'No. Purchase Order' ? 'No. Purchase\nOrder' : cell === 'Tanggal Actual Penerbitan PO' ? 'Tanggal Actual\nPenerbitan PO' : cell === 'Qty Purchase Order' ? 'Qty  Purchase Order' : cell))
+  const result = parse(buildXlsx({ 'PO Cantiga': [header, order(1, 'PO.001/CNTG/FLEXO/2026', 46343, 46346, ' Probiomax\nPlus ', '100 ml', 450)] }))
+  assert.deepEqual(result.problems, [])
+  assert.deepEqual([result.content.orders[0]?.issued, result.content.orders[0]?.product], ['2026-11-17', 'Probiomax\nPlus'])
+})
+
+test('kolom opsional yang hilang memberi peringatan sekali per file, Ukuran Kardus bukan Varian', () => {
+  const header = HEADER.filter(cell => cell !== 'Varian Produk' && cell !== 'Kode SKU')
+  const row = (number: string): FixtureCell[] => [1, number, null, 46343, 46346, 'Probiomax', PRICE, 450, PRICE, null, null, 'L']
+  const result = parse(buildXlsx({ 'PO Cantiga': [header, row('PO.001/CNTG/FLEXO/2026')], 'PO Tiga Berkah': [header, row('PO.001/TBBS/FLEXO/2026')] }))
+  const expected = ['Kolom Kode SKU tidak ditemukan di berkas; nilai lama dipakai.', 'Kolom Varian tidak ditemukan di berkas; nilai lama dipakai.']
+  assert.deepEqual(result.missingColumns, expected)
+  assert.deepEqual(
+    result.warnings.filter(warning => warning.includes('tidak ditemukan di berkas')),
+    expected,
+  )
+  assert.deepEqual(
+    result.content.orders.map(item => item.variant),
+    ['', ''],
+  )
+})
+
+test('laporan tab: tab PO dengan jumlah PO dan tab yang dilewati', () => {
+  assert.deepEqual(parse(fixture).tabs, {
+    read: [
+      { name: 'PO Cantiga', orders: 1 },
+      { name: 'PO SJB', orders: 0 },
+      { name: 'PO Tiga Berkah', orders: 1 },
+      { name: 'PO Maggot Oil', orders: 0 },
+    ],
+    skipped: ['Ringkasan'],
+  })
+})
+
+test('CSV Master PO: tab bernama file, produsen dari kode di nomor PO', () => {
+  const csv = [HEADER, order(1, 'PO.001/CNTG/FLEXO/2026', '17-11-2026', '20-11-2026', 'Probiomax', '100 ml', 450)].map(row => row.map(cell => (cell === null ? '' : String(cell))).join(';')).join('\n')
+  const result = parseMasterPo(readWorkbook('Master PO Desember.csv', new TextEncoder().encode(csv)), producers)
+  assert.deepEqual(result.tabs, { read: [{ name: 'Master PO Desember', orders: 1 }], skipped: [] })
+  assert.equal(result.content.orders[0]?.producerId, 'cantiga')
 })

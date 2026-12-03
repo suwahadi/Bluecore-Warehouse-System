@@ -4,7 +4,7 @@ import type { JobSnapshot } from '@/domain/po/status'
 import type { DerivedOrder } from '@/domain/sources/derive'
 import { carryCartonWeights, type CartonRow } from '@/domain/sources/karton'
 import type { SourceOrder } from '@/domain/sources/types'
-import { diffRows, diffView, isSourceKind, lockViolations, mergeMasterPo, rowsOf, SOURCE_INFO, SOURCE_KINDS } from '@/domain/sources/versions'
+import { diffRows, diffView, isSourceKind, lockViolations, rowsOf, SOURCE_INFO, SOURCE_KINDS } from '@/domain/sources/versions'
 
 const orderA: SourceOrder = {
   producerId: 'cantiga',
@@ -45,25 +45,6 @@ test('perubahan nama produk saja tetap terhitung berubah', () => {
 test('isi yang sama menghasilkan Tidak ada perbedaan', () => {
   const rows = rowsOf('kode', { codes: [{ code: 'MO', name: 'Max Oil' }], manufacturers: [{ m: 1, name: 'Imam/Sri Jaya' }] })
   assert.equal(diffRows(rows, rows).summary, 'Tidak ada perbedaan')
-})
-
-test('impor hanya menambah dan memperbarui: PO yang tidak ada di file tetap dipakai', () => {
-  const merged = mergeMasterPo([{ ...orderA, origin: 'file' }, { ...orderB, origin: 'aplikasi' }], [])
-  assert.deepEqual(
-    merged.orders.map(order => order.number),
-    [orderA.number, orderB.number],
-  )
-  assert.ok(merged.warnings.includes(`1 PO tidak ada di file ini dan tetap dipakai: ${orderA.number}. Hapus lewat Hapus PO bila memang batal.`))
-  assert.ok(merged.warnings.includes(`1 PO yang dibuat di aplikasi tidak ada di file dan tetap dipakai: ${orderB.number}. Tambahkan juga ke Master PO.`))
-})
-
-test('PO buatan aplikasi diganti baris file bernomor sama', () => {
-  const merged = mergeMasterPo([{ ...orderA, origin: 'aplikasi', qty: 10 }], [orderA])
-  assert.deepEqual(
-    merged.orders.map(order => [order.origin, order.qty]),
-    [['file', orderA.qty]],
-  )
-  assert.ok(merged.warnings.includes(`${orderA.number} yang dibuat di aplikasi sekarang ada di file; data file yang dipakai.`))
 })
 
 test('kunci: PO berlabel tercetak hanya boleh berubah deadline', () => {
@@ -135,5 +116,12 @@ test('ringkasan baris 03B diawali berat, dan perubahan berat menjadi baris berub
   const before = rowsOf('karton', { rows: [row('Botol Agro', '500 ml', null)] })
   const after = rowsOf('karton', { rows: [row('Botol Agro', '500 ml', 12550)] })
   assert.deepEqual([before[0]?.value.split(', ')[0], after[0]?.value.split(', ')[0]], ['berat belum diisi', 'berat 12,55 kg'])
+  assert.equal(diffRows(before, after).summary, '0 baru, 1 berubah, 0 hilang')
+})
+
+test('nilai baris PO memuat Kode SKU, jadi Ganti SKU saja terhitung berubah', () => {
+  const before = rowsOf('po', { orders: [{ ...orderA, origin: 'file' }] })
+  const after = rowsOf('po', { orders: [{ ...orderA, sku: 'PX 100', origin: 'file' }] })
+  assert.match(after[0]?.value ?? '', /SKU PX 100/)
   assert.equal(diffRows(before, after).summary, '0 baru, 1 berubah, 0 hilang')
 })

@@ -185,6 +185,23 @@ export const importReviewEnvelope = z.strictObject({
     problems: z.array(z.string()),
     warnings: z.array(z.string()),
     expiresAt: timestamp,
+    tabs: z.strictObject({ read: z.array(z.strictObject({ name: z.string(), orders: z.int() })), skipped: z.array(z.string()) }).nullable(),
+    merge: z
+      .strictObject({
+        same: z.int(),
+        conflicts: z.array(
+          z.strictObject({
+            key: z.string(),
+            number: z.string(),
+            label: z.string(),
+            changes: z.array(z.strictObject({ label: z.string(), before: z.string(), after: z.string() })),
+            locked: z.string().nullable(),
+            notes: z.array(z.string()),
+          }),
+        ),
+        missingColumns: z.array(z.string()),
+      })
+      .nullable(),
   }),
 })
 

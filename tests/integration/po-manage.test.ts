@@ -11,6 +11,7 @@ import { newId } from '@/server/security'
 import { applyImport, listVersions, restoreVersion, startImport } from '@/server/services/data-source-service'
 import { checkPurchaseOrder, createPurchaseOrder, deletePurchaseOrder, listPurchaseOrders, purchaseOrderDetail, purchaseOrderFormOptions, updatePurchaseOrder } from '@/server/services/po-service'
 import { loadSession, type AuthContext } from '@/server/sessions'
+import { replaceableKeys } from '../support/imports'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
 import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from '../support/source-files'
 import { buildXlsx } from '../support/xlsx'
@@ -25,7 +26,7 @@ const NOW = new Date('2026-11-18T03:00:00.000Z')
 const importAndApply = async (ctx: AuthContext, source: SourceKind, file: SourceFile) => {
   const review = await startImport(ctx, source, file)
   assert.deepEqual(review.problems, [])
-  await applyImport(ctx, source, review.id, null, meta)
+  await applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
 const eanWithExtra = (): SourceFile => ({

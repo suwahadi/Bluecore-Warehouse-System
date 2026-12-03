@@ -12,6 +12,7 @@ import { printBatchLabels, printLabels, saveLots } from '@/server/services/produ
 import { decideReprint, pendingReprints, requestReprint } from '@/server/services/reprint-service'
 import { newId } from '@/server/security'
 import { loadSession, type AuthContext } from '@/server/sessions'
+import { replaceableKeys } from '../support/imports'
 import { packOne, secondStaff } from '../support/packing'
 import { eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from '../support/source-files'
 import { signedIn, superadminWithStepUp } from './flows'
@@ -32,7 +33,7 @@ const contextOf = async (cookie: string): Promise<AuthContext> => {
 const importAndApply = async (ctx: AuthContext, source: SourceKind, file: SourceFile) => {
   const review = await startImport(ctx, source, file)
   assert.deepEqual(review.problems, [])
-  await applyImport(ctx, source, review.id, null, meta)
+  await applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
 const printedCarton = async () => {

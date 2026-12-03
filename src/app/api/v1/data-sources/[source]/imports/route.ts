@@ -9,7 +9,7 @@ export const POST = defineRoute({
   doc: {
     tag: 'Sumber data',
     summary: 'Mengunggah file sumber data dan menampilkan hasil periksa',
-    description: 'File .xlsx, .xlsm, atau .csv maksimal 80 MB. Belum mengubah data: hasil periksa berlaku 30 menit dan disimpan lewat apply. Kolom harga Master PO tidak dibaca.',
+    description: 'File .xlsx, .xlsm, atau .csv maksimal 80 MB. Belum mengubah data: hasil periksa berlaku 30 menit dan disimpan lewat apply. Kolom harga Master PO tidak dibaca. Untuk Master PO, hasil periksa memuat rencana penggabungan (merge): jumlah PO sama persis, PO berbeda dengan kolom yang berbeda, alasan kunci, dan catatan, serta laporan tab (tabs).',
     success: { status: 201, schema: importReviewEnvelope },
   },
   upload: { maxBytes: MAX_FILE_BYTES },

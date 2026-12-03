@@ -11,7 +11,6 @@ const MAX_COLUMNS = 200
 
 const unreadable = () => new AppError('VALIDATION_FAILED', { message: 'File tidak bisa dibaca. Pastikan file Excel tidak rusak.' })
 
-const WANTED_ENTRY = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/
 const END_OF_DIRECTORY = 0x06054b50
 const DIRECTORY_ENTRY = 0x02014b50
 const LOCAL_ENTRY = 0x04034b50
@@ -42,20 +41,24 @@ const zipEntries = (bytes: Uint8Array): ZipEntry[] => {
   return entries
 }
 
-const unzipEntries = (bytes: Uint8Array): Record<string, Uint8Array> => {
-  const files: Record<string, Uint8Array> = {}
+const openEntry = (bytes: Uint8Array, entry: ZipEntry): Uint8Array => {
+  const data = bytes.subarray(entry.dataStart, entry.dataStart + entry.compressedSize)
+  if (data.length !== entry.compressedSize || (entry.method !== 0 && entry.method !== 8)) throw unreadable()
+  const content = entry.method === 0 ? data : inflateRawSync(data, { maxOutputLength: Math.max(entry.size, 1) })
+  if (content.length !== entry.size) throw unreadable()
+  return content
+}
+
+const zipReader = (bytes: Uint8Array): ((name: string) => string | undefined) => {
+  const entries = new Map(zipEntries(bytes).map(entry => [entry.name, entry]))
   let total = 0
-  for (const entry of zipEntries(bytes)) {
-    if (!WANTED_ENTRY.test(entry.name)) continue
+  return name => {
+    const entry = entries.get(name)
+    if (!entry) return undefined
     total += entry.size
     if (total > MAX_UNZIPPED_BYTES) throw new AppError('VALIDATION_FAILED', { message: 'Isi file terlalu besar setelah dibuka.' })
-    const data = bytes.subarray(entry.dataStart, entry.dataStart + entry.compressedSize)
-    if (data.length !== entry.compressedSize || (entry.method !== 0 && entry.method !== 8)) throw unreadable()
-    const content = entry.method === 0 ? data : inflateRawSync(data, { maxOutputLength: Math.max(entry.size, 1) })
-    if (content.length !== entry.size) throw unreadable()
-    files[entry.name] = content
+    return strFromU8(openEntry(bytes, entry))
   }
-  return files
 }
 
 const decodeXml = (text: string): string =>
@@ -77,7 +80,7 @@ const columnIndex = (ref: string): number => [...ref.replace(/\d+$/, '')].reduce
 
 const readCell = (tag: string, inner: string, shared: string[]): Cell => {
   const type = attribute(tag, 't')
-  const value = inner.match(/<v>([\s\S]*?)<\/v>/)?.[1]
+  const value = inner.match(/<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/)?.[1]
   if (type === 's') return value === undefined ? null : (shared[Number(value)] ?? null)
   if (type === 'inlineStr') return textRuns(inner)
   if (type === 'e' || value === undefined) return null
@@ -107,21 +110,27 @@ const readSheet = (xml: string, shared: string[]): Cell[][] => {
   return rows
 }
 
+const partPath = (target: string): string => {
+  const path = target.replace(/^\//, '').replace(/^\.\//, '')
+  return path.startsWith('xl/') ? path : `xl/${path}`
+}
+
 const readXlsx = (bytes: Uint8Array): Workbook => {
-  const files = unzipEntries(bytes)
-  const text = (name: string): string | undefined => (files[name] ? strFromU8(files[name]) : undefined)
-  const workbook = text('xl/workbook.xml')
-  const relations = text('xl/_rels/workbook.xml.rels')
-  if (!workbook || !relations) throw unreadable()
-  const shared = [...(text('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(match => textRuns(match[1] ?? ''))
-  const targets = new Map(
-    [...relations.matchAll(/<Relationship\b[^>]*>/g)].map(match => {
-      const target = (attribute(match[0], 'Target') ?? '').replace(/^\//, '')
-      return [attribute(match[0], 'Id') ?? '', target.startsWith('xl/') ? target : `xl/${target}`] as const
-    }),
-  )
+  const read = zipReader(bytes)
+  const workbook = read('xl/workbook.xml')
+  const relationsXml = read('xl/_rels/workbook.xml.rels')
+  if (!workbook || !relationsXml) throw unreadable()
+  const relations = [...relationsXml.matchAll(/<Relationship\b[^>]*>/g)].map(match => ({
+    id: attribute(match[0], 'Id') ?? '',
+    type: attribute(match[0], 'Type') ?? '',
+    path: partPath(attribute(match[0], 'Target') ?? ''),
+  }))
+  const sharedPath = relations.find(relation => relation.type.endsWith('/sharedStrings'))?.path ?? 'xl/sharedStrings.xml'
+  const shared = [...(read(sharedPath) ?? '').matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map(match => textRuns(match[1] ?? ''))
+  const pathById = new Map(relations.map(relation => [relation.id, relation.path]))
   const sheets = [...workbook.matchAll(/<sheet\b[^>]*>/g)].map(match => {
-    const xml = text(targets.get(attribute(match[0], 'r:id') ?? '') ?? '')
+    const path = pathById.get(attribute(match[0], 'r:id') ?? '')
+    const xml = path ? read(path) : undefined
     return { name: decodeXml(attribute(match[0], 'name') ?? ''), rows: xml ? readSheet(xml, shared) : [] }
   })
   return { sheets }

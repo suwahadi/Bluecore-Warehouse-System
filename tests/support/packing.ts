@@ -13,6 +13,7 @@ import { printBatchLabels, printLabels, saveLots, type StickerData } from '@/ser
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { login, signedIn, superadminWithStepUp } from '../integration/flows'
 import { createAccount, createProducer } from '../integration/harness'
+import { replaceableKeys } from './imports'
 import { eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from './source-files'
 
 export const PACKING_NOW = new Date('2026-11-18T03:00:00.000Z')
@@ -30,7 +31,7 @@ export const contextOf = async (cookie: string): Promise<AuthContext> => {
 const importAndApply = async (ctx: AuthContext, source: SourceKind, file: SourceFile) => {
   const review = await startImport(ctx, source, file)
   assert.deepEqual(review.problems, [])
-  await applyImport(ctx, source, review.id, null, meta)
+  await applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
 const staffAt = async (producerId: string, name: string, code: string) => {

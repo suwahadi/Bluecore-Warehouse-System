@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, FileUp, History, ShieldCheck, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/workspace/toast'
+import { mergeConfirmation } from '@/domain/sources/po-merge'
 import { uploadSizeProblem } from '@/domain/sources/upload'
 import type { DiffRow } from '@/domain/sources/versions'
 import { apiGet, apiSend, apiUpload, errorMessageOf } from '@/lib/api-client'
@@ -12,12 +13,28 @@ import { formatDateTime } from '@/lib/format'
 import type { HistoryEntry, ImportReview, RestorePreview, SourceSummary, VersionView } from '@/server/services/data-source-service'
 import { confirmAndSave } from '@/lib/confirm-save'
 import { ConfirmForm, ReviewDiffs } from './import-review'
+import { chosenKeys, MergeReview, tabsText, type MergeReviewData } from './merge-review'
 
 type SourceDialogProps = { source: SourceSummary; versions: VersionView[]; history: HistoryEntry[]; onClose: () => void }
 
-type View = { kind: 'manage' } | { kind: 'review'; review: ImportReview } | { kind: 'rows'; version: VersionView; rows: DiffRow[] } | { kind: 'restore'; version: VersionView; preview: RestorePreview }
+type View =
+  | { kind: 'manage' }
+  | { kind: 'review'; review: ImportReview }
+  | { kind: 'merge'; review: MergeReviewData; replace: ReadonlySet<string> }
+  | { kind: 'confirm'; review: MergeReviewData; replace: ReadonlySet<string> }
+  | { kind: 'rows'; version: VersionView; rows: DiffRow[] }
+  | { kind: 'restore'; version: VersionView; preview: RestorePreview }
 
 const ORIGIN_LABEL = { impor: 'Impor file', aplikasi: 'Diubah di aplikasi', pulihkan: 'Pulihkan versi' } as const
+
+const reviewFacts = (review: ImportReview): Array<[string, string]> => {
+  const read: Array<[string, string]> = [
+    ['Sumber', review.label],
+    ['Baris terbaca', String(review.rowCount)],
+  ]
+  if (!review.tabs) return [...read, ['Dibanding versi sekarang', review.summary]]
+  return [...read, ['Tab dibaca', tabsText(review.tabs)], ...(review.tabs.skipped.length > 0 ? [['Tab dilewati', review.tabs.skipped.join(', ')] as [string, string]] : [])]
+}
 
 export function SourceDialog({ source, versions, history, onClose }: SourceDialogProps) {
   const router = useRouter()
@@ -47,7 +64,14 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     setBusy(false)
     if (result.status === 401) return router.replace('/login')
     if (!result.ok) return setError(errorMessageOf(result))
-    setView({ kind: 'review', review: result.data.review })
+    const review: ImportReview = result.data.review
+    setView(review.merge ? { kind: 'merge', review: { ...review, merge: review.merge }, replace: new Set() } : { kind: 'review', review })
+  }
+
+  const toMerge = (review: MergeReviewData, replace: ReadonlySet<string>) => {
+    setView({ kind: 'merge', review, replace })
+    setError('')
+    setPassword('')
   }
 
   const showRows = async (version: VersionView) => {
@@ -70,10 +94,10 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     setView({ kind: 'restore', version, preview: result.data.preview })
   }
 
-  const save = async (path: string, note: string) => {
+  const save = async (path: string, note: string, replace?: string[]) => {
     setBusy(true)
     setError('')
-    const result = await confirmAndSave(apiSend, password, path, { note: note.trim() || null })
+    const result = await confirmAndSave(apiSend, password, path, { note: note.trim() || null, ...(replace ? { replace } : {}) })
     setBusy(false)
     if (result.kind === 'session-lost') return router.replace('/login')
     if (result.kind === 'failed') {
@@ -85,6 +109,8 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     onClose()
     router.refresh()
   }
+
+  const confirmation = view.kind === 'confirm' ? mergeConfirmation(view.review, view.replace) : null
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
@@ -199,14 +225,29 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
               </section>
             </>
           )}
+          {view.kind === 'merge' && (
+            <MergeReview review={view.review} replace={view.replace} busy={busy} onReplace={replace => setView({ ...view, replace })} onCancel={back} onContinue={() => setView({ kind: 'confirm', review: view.review, replace: view.replace })} />
+          )}
+          {view.kind === 'confirm' && confirmation && (
+            <ConfirmForm
+              title="Periksa impor"
+              facts={confirmation.facts}
+              problems={confirmation.problems}
+              warnings={confirmation.warnings}
+              busy={busy}
+              error={error}
+              password={password}
+              onPassword={setPassword}
+              onCancel={() => toMerge(view.review, view.replace)}
+              onSave={note => save(`${base}/imports/${view.review.id}/apply`, note, chosenKeys(view.review.merge, view.replace))}
+            >
+              <ReviewDiffs diff={confirmation.diff} />
+            </ConfirmForm>
+          )}
           {view.kind === 'review' && (
             <ConfirmForm
               title="Periksa impor"
-              facts={[
-                ['Sumber', view.review.label],
-                ['Baris terbaca', String(view.review.rowCount)],
-                ['Dibanding versi sekarang', view.review.summary],
-              ]}
+              facts={reviewFacts(view.review)}
               problems={view.review.problems}
               warnings={view.review.warnings}
               busy={busy}
@@ -216,7 +257,7 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
               onCancel={back}
               onSave={note => save(`${base}/imports/${view.review.id}/apply`, note)}
             >
-              <ReviewDiffs diff={view.review} />
+              {!view.review.tabs && <ReviewDiffs diff={view.review} />}
             </ConfirmForm>
           )}
           {view.kind === 'restore' && (

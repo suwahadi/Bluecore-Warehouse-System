@@ -8,6 +8,7 @@ import { applyImport, startImport } from '@/server/services/data-source-service'
 import { db } from '@/server/db/client'
 import { listPurchaseOrders, loadPoState, type PoListItem } from '@/server/services/po-service'
 import { loadSession, type AuthContext } from '@/server/sessions'
+import { replaceableKeys } from '../support/imports'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
 import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, PRICE, type SourceFile } from '../support/source-files'
 import { signedIn, superadminWithStepUp } from './flows'
@@ -26,7 +27,7 @@ const contextOf = async (cookie: string): Promise<AuthContext> => {
 const importAndApply = async (ctx: AuthContext, source: SourceKind, file: SourceFile) => {
   const review = await startImport(ctx, source, file)
   assert.deepEqual(review.problems, [])
-  await applyImport(ctx, source, review.id, null, meta)
+  await applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
 const TBBS_ORDERS = [{ no: 1, number: 'PO.001', deadline: 46346, product: 'Max Oil', variant: '100 ml', qty: 90 }]

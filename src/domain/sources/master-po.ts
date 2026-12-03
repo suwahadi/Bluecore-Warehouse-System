@@ -11,6 +11,18 @@ export const isRawMaterial = (name: string): boolean => RAW_MATERIAL_NAMES.inclu
 
 const DATE_LABEL = { planned: 'rencana', issued: 'terbit', deadline: 'deadline' } as const
 
+const OPTIONAL_COLUMNS = [
+  ['sku', 'Kode SKU'],
+  ['planned', 'Tanggal rencana'],
+  ['issued', 'Tanggal terbit'],
+  ['deadline', 'Deadline kirim'],
+  ['variant', 'Varian'],
+] as const
+
+export type TabReport = { read: Array<{ name: string; orders: number }>; skipped: string[] }
+
+export type MasterPoParse = ParseResult<{ orders: SourceOrder[] }> & { tabs: TabReport; missingColumns: string[] }
+
 const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 export const producerForTab = (tabName: string, producers: ProducerRef[]): ProducerRef | null => {
@@ -27,17 +39,22 @@ const producerInNumber = (number: string, producers: ProducerRef[]): ProducerRef
   return producers.find(producer => tokens.has(producer.code.toUpperCase())) ?? null
 }
 
-export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): ParseResult<{ orders: SourceOrder[] }> => {
+export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): MasterPoParse => {
   const orders: SourceOrder[] = []
   const problems: string[] = []
   const warnings: string[] = ['Kolom harga tidak dibaca dan tidak disimpan.']
   const seen = new Set<string>()
+  const tabs: TabReport = { read: [], skipped: [] }
+  const missingColumns: string[] = []
   let rawMaterials = 0
   let foundTab = false
 
   for (const sheet of workbook.sheets) {
     const header = findHeader(sheet, [NUMBER, PRODUCT, QTY])
-    if (!header) continue
+    if (!header) {
+      tabs.skipped.push(sheet.name)
+      continue
+    }
     foundTab = true
     const column = {
       no: header.col(/^no\.?$/i),
@@ -46,11 +63,17 @@ export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): Par
       issued: header.col(/^tanggal\b(?!.*(inbound|deadline)).*(terbit|actual|aktual)/i),
       deadline: header.col(/inbound|deadline/i),
       product: header.col(PRODUCT),
-      variant: header.col(/^varian|^ukuran/i),
+      variant: header.col(/^varian|^ukuran(?!\s*kardus)/i),
       sku: header.col(/sku|kode produk|ean/i),
       qty: header.col(QTY),
       perBox: header.col(/^isi per (karton|kardus|dus)/i),
       box: header.col(/^ukuran kardus/i),
+    }
+    for (const [key, label] of OPTIONAL_COLUMNS) {
+      const message = `Kolom ${label} tidak ditemukan di berkas; nilai lama dipakai.`
+      if (column[key] >= 0 || missingColumns.includes(message)) continue
+      missingColumns.push(message)
+      warnings.push(message)
     }
     const tabProducer = producerForTab(sheet.name, producers)
     const before = orders.length
@@ -105,7 +128,7 @@ export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): Par
       const dates = { planned: '', issued: '', deadline: '' }
       for (const key of ['planned', 'issued', 'deadline'] as const) {
         const value = cellDate(at(key))
-        if (value === null) warnings.push(`${line}: tanggal ${DATE_LABEL[key]} tidak terbaca, dikosongkan.`)
+        if (value === null) warnings.push(`${line}: tanggal ${DATE_LABEL[key]} tidak terbaca dan tidak dipakai.`)
         dates[key] = value ?? ''
       }
       const key = `${producer.id}:${number.toUpperCase()}`
@@ -126,11 +149,12 @@ export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): Par
         fileBox: { perBox: cellInteger(at('perBox')), box: cellText(at('box')) },
       })
     }
+    tabs.read.push({ name: sheet.name, orders: orders.length - before })
     if (orders.length === before) warnings.push(`Tab ${sheet.name} belum berisi PO.`)
   }
 
   if (rawMaterials > 0) warnings.push(`${rawMaterials} PO bahan baku tidak dimasukkan.`)
   if (!foundTab) problems.push('Tidak ada tab PO. Butuh kolom No. Purchase Order, Produk, dan Qty.')
   else if (orders.length === 0) problems.push('Tidak ada baris PO yang terbaca.')
-  return { content: { orders }, problems, warnings }
+  return { content: { orders }, problems, warnings, tabs, missingColumns }
 }

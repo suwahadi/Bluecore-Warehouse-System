@@ -3,7 +3,7 @@ import type { DerivedOrder } from './derive'
 import type { SourceProduct } from './ean'
 import { cartonRowKey, type KartonContent } from './karton'
 import type { Manufacturer, ProductCode } from './kode'
-import type { SourceOrder, StoredOrder } from './types'
+import type { StoredOrder } from './types'
 
 export const SOURCE_KINDS = ['ean', 'karton', 'kode', 'po'] as const
 export type SourceKind = (typeof SOURCE_KINDS)[number]
@@ -58,7 +58,7 @@ const sourceRows = <K extends SourceKind>(kind: K, content: SourceContent[K]): D
     return (content as SourceContent['po']).orders.map(order => ({
       key: orderKey(order),
       label: `${order.number} · ${order.product} ${order.variant}`,
-      value: `${order.qty} pcs, terbit ${dash(order.issued)}, deadline ${dash(order.deadline)}, rencana ${dash(order.planned)}, ${order.product} ${order.variant}, no ${order.no}`,
+      value: `${order.qty} pcs, terbit ${dash(order.issued)}, deadline ${dash(order.deadline)}, rencana ${dash(order.planned)}, ${order.product} ${order.variant}, SKU ${dash(order.sku)}, no ${order.no}`,
     }))
   if (kind === 'ean')
     return (content as SourceContent['ean']).products.map(product => ({
@@ -95,21 +95,17 @@ export const diffRows = (before: DiffRow[], after: DiffRow[]): RowDiff => {
   return { added, changed, removed, summary }
 }
 
-export const mergeMasterPo = (previous: StoredOrder[], incoming: SourceOrder[]): { orders: StoredOrder[]; warnings: string[] } => {
-  const incomingKeys = new Set(incoming.map(orderKey))
-  const previousByKey = new Map(previous.map(order => [orderKey(order), order]))
-  const kept = previous.filter(order => !incomingKeys.has(orderKey(order)))
-  const keptApp = kept.filter(order => order.origin === 'aplikasi').map(order => order.number)
-  const keptFile = kept.filter(order => order.origin === 'file').map(order => order.number)
-  const warnings = [
-    ...incoming.filter(order => previousByKey.get(orderKey(order))?.origin === 'aplikasi').map(order => `${order.number} yang dibuat di aplikasi sekarang ada di file; data file yang dipakai.`),
-    ...(keptApp.length ? [`${keptApp.length} PO yang dibuat di aplikasi tidak ada di file dan tetap dipakai: ${keptApp.join(', ')}. Tambahkan juga ke Master PO.`] : []),
-    ...(keptFile.length ? [`${keptFile.length} PO tidak ada di file ini dan tetap dipakai: ${keptFile.join(', ')}. Hapus lewat Hapus PO bila memang batal.`] : []),
-  ]
-  return { orders: [...incoming.map(order => ({ ...order, origin: 'file' as const })), ...kept], warnings }
-}
-
 export type OrderLock = { state: 'prepared' | 'printed'; snapshot: JobSnapshot }
+
+export const lockChanges = (next: DerivedOrder, lock: OrderLock): string[] => {
+  const frozen = lock.snapshot
+  return [
+    frozen.ean13 !== next.ean13 || frozen.code !== next.code || frozen.product !== next.product || frozen.variant !== next.variant ? 'produk' : '',
+    frozen.qty !== next.qty ? 'qty' : '',
+    (lock.state === 'printed' ? frozen.issued.slice(0, 4) !== next.issued.slice(0, 4) : frozen.issued !== next.issued) ? 'tahun terbit' : '',
+    frozen.perBox !== next.perBox || frozen.box !== next.box ? 'isi kardus' : '',
+  ].filter(Boolean)
+}
 
 export const lockViolations = (before: DerivedOrder[], after: DerivedOrder[], locks: ReadonlyMap<string, OrderLock>): { problems: string[]; warnings: string[] } => {
   const problems: string[] = []
@@ -124,13 +120,7 @@ export const lockViolations = (before: DerivedOrder[], after: DerivedOrder[], lo
       else warnings.push(`${old.number}: Tanggal produksi (BN dan ED) yang diisi admin produsen ikut tidak dipakai.`)
       continue
     }
-    const frozen = lock.snapshot
-    const changes = [
-      frozen.ean13 !== next.ean13 || frozen.code !== next.code || frozen.product !== next.product || frozen.variant !== next.variant ? 'produk' : '',
-      frozen.qty !== next.qty ? 'qty' : '',
-      (lock.state === 'printed' ? frozen.issued.slice(0, 4) !== next.issued.slice(0, 4) : frozen.issued !== next.issued) ? 'tahun terbit' : '',
-      frozen.perBox !== next.perBox || frozen.box !== next.box ? 'isi kardus' : '',
-    ].filter(Boolean)
+    const changes = lockChanges(next, lock)
     if (changes.length === 0) continue
     if (lock.state === 'printed') problems.push(`${old.number}: label kardus sudah dicetak, ${changes.join(', ')} tidak bisa diubah.`)
     else warnings.push(`${old.number}: tanggal produksi sudah diisi admin. PO menjadi Perlu review sampai BN dan ED disimpan ulang.`)

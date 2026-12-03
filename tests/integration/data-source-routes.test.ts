@@ -12,7 +12,7 @@ import { db } from '@/server/db/client'
 import { auditEvents } from '@/server/db/schema'
 import { config } from '@/server/config'
 import { SESSION_COOKIE } from '@/server/sessions'
-import { masterPoFile, kodeFile, PRICE } from '../support/source-files'
+import { CANTIGA_ORDERS, masterPoFile, kodeFile, PRICE } from '../support/source-files'
 import { signedIn, superadminWithStepUp } from './flows'
 import { call, createProducer, errorCode, errorMessage, useTestDatabase } from './harness'
 
@@ -101,4 +101,17 @@ test('angka harga tidak muncul di jawaban API maupun catatan audit', async () =>
   }
   responses.push(JSON.stringify(await db().select().from(auditEvents)))
   for (const text of responses) assert.doesNotMatch(text, new RegExp(String(PRICE)))
+})
+
+test('Simpan Master PO lewat route menerima replace di atas 64 KB', async () => {
+  const { cookie } = await superadminWithStepUp('Superadmin Body')
+  await createProducer('CNTG', 'Cantiga', 'active', { manufacturerNo: 2 })
+  const first = JSON.parse(await (await call(importRoute, { method: 'POST', cookie, params: { source: 'po' }, upload: masterPoFile() })).text()) as { review: { id: string } }
+  assert.ok((await call(applyRoute, { method: 'POST', cookie, params: { source: 'po', id: first.review.id }, body: {} })).ok)
+  const second = JSON.parse(await (await call(importRoute, { method: 'POST', cookie, params: { source: 'po' }, upload: masterPoFile([{ ...CANTIGA_ORDERS[0]!, qty: 400 }, CANTIGA_ORDERS[1]!]) })).text()) as { review: { id: string } }
+  const replace = Array.from({ length: 3000 }, (_, index) => `x${index}`.padEnd(100, 'x'))
+  assert.equal(
+    await errorMessage(await call(applyRoute, { method: 'POST', cookie, params: { source: 'po', id: second.review.id }, body: { replace } })),
+    'Pilihan Ganti tidak cocok dengan hasil periksa. Tutup, lalu periksa lagi.',
+  )
 })
