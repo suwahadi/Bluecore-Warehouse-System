@@ -1,0 +1,41 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MergeReview, type MergeReviewData } from '@/app/data/merge-review'
+
+const CASE_PROBLEM = 'Nomor PO.001/cntg/FLEXO/2026 sudah ada sebagai PO.001/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.'
+
+const review = (problems: string[]): MergeReviewData => ({
+  id: 'impor-1',
+  source: 'po',
+  label: 'MASTER PO.xlsm',
+  rowCount: 3,
+  expiresAt: new Date('2026-12-03T08:00:00Z'),
+  summary: '1 baru, 0 berubah, 0 hilang',
+  totals: { added: 1, changed: 0, removed: 0 },
+  added: [{ key: 'baru', label: 'PO.900/CNTG/FLEXO/2026', value: 'Probiomax 100 ml' }],
+  changed: [],
+  removed: [],
+  problems,
+  warnings: [],
+  tabs: { read: [{ name: 'PO Cantiga', orders: 3 }], skipped: [] },
+  merge: {
+    same: 1,
+    missingColumns: [],
+    conflicts: [{ key: 'k1', number: 'PO.002/CNTG/FLEXO/2026', label: 'PO.002/CNTG/FLEXO/2026 · Probiomax 500 ml', changes: [{ label: 'Qty', before: '375', after: '400' }], locked: null, notes: [] }],
+  },
+})
+
+const render = (problems: string[]): string =>
+  renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), busy: false, onReplace: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
+
+test('layar gabung langsung menampilkan masalah yang membuat impor belum bisa disimpan', () => {
+  const markup = render([CASE_PROBLEM])
+  assert.match(markup, /<div role="alert" class="sa-error"><strong>Belum bisa disimpan\.<\/strong>/)
+  assert.ok(markup.includes(CASE_PROBLEM))
+})
+
+test('layar gabung tanpa masalah tidak menampilkan blok galat', () => {
+  assert.ok(!render([]).includes('role="alert"'))
+})

@@ -202,6 +202,16 @@ test('kolom opsional yang hilang memberi peringatan sekali per file, Ukuran Kard
   )
 })
 
+test('Ukuran Karton dan Ukuran Dus dibaca sebagai ukuran kardus, bukan Varian', () => {
+  for (const label of ['Ukuran Karton', 'Ukuran Dus']) {
+    const header = HEADER.filter(cell => cell !== 'Varian Produk').map(cell => (cell === 'Ukuran Kardus' ? label : cell))
+    const row: FixtureCell[] = [1, 'PO.001/CNTG/FLEXO/2026', null, 46343, 46346, 'Probiomax', null, PRICE, 450, PRICE, null, null, 'L']
+    const result = parse(buildXlsx({ 'PO Cantiga': [header, row] }))
+    const first = result.content.orders[0]
+    assert.deepEqual([first?.variant, first?.fileBox.box, result.missingColumns.includes('Kolom Varian tidak ditemukan di berkas; nilai lama dipakai.')], ['', 'L', true], label)
+  }
+})
+
 test('laporan tab: tab PO dengan jumlah PO dan tab yang dilewati', () => {
   assert.deepEqual(parse(fixture).tabs, {
     read: [

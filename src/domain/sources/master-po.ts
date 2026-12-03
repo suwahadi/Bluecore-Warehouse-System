@@ -63,11 +63,11 @@ export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): Mas
       issued: header.col(/^tanggal\b(?!.*(inbound|deadline)).*(terbit|actual|aktual)/i),
       deadline: header.col(/inbound|deadline/i),
       product: header.col(PRODUCT),
-      variant: header.col(/^varian|^ukuran(?!\s*kardus)/i),
+      variant: header.col(/^varian|^ukuran(?!\s*(karton|kardus|dus))/i),
       sku: header.col(/sku|kode produk|ean/i),
       qty: header.col(QTY),
       perBox: header.col(/^isi per (karton|kardus|dus)/i),
-      box: header.col(/^ukuran kardus/i),
+      box: header.col(/^ukuran (karton|kardus|dus)/i),
     }
     for (const [key, label] of OPTIONAL_COLUMNS) {
       const message = `Kolom ${label} tidak ditemukan di berkas; nilai lama dipakai.`

@@ -4,6 +4,20 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound } from 'lucide-react'
 import type { DiffView } from '@/domain/sources/versions'
 
+export function SaveProblems({ problems }: { problems: string[] }) {
+  if (problems.length === 0) return null
+  return (
+    <div role="alert" className="sa-error">
+      <strong>Belum bisa disimpan.</strong>
+      <ul>
+        {problems.map(problem => (
+          <li key={problem}>{problem}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 type ConfirmFormProps = {
   title: string
   facts: Array<[string, string]>
@@ -47,16 +61,7 @@ export function ConfirmForm({ title, facts, children, problems, warnings, busy, 
         ))}
       </dl>
       {children}
-      {problems.length > 0 && (
-        <div role="alert" className="sa-error">
-          <strong>Belum bisa disimpan.</strong>
-          <ul>
-            {problems.map(problem => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <SaveProblems problems={problems} />
       {warnings.length > 0 && (
         <div className="ds-warn">
           <strong>Perlu diperhatikan</strong>

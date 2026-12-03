@@ -3,6 +3,7 @@
 import type { TabReport } from '@/domain/sources/master-po'
 import type { MergeView } from '@/domain/sources/po-merge'
 import type { ImportReview } from '@/server/services/data-source-service'
+import { SaveProblems } from './import-review'
 
 export type MergeReviewData = ImportReview & { merge: MergeView }
 
@@ -39,6 +40,7 @@ export function MergeReview({ review, replace, busy, onReplace, onCancel, onCont
           Tab dibaca: {tabsText(review.tabs)}.{review.tabs.skipped.length > 0 && ` Tab lain dilewati: ${review.tabs.skipped.join(', ')}.`}
         </p>
       )}
+      <SaveProblems problems={review.problems} />
       {merge.missingColumns.map(message => (
         <p key={message} className="ds-warn">
           {message}
