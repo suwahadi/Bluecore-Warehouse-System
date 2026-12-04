@@ -1,4 +1,5 @@
 import { after, before, beforeEach } from 'node:test'
+import { rm } from 'node:fs/promises'
 import { eq } from 'drizzle-orm'
 import type { AccountStatus } from '@/domain/account'
 import type { Role } from '@/domain/roles'
@@ -9,6 +10,7 @@ import { auditEvents, producers, users } from '@/server/db/schema'
 import { SESSION_COOKIE } from '@/server/sessions'
 import { hashPassword, newId } from '@/server/security'
 import type { RouteHandler } from '@/server/http'
+import { testEvidenceRoot } from '../support/evidence-root'
 
 export const TEST_PASSWORD = 'uji-rahasia-2026'
 
@@ -20,16 +22,24 @@ const adminUrl = () => {
 
 let testPasswordHash: Promise<string> | undefined
 
+const clearEvidenceFolder = async (): Promise<void> => {
+  const folder = testEvidenceRoot(config().suratJalanDir)
+  if (folder) await rm(folder, { recursive: true, force: true })
+}
+
 export const useTestDatabase = (): void => {
   before(async () => {
     if (!config().databaseUrl.includes('_test')) throw new Error('Tes integrasi hanya boleh memakai database berakhiran _test.')
+    testEvidenceRoot(config().suratJalanDir)
     await setupDatabase(adminUrl(), config().databaseUrl)
     await migrateDatabase(adminUrl(), config().databaseUrl)
   })
   beforeEach(async () => {
     await truncateAll(adminUrl(), config().databaseUrl)
+    await clearEvidenceFolder()
   })
   after(async () => {
+    await clearEvidenceFolder()
     await closeDb()
   })
 }
@@ -83,6 +93,7 @@ type CallOptions = {
   body?: unknown
   rawBody?: string
   upload?: { name: string; bytes: Uint8Array }
+  form?: FormData
   cookie?: string
   origin?: string | null
   contentType?: string
@@ -102,8 +113,8 @@ export const call = async (handler: RouteHandler, options: CallOptions = {}): Pr
     headers.set('content-type', options.contentType ?? 'application/octet-stream')
     headers.set('x-file-name', encodeURIComponent(options.upload.name))
   }
-  const body = options.upload ? new Uint8Array(options.upload.bytes) : (options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)))
-  if (body !== undefined && !options.upload) headers.set('content-type', options.contentType ?? 'application/json')
+  const body = options.form ?? (options.upload ? new Uint8Array(options.upload.bytes) : (options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body))))
+  if (body !== undefined && !options.upload && !options.form) headers.set('content-type', options.contentType ?? 'application/json')
   const request = new Request(url, { method, headers, body })
   return handler(request, options.params ? { params: Promise.resolve(options.params) } : {})
 }

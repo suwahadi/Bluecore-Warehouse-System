@@ -46,13 +46,16 @@ export const masterPoFile = (orders: FixtureOrder[] = CANTIGA_ORDERS, name = 'MA
   }),
 })
 
-export const eanFile = (): SourceFile => ({
+export const MAXICURE_EAN_ROW: FixtureCell[] = [null, 3, 'Bluecore', 'Cantiga', 'Supplemen', 'Maxicure', '500 ml', 899, '899-2-006-0500-2']
+
+export const eanFile = (extra: FixtureCell[][] = []): SourceFile => ({
   name: 'Master EAN-13.xlsx',
   bytes: buildXlsx({
     'ALL BARCODE': [
       [null, 'No', 'Brand', 'Manufacture', 'Category', 'Nama Product', 'Size', 'Kode (Negara)', 'KODE BARCODE'],
       [null, 1, 'Bluecore', 'Cantiga', 'Supplemen', 'Probiomax', '500 ml', 899, '899-2-005-0500-2'],
       [null, 2, 'Bluecore', 'Sri Jaya', 'Supplemen', 'Max Oil ', '100 ml', 899, '899-1-001-0100-1'],
+      ...extra,
     ],
   }),
 })

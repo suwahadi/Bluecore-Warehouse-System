@@ -37,7 +37,7 @@ export function AdminRequests({ items }: { items: ReprintView[] }) {
         <DialogContent className="op-modal home-requests-dialog">
           <DialogHeader>
             <DialogTitle>Pengajuan dari Admin</DialogTitle>
-            <DialogDescription>Cetak ulang label yang menunggu keputusan Superadmin.</DialogDescription>
+            <DialogDescription>Cetak ulang label dan surat jalan yang menunggu keputusan Superadmin.</DialogDescription>
           </DialogHeader>
           {error && (
             <p role="alert" className="op-error-text">

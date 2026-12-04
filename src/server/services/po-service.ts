@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
@@ -6,24 +6,21 @@ import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
 import type { WeightCheckKind } from '@/domain/packing/weight'
+import type { CartonStatusKey } from '@/domain/packing/next-carton'
 import type { Lot, PeerLot } from '@/domain/po/lots'
 import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
-import { internalStatus, isLate, poChanges, shownStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
+import { cartonStatusLabel, internalStatus, isLate, poChanges, shownStatus, type CartonStatusLabel, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
 import { isRawMaterial } from '@/domain/sources/master-po'
 import type { StoredOrder } from '@/domain/sources/types'
 import { orderKey } from '@/domain/sources/versions'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
-import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellations, packingHolds, producers, productionJobs, products, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellations, packingHolds, producers, productionJobs, products, purchaseOrders, reprintRequests, shipments, users } from '../db/schema'
 import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
 import { activateMasterPo, activeMasterPoOrders, lockActive } from './data-source-service'
 
 export const PO_LIST_LIMIT = 5000
-
-const CARTON_STATUS = { siap: 'Siap packing', packing: 'Dipacking', selesai: 'Selesai packing', terkirim: 'Terkirim' } as const
-
-type CartonStatus = (typeof CARTON_STATUS)[keyof typeof CARTON_STATUS]
 
 export type PoListItem = {
   id: string
@@ -60,7 +57,8 @@ export type CartonRow = {
   qty: number
   bn: string | null
   print: { by: string; count: number; reason: string | null; at: string } | null
-  status: CartonStatus | null
+  status: CartonStatusLabel | null
+  shipment: string | null
   packing: CartonPacking | null
   cancellations: Array<{ at: string; by: string; reason: string }>
 }
@@ -93,7 +91,7 @@ export type PoDetail = PoListItem & {
 
 type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: string; reason: string | null; barcode: string | null }
 
-type CartonRecord = { id: string; index: number; code: string; status: keyof typeof CARTON_STATUS; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
+type CartonRecord = { id: string; index: number; code: string; status: CartonStatusKey; shipmentId: string | null; shipmentNumber: string | null; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
 
 export type BatchLabelPrint = { at: string; by: string; size: BatchSize; sheet: SheetKind }
 
@@ -129,6 +127,7 @@ export const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf
   decidedBy: row.decidedBy ? nameOf(row.decidedBy) : null,
   decidedAt: row.decidedAt?.toISOString() ?? null,
   note: row.decisionNote,
+  shipmentId: row.shipmentId,
   version: row.version,
 })
 
@@ -161,7 +160,11 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
 
   const names = new Map((await executor.select({ id: users.id, name: users.name }).from(users)).map(user => [user.id, user.name]))
   const nameOf = (id: string | null): string => (id ? (names.get(id) ?? '') : '')
-  const reprintsByJob = Map.groupBy(await executor.select().from(reprintRequests).where(scope ? inArray(reprintRequests.jobId, jobIds) : undefined), row => row.jobId)
+  const reprintsByJob = Map.groupBy(await executor.select().from(reprintRequests).where(and(scope ? inArray(reprintRequests.jobId, jobIds) : undefined, ne(reprintRequests.kind, 'sj'))), row => row.jobId)
+  const shipmentIds = [...new Set(cartonRows.flatMap(carton => (carton.shipmentId ? [carton.shipmentId] : [])))]
+  const shipmentNumbers = new Map(
+    (shipmentIds.length > 0 ? await executor.select({ id: shipments.id, number: shipments.number }).from(shipments).where(inArray(shipments.id, shipmentIds)) : []).map(row => [row.id, row.number]),
+  )
   const cancellationsByCarton = Map.groupBy(
     await executor.select().from(packingCancellations).where(scope ? inArray(packingCancellations.cartonId, cartonIds) : undefined).orderBy(asc(packingCancellations.cancelledAt)),
     row => row.cartonId,
@@ -189,7 +192,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   }
   const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
   const cartonsByJob = Map.groupBy(
-    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, status: carton.status, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
+    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, status: carton.status, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
     carton => carton.jobId,
   )
   const lacksOf = (jobCartons: CartonRecord[]): LackNote[] =>
@@ -242,6 +245,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
       picked: 0,
       printed,
       batchPrinted: (job?.batchLabels.length ?? 0) > 0,
+      onShipment: job?.cartons.filter(carton => carton.status === 'selesai' && carton.shipmentId).length ?? 0,
     })
     const notes = [...new Set([...problems, ...(changes.length ? [`PO berubah di Bluecore: ${changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.`] : [])]), ...(job ? packingNotes(job) : [])]
     const item: Omit<PoListItem, 'reprintOk'> = {
@@ -316,7 +320,8 @@ const cartonRowsOf = (state: PoState): CartonRow[] => {
       qty: pcsInCarton(state.row.qty, perBox, index),
       bn: job.lots.find(lot => index >= lot.from && index <= lot.to)?.bn ?? null,
       print: last ? { by: last.by, count: record?.prints.length ?? 0, reason: last.reason, at: last.printedAt.toISOString() } : null,
-      status: record ? CARTON_STATUS[record.status] : null,
+      status: record ? cartonStatusLabel(record.status, record.shipmentId) : null,
+      shipment: record?.shipmentNumber ?? null,
       packing: record?.packing ?? null,
       cancellations: record?.cancellations ?? [],
     }

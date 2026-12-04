@@ -22,6 +22,16 @@ import { GET as auditRoute } from '@/app/api/v1/audit-events/route'
 import { POST as packingCancelRoute } from '@/app/api/v1/packing/cartons/[id]/cancel/route'
 import { POST as packingCloseRoute } from '@/app/api/v1/packing/cartons/[id]/close/route'
 import { POST as unpackRoute } from '@/app/api/v1/packing/cartons/[id]/unpack/route'
+import { GET as senderRoute, PUT as senderUpdateRoute } from '@/app/api/v1/producers/[id]/shipping-contact/route'
+import { GET as recipientRoute, PUT as recipientUpdateRoute } from '@/app/api/v1/shipping/recipient/route'
+import { GET as shipmentsRoute, POST as shipmentPrintRoute } from '@/app/api/v1/shipments/route'
+import { GET as shipmentDetailRoute } from '@/app/api/v1/shipments/[id]/route'
+import { POST as deliverRoute } from '@/app/api/v1/shipments/[id]/deliver/route'
+import { GET as shipmentFileRoute } from '@/app/api/v1/shipments/[id]/files/[fileId]/route'
+import { POST as shipmentCancelRoute } from '@/app/api/v1/shipments/[id]/cancel/route'
+import { POST as shipmentReprintRequestRoute } from '@/app/api/v1/shipments/[id]/reprints/route'
+import { POST as shipmentReprintRoute } from '@/app/api/v1/shipments/[id]/reprint/route'
+import { deliverForm, PDF_BYTES } from '../support/shipping'
 import { POST as retargetRoute } from '@/app/api/v1/packing/cartons/[id]/retarget/route'
 import { POST as packingHeartbeatRoute } from '@/app/api/v1/packing/cartons/[id]/heartbeat/route'
 import { POST as packingHoldRoute } from '@/app/api/v1/packing/cartons/[id]/holds/route'
@@ -68,6 +78,11 @@ const conforms = async (handler: RouteHandler, response: Response): Promise<any>
   if (success.contentType === 'text/csv') {
     assert.match(response.headers.get('content-type') ?? '', /^text\/csv/)
     return response.text()
+  }
+  if (success.contentType === 'file') {
+    assert.match(response.headers.get('content-type') ?? '', /^(application\/pdf|image\/jpeg|image\/png)$/)
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    return response.arrayBuffer()
   }
   const data = await response.json()
   const parsed = success.schema!.safeParse(data)
@@ -153,11 +168,38 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(packingCloseRoute, await call(packingCloseRoute, { method: 'POST', cookie: packerCookie, params: { id: reopened.carton.id }, body: { openId: reopened.openId, scanned: reopened.carton.qty, weightGrams: 12550, recording: recordingFor(reopened.carton.code, new Date()), labelText: printRun.stickers[0]!.barcode, weightConfirmation: null } }))
   assert.equal((await call(stepUpRoute, { method: 'POST', cookie: producerAdmin, body: { password: TEST_PASSWORD } })).status, 200)
   await conforms(unpackRoute, await call(unpackRoute, { method: 'POST', cookie: producerAdmin, params: { id: reopened.carton.id }, body: { reason: 'Uji kontrak pembatalan', packedAt: (await db().select({ closedAt: cartons.closedAt }).from(cartons).where(eq(cartons.id, reopened.carton.id)))[0]?.closedAt?.toISOString() ?? '' } }))
+  const sender = (await conforms(senderRoute, await call(senderRoute, { cookie: producerAdmin, params: { id: producer.id } }))).sender
+  await conforms(senderUpdateRoute, await call(senderUpdateRoute, { method: 'PUT', cookie: producerAdmin, params: { id: producer.id }, body: { version: sender.version, name: 'CV. Uji Kirim', address: 'Jl. Contoh No. 1, Bogor', phone: '0800-0000-0001', note: 'Uji kontrak' } }))
+  await conforms(recipientUpdateRoute, await call(recipientUpdateRoute, { method: 'PUT', cookie, body: { version: 0, name: 'Gudang Uji', contact: 'Petugas Uji', address: 'Jl. Contoh No. 2, Tangerang', phone: '0800-0000-0002', note: 'Uji kontrak' } }))
+  await conforms(recipientRoute, await call(recipientRoute, { cookie: producerAdmin }))
+  const repacked = (await (await call(packingOpenRoute, { method: 'POST', cookie: packerCookie, body: { text: printRun.stickers[0]!.barcode } })).json()) as { openId: string; carton: { id: string; code: string; qty: number } }
+  const repackClose = await call(packingCloseRoute, { method: 'POST', cookie: packerCookie, params: { id: repacked.carton.id }, body: { openId: repacked.openId, scanned: repacked.carton.qty, weightGrams: 12550, recording: recordingFor(repacked.carton.code, new Date()), labelText: printRun.stickers[0]!.barcode, weightConfirmation: null } })
+  assert.equal(repackClose.status, 200, await repackClose.clone().text())
+  const printedShipment = (await conforms(shipmentPrintRoute, await call(shipmentPrintRoute, { method: 'POST', cookie: producerAdmin, body: { poIds: [probiomax.id], note: 'Uji kontrak' } }))).shipment
+  await conforms(shipmentsRoute, await call(shipmentsRoute, { cookie }))
+  const shipmentView = (await conforms(shipmentDetailRoute, await call(shipmentDetailRoute, { cookie: producerAdmin, params: { id: printedShipment.id } }))).shipment as { version: number; pos: Array<{ cartons: Array<{ id: string }> }> }
+  const deliveredShipment = (
+    await conforms(
+      deliverRoute,
+      await call(deliverRoute, {
+        method: 'POST',
+        cookie: producerAdmin,
+        params: { id: printedShipment.id },
+        form: deliverForm({ version: shipmentView.version, cartonIds: shipmentView.pos.flatMap(po => po.cartons.map(carton => carton.id)), note: 'Uji kontrak', files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }),
+      }),
+    )
+  ).shipment
+  await conforms(shipmentFileRoute, await call(shipmentFileRoute, { cookie, params: { id: printedShipment.id, fileId: deliveredShipment.files[0]!.id } }))
+  const sjRequest = (await conforms(shipmentReprintRequestRoute, await call(shipmentReprintRequestRoute, { method: 'POST', cookie: producerAdmin, params: { id: printedShipment.id }, body: { reason: 'Uji kontrak' } }))).request
+  const sjDecision = await call(reprintDecisionRoute, { method: 'POST', cookie, params: { id: sjRequest.id }, body: { version: sjRequest.version, approve: true, note: '' } })
+  assert.equal(sjDecision.status, 200, await sjDecision.clone().text())
+  await conforms(shipmentReprintRoute, await call(shipmentReprintRoute, { method: 'POST', cookie: producerAdmin, params: { id: printedShipment.id }, body: { requestId: sjRequest.id } }))
+  await conforms(shipmentCancelRoute, await call(shipmentCancelRoute, { method: 'POST', cookie: producerAdmin, params: { id: printedShipment.id }, body: { version: deliveredShipment.version, reason: 'Uji kontrak' } }))
   await conforms(auditRoute, await call(auditRoute, { cookie, query: { limit: '50' } }))
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 54)
+  assert.equal(covered.size, 66)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {

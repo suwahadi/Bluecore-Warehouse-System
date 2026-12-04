@@ -54,3 +54,15 @@ test('floor.packing masuk fase 1 untuk Admin dan Staf', () => {
   assert.equal(PERMISSIONS['floor.packing'].phase, 1)
   assert.deepEqual([...PERMISSIONS['floor.packing'].roles], ['admin', 'staff'])
 })
+
+test('izin pengiriman: baca dan data pengirim untuk Superadmin dan Admin, kelola hanya Admin, penerima hanya Superadmin', () => {
+  assert.equal(roleHas('admin', 'shipping.manage'), true)
+  assert.equal(roleHas('superadmin', 'shipping.manage'), false)
+  assert.equal(roleHas('staff', 'shipping.read'), false)
+  assert.equal(roleHas('superadmin', 'shipping.read'), true)
+  assert.equal(roleHas('admin', 'shipping.sender'), true)
+  assert.equal(roleHas('superadmin', 'shipping.sender'), true)
+  assert.equal(roleHas('superadmin', 'shipping.recipient'), true)
+  assert.equal(roleHas('admin', 'shipping.recipient'), false)
+  assert.equal(PERMISSIONS['reprint.decide'].label, 'Menyetujui atau menolak cetak ulang label dan surat jalan dari Admin produsen')
+})

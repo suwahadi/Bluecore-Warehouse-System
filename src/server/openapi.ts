@@ -23,6 +23,7 @@ const TAGS: Array<{ name: RouteDoc['tag']; description: string }> = [
   { name: 'Sumber data', description: 'Sumber data PO, produk, dan standar kardus.' },
   { name: 'PO', description: 'PO, tanggal produksi, dan label kardus.' },
   { name: 'Packing', description: 'Stasiun packing: buka kardus dari NOMOR PO, pindah kardus fisik, Hold, batal, tutup, dan batalkan packing.' },
+  { name: 'Pengiriman', description: 'Surat jalan: cetak, validasi dengan file bertanda tangan, batalkan, cetak ulang, serta data pengirim dan penerima.' },
   { name: 'Audit', description: 'Log audit yang tidak bisa diubah.' },
   { name: 'Sistem', description: 'Status aplikasi.' },
 ]
@@ -31,7 +32,7 @@ const DESCRIPTION = [
   'API tahap 1 Bluecore Warehouse: akun, peran, produsen, sesi, password, stasiun packing, dan audit.',
   'Spesifikasi produk: docs/prd-tahap-1-rbac.md. File ini dibuat dari kode dengan `npm run openapi` dan diperiksa oleh tes.',
   'Konvensi: JSON UTF-8. Waktu dalam ISO 8601 UTC. Autentikasi memakai cookie sesi bc_session (HttpOnly, SameSite=Lax).',
-  'Setiap permintaan yang mengubah data wajib membawa header Origin yang sama dengan APP_ORIGIN. Isi permintaan wajib application/json dan field yang tidak dikenal ditolak, kecuali unggah file sumber data yang dikirim sebagai application/octet-stream dengan header x-file-name.',
+  'Setiap permintaan yang mengubah data wajib membawa header Origin yang sama dengan APP_ORIGIN. Isi permintaan wajib application/json dan field yang tidak dikenal ditolak, kecuali unggah file sumber data yang dikirim sebagai application/octet-stream dengan header x-file-name, dan validasi surat jalan yang dikirim sebagai multipart/form-data.',
   'Perubahan pada data yang sudah ada membawa field version. Daftar memakai cursor dan limit. Setiap respons membawa header x-request-id yang juga tercatat di log audit.',
 ].join('\n\n')
 
@@ -66,14 +67,14 @@ const stepUpOf = (route: ApiRoute): RouteDoc['stepUp'] => {
 }
 
 const routeErrors = (route: ApiRoute): ErrorCode[] => {
-  const { access, doc, body, query, upload } = route.handler
+  const { access, doc, body, query, upload, form } = route.handler
   const codes = new Set<ErrorCode>(doc.errors ?? [])
   if (route.method !== 'GET') codes.add('ORIGIN_MISMATCH')
   if (access.kind !== 'public') codes.add('UNAUTHENTICATED')
   if (access.kind === 'permission') codes.add('FORBIDDEN')
   if (access.kind !== 'public' && !(access.kind === 'session' && access.duringPasswordChange)) codes.add('PASSWORD_CHANGE_REQUIRED')
   if (stepUpOf(route)) codes.add('STEP_UP_REQUIRED')
-  if (body || upload) ['VALIDATION_FAILED', 'UNSUPPORTED_MEDIA_TYPE', 'PAYLOAD_TOO_LARGE'].forEach(code => codes.add(code as ErrorCode))
+  if (body || upload || form) ['VALIDATION_FAILED', 'UNSUPPORTED_MEDIA_TYPE', 'PAYLOAD_TOO_LARGE'].forEach(code => codes.add(code as ErrorCode))
   if (query) codes.add('VALIDATION_FAILED')
   if (route.path.includes('{')) codes.add('NOT_FOUND')
   codes.add('INTERNAL')
@@ -106,8 +107,13 @@ const PATH_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>> = {
 }
 
 const requestBody = (route: ApiRoute): Record<string, unknown> | undefined => {
-  const { body, upload } = route.handler
+  const { body, upload, form } = route.handler
   if (upload) return { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }
+  if (form) {
+    const fields = (form.fields ? jsonSchema(form.fields, 'input') : { type: 'object', properties: {} }) as { properties?: Record<string, unknown>; required?: string[] }
+    const schema = { ...fields, properties: { ...fields.properties, files: { type: 'array', items: { type: 'string', format: 'binary' } } }, required: [...(fields.required ?? []), 'files'] }
+    return { required: true, content: { 'multipart/form-data': { schema } } }
+  }
   if (body) return { required: true, content: { 'application/json': { schema: jsonSchema(body, 'input') } } }
   return undefined
 }
@@ -138,6 +144,8 @@ const responses = (route: ApiRoute): Record<string, unknown> => {
   const result: Record<string, unknown> = {}
   if (success.status === 204) result['204'] = { description: 'Berhasil, tanpa isi.' }
   else if (success.contentType === 'text/csv') result[String(success.status)] = { description: 'Berhasil.', content: { 'text/csv': { schema: { type: 'string' } } } }
+  else if (success.contentType === 'file')
+    result[String(success.status)] = { description: 'Berhasil.', content: Object.fromEntries(['application/pdf', 'image/jpeg', 'image/png'].map(type => [type, { schema: { type: 'string', format: 'binary' } }])) }
   else result[String(success.status)] = { description: 'Berhasil.', content: { 'application/json': { schema: success.schema ? jsonSchema(success.schema, 'output') : {} } } }
   const byStatus = new Map<number, ErrorCode[]>()
   for (const code of routeErrors(route)) byStatus.set(ERROR_STATUS[code], [...(byStatus.get(ERROR_STATUS[code]) ?? []), code])

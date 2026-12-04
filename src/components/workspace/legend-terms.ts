@@ -7,5 +7,6 @@ export const LEGEND_TERMS: ReadonlyArray<{ term: string; tip: string }> = [
   { term: 'Pcs', tip: '1 pcs = 1 produk, netto sesuai PO.' },
   { term: 'BN/ED', tip: 'Dari tanggal produksi yang diisi Admin di PO.' },
   { term: 'Selesai packing', tip: 'Kardus sudah ditutup dan rekaman tersimpan. Lanjut cetak surat jalan di Pengiriman.' },
+  { term: 'Siap jalan', tip: 'Surat jalan sudah dicetak. Kardus menunggu dikirim dan divalidasi.' },
   { term: 'Terkirim', tip: 'Surat jalan bertanda tangan penerima sudah diupload dan di-Update di Pengiriman (bukti serah-terima, SOP Surat Jalan).' },
 ]

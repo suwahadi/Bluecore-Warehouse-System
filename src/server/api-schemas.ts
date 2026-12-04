@@ -200,7 +200,7 @@ export const reprintDecisionBody = z.strictObject({
   note: z.string().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
 })
 
-export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai']).optional() })
+export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).optional() })
 
 export const printBody = z.union([z.strictObject({ from: z.int(), to: z.int() }), z.strictObject({ index: z.int(), requestId: z.string().max(36) })])
 
@@ -234,3 +234,55 @@ export const closeCartonBody = z.strictObject({
 })
 
 export const retargetBody = z.strictObject({ openId: z.string().max(36), labelText: z.string().max(40) })
+
+const contactText = (label: string, max: number) =>
+  z
+    .string({ error: `${label} wajib dikirim.` })
+    .trim()
+    .max(max, `${label} paling banyak ${max} karakter.`)
+    .regex(NO_CONTROL_CHARS, `${label} berisi karakter yang tidak diizinkan.`)
+
+const changeNote = z
+  .string({ error: 'Isi catatan perubahan.' })
+  .trim()
+  .min(3, 'Isi catatan perubahan.')
+  .max(200, 'Catatan paling banyak 200 karakter.')
+  .regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.')
+
+export const senderContactBody = z.strictObject({ version, name: contactText('Nama', 80), address: contactText('Alamat', 200), phone: contactText('Telp', 40), note: changeNote })
+
+export const recipientBody = z.strictObject({
+  version: z.number({ error: 'Versi data wajib dikirim.' }).int().min(0),
+  name: contactText('Nama', 80),
+  contact: contactText('Kontak', 80),
+  address: contactText('Alamat', 200),
+  phone: contactText('Telp', 40),
+  note: changeNote,
+})
+
+export const shipmentPrintBody = z.strictObject({
+  poIds: z.array(entityId, { error: 'Pilih PO yang siap kirim.' }).max(500, 'Paling banyak 500 PO.'),
+  note: z
+    .preprocess(
+      value => (typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ') : value),
+      z.string().max(300, 'Catatan paling banyak 300 karakter.').regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.'),
+    )
+    .nullable(),
+})
+
+export const deliverFields = z.strictObject({
+  version: z.string({ error: 'Versi data wajib dikirim.' }).regex(/^\d{1,9}$/, 'Versi data tidak valid.'),
+  cartonIds: z.string({ error: 'Pilihan kardus tidak cocok dengan surat jalan. Muat ulang halaman.' }).max(200_000, 'Pilihan kardus tidak cocok dengan surat jalan. Muat ulang halaman.'),
+  note: z.string().max(300, 'Catatan paling banyak 300 karakter.').regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.').optional(),
+})
+
+export const shipmentCancelBody = z.strictObject({
+  version,
+  reason: z.string({ error: 'Isi alasan pembatalan.' }).max(300, 'Alasan maksimal 300 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
+})
+
+export const shipmentReprintRequestBody = z.strictObject({
+  reason: z.string({ error: 'Isi alasan cetak ulang.' }).max(120, 'Alasan maksimal 120 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
+})
+
+export const shipmentReprintBody = z.strictObject({ requestId: entityId })

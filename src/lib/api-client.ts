@@ -15,6 +15,15 @@ export const apiSend = async (path: string, method: 'POST' | 'PUT' | 'PATCH' | '
   }
 }
 
+export const apiSendForm = async (path: string, form: FormData): Promise<ApiResult> => {
+  try {
+    const response = await fetch(path, { method: 'POST', body: form })
+    return { ok: response.ok, status: response.status, data: await response.json().catch(() => null) }
+  } catch {
+    return { ok: false, status: 0, data: null }
+  }
+}
+
 export const apiGet = async (path: string): Promise<ApiResult> => {
   try {
     const response = await fetch(path)

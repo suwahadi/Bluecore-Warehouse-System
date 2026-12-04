@@ -15,6 +15,7 @@ import { login, signedIn, superadminWithStepUp } from '../integration/flows'
 import { createAccount, createProducer } from '../integration/harness'
 import { replaceableKeys } from './imports'
 import { eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from './source-files'
+import type { FixtureCell } from './xlsx'
 
 export const PACKING_NOW = new Date('2026-11-18T03:00:00.000Z')
 
@@ -45,10 +46,10 @@ const staffAt = async (producerId: string, name: string, code: string) => {
 
 export const secondStaff = async (cantigaId: string, name: string, code: string): Promise<AuthContext> => (await staffAt(cantigaId, name, code)).ctx
 
-export const packingSetup = async (options: { printTo?: number } = {}) => {
+export const packingSetup = async (options: { printTo?: number; eanExtra?: FixtureCell[][] } = {}) => {
   const cantigaId = await createProducer('CNTG', 'Cantiga', 'active', { manufacturerNo: 2 })
   const superadminCtx = await contextOf((await superadminWithStepUp('Superadmin Packing')).cookie)
-  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()], ['po', masterPoFile()]] as const) await importAndApply(superadminCtx, source, file)
+  for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile(options.eanExtra)], ['karton', kartonFile()], ['po', masterPoFile()]] as const) await importAndApply(superadminCtx, source, file)
   const adminAccount = await signedIn('admin', 'Admin Cantiga', cantigaId)
   const admin = await contextOf(adminAccount.cookie)
   const po = (await listPurchaseOrders(admin, PACKING_NOW)).find(item => item.number === 'PO.001/CNTG/FLEXO/2026')

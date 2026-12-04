@@ -1,17 +1,19 @@
-export const SHOWN_STATUSES = ['Baru', 'Sedang diproduksi', 'Siap packing', 'Proses packing', 'Selesai packing', 'Terkirim', 'Terlambat', 'Perlu review'] as const
+import type { CartonStatusKey } from '../packing/next-carton'
+
+export const SHOWN_STATUSES = ['Baru', 'Sedang diproduksi', 'Siap packing', 'Proses packing', 'Selesai packing', 'Siap jalan', 'Terkirim', 'Terlambat', 'Perlu review'] as const
 
 export type ShownStatus = (typeof SHOWN_STATUSES)[number]
 
-export type InternalStatus = 'Perlu review' | 'Selesai' | 'Siap kirim' | 'Packing' | 'Picking' | 'Siap picking' | 'Berjalan' | 'Baru'
+export type InternalStatus = 'Perlu review' | 'Selesai' | 'Siap jalan' | 'Siap kirim' | 'Packing' | 'Picking' | 'Siap picking' | 'Berjalan' | 'Baru'
 
 export type JobSnapshot = { number: string; product: string; variant: string; ean13: string | null; code: string | null; qty: number; issued: string; perBox: number | null; box: string | null }
 
-type StatusInput = { hasJob: boolean; problems: number; changed: boolean; total: number; shipped: number; done: number; packing: number; picked: number; printed: number; batchPrinted: boolean }
+type StatusInput = { hasJob: boolean; problems: number; changed: boolean; total: number; shipped: number; done: number; packing: number; picked: number; printed: number; batchPrinted: boolean; onShipment: number }
 
 export const internalStatus = (input: StatusInput): InternalStatus => {
   if ((!input.hasJob && input.problems > 0) || input.changed) return 'Perlu review'
   if (input.total > 0 && input.shipped === input.total) return 'Selesai'
-  if (input.total > 0 && input.done === input.total) return 'Siap kirim'
+  if (input.total > 0 && input.done === input.total) return input.shipped + input.onShipment === input.total ? 'Siap jalan' : 'Siap kirim'
   if (input.done + input.packing > 0) return 'Packing'
   if (input.picked > 0) return 'Picking'
   if (input.printed > 0) return 'Siap picking'
@@ -28,6 +30,7 @@ const SHOWN_BY_STATUS: Record<Exclude<InternalStatus, 'Perlu review'>, ShownStat
   Picking: 'Proses packing',
   Packing: 'Proses packing',
   'Siap kirim': 'Selesai packing',
+  'Siap jalan': 'Siap jalan',
   Selesai: 'Terkirim',
 }
 
@@ -38,10 +41,16 @@ export const shownStatus = (status: InternalStatus, deadline: string, today: str
 }
 
 export const statusTone = (status: ShownStatus): 'done' | 'attention' | 'ready' => {
-  if (status === 'Terkirim' || status === 'Selesai packing') return 'done'
+  if (status === 'Terkirim' || status === 'Selesai packing' || status === 'Siap jalan') return 'done'
   if (status === 'Perlu review' || status === 'Terlambat') return 'attention'
   return 'ready'
 }
+
+export const CARTON_STATUS_LABEL = { siap: 'Siap packing', packing: 'Dipacking', selesai: 'Selesai packing', terkirim: 'Terkirim' } as const satisfies Record<CartonStatusKey, string>
+
+export type CartonStatusLabel = (typeof CARTON_STATUS_LABEL)[CartonStatusKey] | 'Siap jalan'
+
+export const cartonStatusLabel = (status: CartonStatusKey, shipmentId: string | null): CartonStatusLabel => (status === 'selesai' && shipmentId ? 'Siap jalan' : CARTON_STATUS_LABEL[status])
 
 const cartonText = (snapshot: JobSnapshot): string => (snapshot.perBox && snapshot.box ? `${snapshot.perBox} per ${snapshot.box}` : 'belum ada')
 

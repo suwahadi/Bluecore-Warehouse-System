@@ -4,7 +4,7 @@ type Send = (path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: u
 
 export type ConfirmResult = { kind: 'saved'; data: any } | { kind: 'failed'; message: string; clearPassword: boolean } | { kind: 'session-lost' }
 
-export const confirmAndSave = async (send: Send, password: string, path: string, body: unknown, method: 'POST' | 'PATCH' | 'DELETE' = 'POST'): Promise<ConfirmResult> => {
+export const confirmAndSave = async (send: Send, password: string, path: string, body: unknown, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'POST'): Promise<ConfirmResult> => {
   if (!password) return { kind: 'failed', message: 'Isi password.', clearPassword: false }
   const confirmed = await send('/api/v1/auth/step-up', 'POST', { password })
   if (confirmed.status === 401) return { kind: 'session-lost' }

@@ -39,7 +39,11 @@ export const PERMISSIONS = {
   'sop.read': { label: 'Panduan SOP', phase: 2, roles: MANAGERS, stepUp: false },
   'approval.manage': { label: 'Menyetujui perubahan dan override kiosk dengan PIN override', phase: 2, roles: ADMIN, stepUp: false },
   'data.manage': { label: 'Menghubungkan sumber data sistem', phase: 1, roles: SUPERADMIN, stepUp: false },
-  'reprint.decide': { label: 'Menyetujui atau menolak cetak ulang label dari Admin produsen', phase: 1, roles: SUPERADMIN, stepUp: false },
+  'reprint.decide': { label: 'Menyetujui atau menolak cetak ulang label dan surat jalan dari Admin produsen', phase: 1, roles: SUPERADMIN, stepUp: false },
+  'shipping.read': { label: 'Melihat surat jalan. Superadmin melihat semua produsen tanpa mengubah', phase: 1, roles: MANAGERS, stepUp: false },
+  'shipping.manage': { label: 'Mencetak, memvalidasi, dan membatalkan surat jalan produsen sendiri', phase: 1, roles: ADMIN, stepUp: false },
+  'shipping.sender': { label: 'Mengubah data pengirim surat jalan. Admin hanya produsen sendiri', phase: 1, roles: MANAGERS, stepUp: false },
+  'shipping.recipient': { label: 'Mengubah data penerima surat jalan', phase: 1, roles: SUPERADMIN, stepUp: false },
 } as const satisfies Record<string, PermissionDefinition>
 
 export type Permission = keyof typeof PERMISSIONS

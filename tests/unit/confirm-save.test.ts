@@ -56,3 +56,14 @@ test('simpan ditolak karena sumber berubah: pesan server, password dipertahankan
   ])
   assert.deepEqual(await confirmAndSave(send, 'rahasia', '/x', {}), { kind: 'failed', message: 'Sumber ini baru diubah. Tutup, lalu periksa lagi.', clearPassword: false })
 })
+
+test('konfirmasi lalu PUT memakai method PUT', async () => {
+  const calls: string[] = []
+  const send = async (path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'): Promise<ApiResult> => {
+    calls.push(`${method} ${path}`)
+    return { ok: true, status: 200, data: {} }
+  }
+  const result = await confirmAndSave(send, 'rahasia', '/api/v1/shipping/recipient', { version: 0 }, 'PUT')
+  assert.equal(result.kind, 'saved')
+  assert.deepEqual(calls, ['POST /api/v1/auth/step-up', 'PUT /api/v1/shipping/recipient'])
+})

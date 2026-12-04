@@ -14,9 +14,12 @@ type RouteContext = { params?: Promise<Record<string, string | string[] | undefi
 
 export type UploadedFile = { name: string; bytes: Uint8Array }
 
-type HandlerInput<TBody, TQuery, TAccess extends Access> = {
+export type MultipartForm<T> = { fields: T; files: UploadedFile[] }
+
+type HandlerInput<TBody, TQuery, TAccess extends Access, TForm> = {
   request: Request
   upload: UploadedFile | undefined
+  form: TForm
   ctx: TAccess extends { kind: 'public' } ? AuthContext | null : AuthContext
   body: TBody
   query: TQuery
@@ -25,27 +28,33 @@ type HandlerInput<TBody, TQuery, TAccess extends Access> = {
 }
 
 export type RouteDoc = {
-  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Audit' | 'Sistem'
+  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Pengiriman' | 'Audit' | 'Sistem'
   summary: string
   description?: string
-  success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' }
+  success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' | 'file' }
   errors?: ErrorCode[]
   stepUp?: 'always' | 'target-superadmin'
 }
 
-type RouteDefinition<TBody extends z.ZodType | undefined, TQuery extends z.ZodType | undefined, TAccess extends Access> = {
+type RouteDefinition<TBody extends z.ZodType | undefined, TQuery extends z.ZodType | undefined, TAccess extends Access, TForm extends z.ZodType | undefined> = {
   access: TAccess
   doc: RouteDoc
   body?: TBody
   query?: TQuery
   maxBodyBytes?: number
   upload?: { maxBytes: number }
+  form?: { maxBytes: number; fields: TForm }
   handler: (
-    input: HandlerInput<TBody extends z.ZodType ? z.infer<TBody> : undefined, TQuery extends z.ZodType ? z.infer<TQuery> : undefined, TAccess>,
+    input: HandlerInput<
+      TBody extends z.ZodType ? z.infer<TBody> : undefined,
+      TQuery extends z.ZodType ? z.infer<TQuery> : undefined,
+      TAccess,
+      TForm extends z.ZodType ? MultipartForm<z.infer<TForm>> : undefined
+    >,
   ) => Promise<Response>
 }
 
-export type RouteMetadata = { access: Access; doc: RouteDoc; body?: z.ZodType; query?: z.ZodType; upload?: { maxBytes: number } }
+export type RouteMetadata = { access: Access; doc: RouteDoc; body?: z.ZodType; query?: z.ZodType; upload?: { maxBytes: number }; form?: { maxBytes: number; fields: z.ZodType | undefined } }
 
 export type RouteHandler = ((request: Request, context: RouteContext) => Promise<Response>) & RouteMetadata
 
@@ -136,6 +145,22 @@ const readUpload = async (request: Request, maxBytes: number): Promise<UploadedF
   return { name, bytes: await readCapped(request, maxBytes, tooLarge) }
 }
 
+export const readMultipartForm = async (request: Request, maxBytes: number): Promise<{ fields: Record<string, string>; files: UploadedFile[] }> => {
+  const contentType = request.headers.get('content-type') ?? ''
+  if (!contentType.toLowerCase().startsWith('multipart/form-data')) throw new AppError('UNSUPPORTED_MEDIA_TYPE', { message: 'Kirim file sebagai multipart/form-data.' })
+  const bytes = await readCapped(request, maxBytes, new AppError('PAYLOAD_TOO_LARGE', { message: `Isi permintaan lebih dari ${megabytes(maxBytes)} MB.` }))
+  const form = await new Response(new Uint8Array(bytes), { headers: { 'content-type': contentType } }).formData().catch(() => {
+    throw new AppError('VALIDATION_FAILED', { message: 'Isi permintaan multipart tidak valid.' })
+  })
+  const fields: Record<string, string> = {}
+  const files: UploadedFile[] = []
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string') fields[key] = value
+    else if (key === 'files') files.push({ name: value.name, bytes: new Uint8Array(await value.arrayBuffer()) })
+  }
+  return { fields, files }
+}
+
 const parseWith = <T extends z.ZodType>(schema: T, value: unknown): z.infer<T> => {
   const result = schema.safeParse(value)
   if (!result.success) throw new AppError('VALIDATION_FAILED', { fields: zodFields(result.error) })
@@ -153,8 +178,13 @@ const authorize = (access: Access, ctx: AuthContext | null): AuthContext | null 
   return ctx
 }
 
-export const defineRoute = <TBody extends z.ZodType | undefined = undefined, TQuery extends z.ZodType | undefined = undefined, TAccess extends Access = Access>(
-  definition: RouteDefinition<TBody, TQuery, TAccess>,
+export const defineRoute = <
+  TBody extends z.ZodType | undefined = undefined,
+  TQuery extends z.ZodType | undefined = undefined,
+  TAccess extends Access = Access,
+  TForm extends z.ZodType | undefined = undefined,
+>(
+  definition: RouteDefinition<TBody, TQuery, TAccess, TForm>,
 ): RouteHandler => {
   const handle = async (request: Request, context: RouteContext): Promise<Response> => {
     const meta = requestMeta(request)
@@ -166,11 +196,14 @@ export const defineRoute = <TBody extends z.ZodType | undefined = undefined, TQu
       const authorized = authorize(definition.access, ctx)
       const body = definition.body ? parseWith(definition.body, await readJsonBody(request, definition.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES)) : undefined
       const upload = definition.upload ? await readUpload(request, definition.upload.maxBytes) : undefined
+      const multipart = definition.form ? await readMultipartForm(request, definition.form.maxBytes) : undefined
+      const form = multipart && definition.form?.fields ? { fields: parseWith(definition.form.fields, multipart.fields), files: multipart.files } : undefined
       const query = definition.query ? parseWith(definition.query, Object.fromEntries(new URL(request.url).searchParams)) : undefined
       response = await definition.handler({
         request,
         upload,
-        ctx: authorized as HandlerInput<never, never, TAccess>['ctx'],
+        form: form as never,
+        ctx: authorized as HandlerInput<never, never, TAccess, never>['ctx'],
         body: body as never,
         query: query as never,
         params: flatParams((await context?.params) ?? {}),
@@ -196,10 +229,10 @@ export const defineRoute = <TBody extends z.ZodType | undefined = undefined, TQu
       }
     }
     response.headers.set('x-request-id', meta.requestId)
-    response.headers.set('cache-control', 'no-store')
+    if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store')
     return response
   }
-  return Object.assign(handle, { access: definition.access, doc: definition.doc, body: definition.body, query: definition.query, upload: definition.upload })
+  return Object.assign(handle, { access: definition.access, doc: definition.doc, body: definition.body, query: definition.query, upload: definition.upload, form: definition.form })
 }
 
 export const sessionCookie = (token: string, expiresAt: Date): string =>

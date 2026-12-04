@@ -454,6 +454,7 @@ export const unpackCarton = async (ctx: AuthContext, cartonId: string, input: { 
   const poId = await db().transaction(async tx => {
     const { carton, state } = await lockCarton(tx, ctx.producer?.id ?? '', target, now)
     if (carton.status !== 'selesai') throw invalid('Hanya kardus Selesai packing yang dapat dibatalkan.')
+    if (carton.shipmentId) throw invalid('Kardus ini sudah Siap jalan (ada di surat jalan tercetak). Batalkan surat jalannya dulu.')
     if (carton.closedAt?.toISOString() !== input.packedAt) throw invalid('Rekaman packing telah berubah. Periksa kembali kardus ini.')
     await tx.insert(packingCancellations).values({ id: newId(), cartonId: carton.id, cancelledBy: ctx.userId, cancelledAt: now, reason, recording: carton.recording })
     await tx

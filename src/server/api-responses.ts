@@ -273,7 +273,7 @@ const poItemShape = {
 
 const reprintView = z.strictObject({
   id: z.uuid(),
-  kind: z.enum(['label', 'batch']),
+  kind: z.enum(['label', 'batch', 'sj']),
   poId: z.uuid().nullable(),
   number: z.string(),
   producer: z.string(),
@@ -282,10 +282,11 @@ const reprintView = z.strictObject({
   reason: z.string(),
   by: z.string(),
   at: timestamp,
-  status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai']),
+  status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']),
   decidedBy: z.string().nullable(),
   decidedAt: timestamp.nullable(),
   note: z.string().nullable(),
+  shipmentId: z.uuid().nullable(),
   version: z.int(),
 })
 
@@ -303,7 +304,8 @@ const cartonRow = z.strictObject({
   qty: z.int(),
   bn: z.string().nullable(),
   print: z.strictObject({ by: z.string(), count: z.int(), reason: z.string().nullable(), at: timestamp }).nullable(),
-  status: z.enum(['Siap packing', 'Dipacking', 'Selesai packing', 'Terkirim']).nullable(),
+  status: z.enum(['Siap packing', 'Dipacking', 'Selesai packing', 'Siap jalan', 'Terkirim']).nullable(),
+  shipment: z.string().nullable(),
   packing: z
     .strictObject({
       by: z.string(),
@@ -396,3 +398,77 @@ export const packingStation = z.strictObject({
 })
 
 export const packingMessage = z.strictObject({ message: z.string() })
+
+const senderContactView = z.strictObject({ name: z.string().nullable(), address: z.string().nullable(), phone: z.string().nullable() })
+
+export const senderEnvelope = z.strictObject({
+  sender: z.strictObject({
+    producer: z.strictObject({ id: z.string(), code: z.string(), name: z.string(), labelName: z.string().nullable() }),
+    contact: senderContactView,
+    version: z.int(),
+  }),
+})
+
+export const recipientView = z.strictObject({ name: z.string(), contact: z.string(), address: z.string(), phone: z.string() })
+
+export const recipientEnvelope = z.strictObject({ recipient: recipientView.nullable(), version: z.int() })
+
+const shipmentStatus = z.enum(['siap_jalan', 'terkirim', 'batal'])
+
+const shipmentFileView = z.strictObject({ id: z.string(), name: z.string(), size: z.int(), at: timestamp, current: z.boolean() })
+
+export const shipmentRowView = z.strictObject({
+  id: z.string(),
+  number: z.string(),
+  producer: z.strictObject({ id: z.string(), code: z.string(), name: z.string() }),
+  status: shipmentStatus,
+  batch: z.string().nullable(),
+  poNumbers: z.array(z.string()),
+  cartons: z.strictObject({ printed: z.int(), delivered: z.int(), open: z.int() }),
+  printed: z.strictObject({ at: timestamp, by: z.string(), note: z.string().nullable() }),
+  delivered: z.strictObject({ at: timestamp, by: z.string(), note: z.string().nullable() }).nullable(),
+  cancelled: z.strictObject({ at: timestamp, by: z.string(), reason: z.string() }).nullable(),
+  files: z.array(shipmentFileView),
+  reprint: z.strictObject({ id: z.string(), status: z.enum(['menunggu', 'disetujui']) }).nullable(),
+  version: z.int(),
+})
+
+export const shipmentList = z.strictObject({ items: z.array(shipmentRowView) })
+
+export const shipmentSheetView = z.strictObject({
+  number: z.string(),
+  printedAt: timestamp,
+  batch: z.string().nullable(),
+  note: z.string().nullable(),
+  sender: z.strictObject({ name: z.string(), address: z.string(), phone: z.string() }),
+  recipient: recipientView,
+  rows: z.array(z.strictObject({ poNumber: z.string(), product: z.string(), variant: z.string(), count: z.int(), cartons: z.string() })),
+})
+
+export const shipmentPrinted = z.strictObject({ shipment: shipmentRowView, sheet: shipmentSheetView })
+
+export const shipmentDetailEnvelope = z.strictObject({
+  shipment: z.strictObject({
+    id: z.string(),
+    number: z.string(),
+    batch: z.string().nullable(),
+    status: shipmentStatus,
+    version: z.int(),
+    files: z.array(shipmentFileView),
+    pos: z.array(
+      z.strictObject({
+        number: z.string(),
+        product: z.string(),
+        variant: z.string(),
+        total: z.int(),
+        cartons: z.array(z.strictObject({ id: z.string(), index: z.int(), code: z.string(), state: z.enum(['dicetak', 'diterima', 'tidak_ikut']) })),
+      }),
+    ),
+  }),
+})
+
+export const shipmentDelivered = z.strictObject({ shipment: shipmentRowView, delivered: z.int(), returned: z.int() })
+
+export const shipmentCancelled = z.strictObject({ outcome: z.enum(['cancelled', 'unvalidated']), shipment: shipmentRowView })
+
+export const shipmentReprinted = z.strictObject({ sheet: shipmentSheetView })

@@ -1,9 +1,10 @@
-import { bigint, boolean, char, datetime, index, int, json, mysqlEnum, mysqlTable, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, boolean, char, datetime, index, int, json, mysqlEnum, mysqlTable, primaryKey, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 import { ACCOUNT_STATUSES } from '../../domain/account'
 import { ROLES } from '../../domain/roles'
 import type { RecordingData } from '../../domain/packing/recording'
 import type { Lot } from '../../domain/po/lots'
 import type { JobSnapshot } from '../../domain/po/status'
+import type { ShipmentSheet } from '../../domain/shipping/sheet'
 import { SOURCE_KINDS } from '../../domain/sources/versions'
 
 const id = (name: string) => char(name, { length: 36 })
@@ -19,6 +20,9 @@ export const producers = mysqlTable(
     name: varchar('name', { length: 80 }).notNull(),
     manufacturerNo: int('manufacturer_no'),
     labelName: varchar('label_name', { length: 60 }),
+    sjName: varchar('sj_name', { length: 80 }),
+    sjAddress: varchar('sj_address', { length: 200 }),
+    sjPhone: varchar('sj_phone', { length: 40 }),
     status: activeStatus('status'),
     version: int('version').notNull().default(1),
     createdAt: timestamp('created_at').notNull(),
@@ -287,8 +291,9 @@ export const cartons = mysqlTable(
     weightConfirmedAt: timestamp('weight_confirmed_at'),
     scanned: int('scanned'),
     recording: json('recording').$type<RecordingData>(),
+    shipmentId: id('shipment_id').references(() => shipments.id),
   },
-  table => [uniqueIndex('cartons_job_index_unique').on(table.jobId, table.index), uniqueIndex('cartons_code_unique').on(table.code)],
+  table => [uniqueIndex('cartons_job_index_unique').on(table.jobId, table.index), uniqueIndex('cartons_code_unique').on(table.code), index('cartons_shipment_idx').on(table.shipmentId)],
 )
 
 export const cartonPrints = mysqlTable(
@@ -355,7 +360,7 @@ export const reprintRequests = mysqlTable(
     jobId: id('job_id')
       .notNull()
       .references(() => productionJobs.id),
-    kind: mysqlEnum('kind', ['label', 'batch']).notNull(),
+    kind: mysqlEnum('kind', ['label', 'batch', 'sj']).notNull(),
     cartonIndex: int('carton_index'),
     label: varchar('label', { length: 160 }).notNull(),
     reason: varchar('reason', { length: 200 }).notNull(),
@@ -363,14 +368,15 @@ export const reprintRequests = mysqlTable(
       .notNull()
       .references(() => users.id),
     requestedAt: timestamp('requested_at').notNull(),
-    status: mysqlEnum('status', ['menunggu', 'disetujui', 'ditolak', 'dipakai']).notNull().default('menunggu'),
+    status: mysqlEnum('status', ['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).notNull().default('menunggu'),
     decidedBy: id('decided_by').references(() => users.id),
     decidedAt: timestamp('decided_at'),
     decisionNote: varchar('decision_note', { length: 200 }),
     usedAt: timestamp('used_at'),
+    shipmentId: id('shipment_id').references(() => shipments.id),
     version: int('version').notNull().default(1),
   },
-  table => [index('reprint_requests_job_idx').on(table.jobId), index('reprint_requests_status_idx').on(table.status)],
+  table => [index('reprint_requests_job_idx').on(table.jobId), index('reprint_requests_status_idx').on(table.status), index('reprint_requests_shipment_idx').on(table.shipmentId)],
 )
 
 export const batchLabelPrints = mysqlTable(
@@ -408,6 +414,89 @@ export const cartonLacks = mysqlTable(
   table => [index('carton_lacks_carton_idx').on(table.cartonId)],
 )
 
+export const appSettings = mysqlTable('app_settings', {
+  key: varchar('key', { length: 64 }).primaryKey(),
+  value: json('value').$type<unknown>().notNull(),
+  version: int('version').notNull().default(1),
+  updatedAt: timestamp('updated_at').notNull(),
+  updatedBy: id('updated_by')
+    .notNull()
+    .references(() => users.id),
+})
+
+export const shipments = mysqlTable(
+  'shipments',
+  {
+    id: id('id').primaryKey(),
+    producerId: id('producer_id')
+      .notNull()
+      .references(() => producers.id),
+    number: varchar('number', { length: 40 }).notNull(),
+    period: char('period', { length: 7 }).notNull(),
+    seq: int('seq').notNull(),
+    batch: varchar('batch', { length: 60 }),
+    status: mysqlEnum('status', ['siap_jalan', 'terkirim', 'batal']).notNull().default('siap_jalan'),
+    sheet: json('sheet').$type<ShipmentSheet>().notNull(),
+    note: varchar('note', { length: 300 }),
+    printedAt: timestamp('printed_at').notNull(),
+    printedBy: id('printed_by')
+      .notNull()
+      .references(() => users.id),
+    deliveredAt: timestamp('delivered_at'),
+    deliveredBy: id('delivered_by').references(() => users.id),
+    deliveredNote: varchar('delivered_note', { length: 300 }),
+    validationNo: int('validation_no').notNull().default(0),
+    cancelledAt: timestamp('cancelled_at'),
+    cancelledBy: id('cancelled_by').references(() => users.id),
+    cancelReason: varchar('cancel_reason', { length: 300 }),
+    version: int('version').notNull().default(1),
+  },
+  table => [
+    uniqueIndex('shipments_number_unique').on(table.number),
+    uniqueIndex('shipments_producer_period_seq_unique').on(table.producerId, table.period, table.seq),
+    index('shipments_producer_status_idx').on(table.producerId, table.status),
+  ],
+)
+
+export const shipmentCartons = mysqlTable(
+  'shipment_cartons',
+  {
+    shipmentId: id('shipment_id')
+      .notNull()
+      .references(() => shipments.id),
+    cartonId: id('carton_id')
+      .notNull()
+      .references(() => cartons.id),
+    jobId: id('job_id')
+      .notNull()
+      .references(() => productionJobs.id),
+    cartonIndex: int('carton_index').notNull(),
+    state: mysqlEnum('state', ['dicetak', 'diterima', 'tidak_ikut']).notNull().default('dicetak'),
+  },
+  table => [primaryKey({ columns: [table.shipmentId, table.cartonId] }), index('shipment_cartons_carton_idx').on(table.cartonId)],
+)
+
+export const shipmentFiles = mysqlTable(
+  'shipment_files',
+  {
+    id: id('id').primaryKey(),
+    shipmentId: id('shipment_id')
+      .notNull()
+      .references(() => shipments.id),
+    validationNo: int('validation_no').notNull(),
+    storedPath: varchar('stored_path', { length: 200 }).notNull(),
+    originalName: varchar('original_name', { length: 200 }).notNull(),
+    mime: varchar('mime', { length: 40 }).notNull(),
+    size: int('size').notNull(),
+    sha256: char('sha256', { length: 64 }).notNull(),
+    uploadedBy: id('uploaded_by')
+      .notNull()
+      .references(() => users.id),
+    uploadedAt: timestamp('uploaded_at').notNull(),
+  },
+  table => [index('shipment_files_shipment_idx').on(table.shipmentId)],
+)
+
 export const APP_TABLES = [
   'producers',
   'stations',
@@ -430,5 +519,9 @@ export const APP_TABLES = [
   'batch_label_prints',
   'reprint_requests',
   'packing_cancellations',
+  'app_settings',
+  'shipments',
+  'shipment_cartons',
+  'shipment_files',
 ] as const
 export const APPEND_ONLY_TABLES = ['audit_events'] as const

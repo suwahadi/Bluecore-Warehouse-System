@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { buildOpenApi, loadApiRoutes, toYaml } from '@/server/openapi'
+import { z } from 'zod'
+import { defineRoute, json } from '@/server/http'
+import { buildOpenApi, loadApiRoutes, toYaml, type ApiRoute } from '@/server/openapi'
 
 const APP_DIR = path.join(process.cwd(), 'src', 'app')
 const CONTRACT = path.resolve(process.cwd(), '..', 'docs', 'api-v1.yaml')
@@ -14,14 +16,17 @@ test('docs/api-v1.yaml sama dengan kontrak yang dibuat dari kode (jalankan npm r
 
 test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', async () => {
   const routes = await loadApiRoutes(APP_DIR)
-  assert.equal(routes.length, 54)
+  assert.equal(routes.length, 66)
   for (const route of routes) {
     const label = `${route.method} ${route.path}`
     assert.ok(route.handler.doc.summary.length > 5, label)
     assert.ok(route.handler.access.kind, label)
     const { success } = route.handler.doc
-    if (success.status !== 204 && success.contentType !== 'text/csv') assert.ok(success.schema, `${label} tanpa skema respons`)
+    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file') assert.ok(success.schema, `${label} tanpa skema respons`)
   }
+  const document = buildOpenApi(routes) as { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> }
+  for (const route of routes.filter(item => item.handler.doc.success.contentType === 'file'))
+    assert.deepEqual(Object.keys(document.paths[route.path]?.[route.method.toLowerCase()]?.responses['200']?.content ?? {}), ['application/pdf', 'image/jpeg', 'image/png'])
 })
 
 test('operasi yang mengubah data mencantumkan galat Origin, ganti password, dan konfirmasi bila diperlukan', async () => {
@@ -73,4 +78,44 @@ test('penulis YAML: kunci khusus dikutip, wadah kosong ditulis ringkas, daftar b
       '',
     ].join('\n'),
   )
+})
+
+const syntheticRoutes = (): ApiRoute[] => [
+  {
+    path: '/api/v1/uji/{id}/unggah',
+    method: 'POST',
+    handler: defineRoute({
+      access: { kind: 'permission', permission: 'shipping.manage' },
+      doc: { tag: 'Pengiriman', summary: 'Uji unggah multipart', success: { status: 200, schema: z.strictObject({ ok: z.boolean() }) } },
+      form: { maxBytes: 1024, fields: z.strictObject({ version: z.string() }) },
+      handler: async () => json({ ok: true }),
+    }),
+  },
+  {
+    path: '/api/v1/uji/{id}/file',
+    method: 'GET',
+    handler: defineRoute({
+      access: { kind: 'permission', permission: 'shipping.read' },
+      doc: { tag: 'Pengiriman', summary: 'Uji buka file', success: { status: 200, contentType: 'file' } },
+      handler: async () => new Response('x'),
+    }),
+  },
+]
+
+type SyntheticDocument = {
+  paths: Record<string, Record<string, { requestBody?: { content: Record<string, { schema: { properties: Record<string, { items?: { format?: string } }> } }> }; responses: Record<string, { content?: Record<string, { schema: unknown }> }> }>>
+}
+
+test('unggah multipart terdokumentasi sebagai multipart/form-data dengan files biner', () => {
+  const document = buildOpenApi(syntheticRoutes()) as SyntheticDocument
+  const body = document.paths['/api/v1/uji/{id}/unggah']?.post?.requestBody?.content['multipart/form-data']
+  assert.equal(body?.schema.properties.files?.items?.format, 'binary')
+  assert.ok(body?.schema.properties.version)
+})
+
+test('respons file terdokumentasi sebagai PDF, JPEG, dan PNG biner', () => {
+  const document = buildOpenApi(syntheticRoutes()) as SyntheticDocument
+  const content = document.paths['/api/v1/uji/{id}/file']?.get?.responses['200']?.content ?? {}
+  assert.deepEqual(Object.keys(content), ['application/pdf', 'image/jpeg', 'image/png'])
+  assert.deepEqual(content['application/pdf']?.schema, { type: 'string', format: 'binary' })
 })

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
 import { sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
@@ -58,7 +58,7 @@ export const requestReprint = async (ctx: AuthContext, poId: string, input: { ki
 const requester = alias(users, 'requester')
 const decider = alias(users, 'decider')
 
-const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<ReprintView[]> => {
+const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => {
   const rows = await db()
     .select({
       request: reprintRequests,
@@ -92,8 +92,20 @@ const reprintViews = async (where: ReturnType<typeof eq> | undefined): Promise<R
     decidedBy: row.decidedBy,
     decidedAt: row.request.decidedAt?.toISOString() ?? null,
     note: row.request.decisionNote,
+    shipmentId: row.request.shipmentId,
     version: row.request.version,
   }))
+}
+
+export const reprintViewOf = async (id: string): Promise<ReprintView> => {
+  const [view] = await reprintViews(eq(reprintRequests.id, id))
+  if (!view) throw new AppError('NOT_FOUND', { message: 'Permintaan tidak ditemukan.' })
+  return view
+}
+
+export const shipmentReprints = async (ctx: AuthContext): Promise<ReprintView[]> => {
+  const own = ctx.role === 'superadmin' ? undefined : eq(reprintRequests.producerId, ctx.producer?.id ?? '')
+  return sortReprints(await reprintViews(and(eq(reprintRequests.kind, 'sj'), own)), ctx.role === 'superadmin' ? 'superadmin' : 'admin')
 }
 
 export const pendingReprints = async (ctx: AuthContext, status?: ReprintStatus): Promise<ReprintView[]> => {
@@ -121,7 +133,5 @@ export const decideReprint = async (ctx: AuthContext, id: string, input: { versi
       now,
     )
   })
-  const [view] = await reprintViews(eq(reprintRequests.id, id))
-  if (!view) throw new AppError('NOT_FOUND', { message: 'Permintaan tidak ditemukan.' })
-  return view
+  return reprintViewOf(id)
 }

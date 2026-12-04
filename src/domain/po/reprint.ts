@@ -1,15 +1,16 @@
-export type ReprintKind = 'label' | 'batch'
+export type ReprintKind = 'label' | 'batch' | 'sj'
 
-export type ReprintStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'dipakai'
+export type ReprintStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'dipakai' | 'batal'
 
 export const REPRINT_STATUS_LABEL: Record<ReprintStatus, string> = {
   menunggu: 'Menunggu Superadmin',
   disetujui: 'Disetujui, siap dicetak',
   ditolak: 'Ditolak',
   dipakai: 'Sudah dicetak ulang',
+  batal: 'Batal, surat jalan dibatalkan',
 }
 
-export const REPRINT_KIND_LABEL: Record<ReprintKind, string> = { label: 'Cetak ulang label kardus', batch: 'Cetak ulang label batch' }
+export const REPRINT_KIND_LABEL: Record<ReprintKind, string> = { label: 'Cetak ulang label kardus', batch: 'Cetak ulang label batch', sj: 'Cetak ulang surat jalan' }
 
 export type ReprintView = {
   id: string
@@ -26,6 +27,7 @@ export type ReprintView = {
   decidedBy: string | null
   decidedAt: string | null
   note: string | null
+  shipmentId: string | null
   version: number
 }
 

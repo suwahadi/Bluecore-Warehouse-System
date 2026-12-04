@@ -9,7 +9,7 @@ import { packingNote } from './packing-note'
 
 type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onReprint: (index: number, requestId: string) => void; onRequest: (index: number, reason: string) => void; onUnpack: (carton: CartonRow & { id: string }) => void }
 
-function RequestForm({ index, onCancel, onSubmit }: { index: number; onCancel: () => void; onSubmit: (reason: string) => void }) {
+export function RequestForm({ label, onCancel, onSubmit }: { label: string; onCancel: () => void; onSubmit: (reason: string) => void }) {
   const [reason, setReason] = useState('')
   const ready = reason.trim().length >= 3
   return (
@@ -21,7 +21,7 @@ function RequestForm({ index, onCancel, onSubmit }: { index: number; onCancel: (
       }}
     >
       <label>
-        {`Ajukan cetak ulang kardus ${index}`}
+        {label}
         <input autoFocus name="alasan" autoComplete="off" value={reason} maxLength={120} placeholder="Alasan" onChange={event => setReason(event.target.value)} />
       </label>
       <div className="ds-buttons">
@@ -86,7 +86,7 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
       {controls}
       {requesting !== null && (
         <RequestForm
-          index={requesting}
+          label={`Ajukan cetak ulang kardus ${requesting}`}
           onCancel={() => setRequesting(null)}
           onSubmit={reason => {
             onRequest(requesting, reason)
@@ -150,7 +150,8 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
                 <td>
                   {carton.status ? (
                     <span className="resi-cell">
-                      <span className={`resi-status tone-${carton.status === 'Selesai packing' || carton.status === 'Terkirim' ? 'done' : 'ready'}`}>{carton.status}</span>
+                      <span className={`resi-status tone-${carton.status === 'Selesai packing' || carton.status === 'Siap jalan' || carton.status === 'Terkirim' ? 'done' : 'ready'}`}>{carton.status}</span>
+                      {carton.shipment && <small>{carton.shipment}</small>}
                     </span>
                   ) : (
                     '—'

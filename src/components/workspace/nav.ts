@@ -1,4 +1,4 @@
-import { Cable, FileText, LayoutDashboard, ScanLine, Users, type LucideIcon } from 'lucide-react'
+import { Cable, FileText, LayoutDashboard, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { Permission } from '@/domain/permissions'
 import type { Role } from '@/domain/roles'
 
@@ -15,6 +15,7 @@ const CAPTIONS: Caption[] = ['WORKSPACE', 'PROCESSING', 'PENGELOLAAN']
 const NAV_ENTRIES: NavEntry[] = [
   { href: '/', caption: 'WORKSPACE', permission: 'home.view', icon: LayoutDashboard, label: { superadmin: 'Beranda', admin: 'Dashboard', staff: 'Beranda' } },
   { href: '/po', caption: 'WORKSPACE', permission: 'purchase.read', icon: FileText, label: { superadmin: 'Master PO', admin: 'PO', staff: 'PO' }, tone: 'po' },
+  { href: '/pengiriman', caption: 'WORKSPACE', permission: 'shipping.read', icon: Truck, label: { superadmin: 'Pengiriman', admin: 'Pengiriman', staff: 'Pengiriman' } },
   { href: '/station', caption: 'PROCESSING', permission: 'floor.packing', icon: ScanLine, label: { superadmin: 'Packing', admin: 'Packing', staff: 'Packing' }, roles: ['admin'] },
   { href: '/management', caption: 'PENGELOLAAN', permission: 'user.read', icon: Users, label: { superadmin: 'Produsen & Akun', admin: 'Akun & Stasiun', staff: 'Akun' } },
   { href: '/data', caption: 'PENGELOLAAN', permission: 'data.manage', icon: Cable, label: { superadmin: 'Hubungkan Data', admin: 'Hubungkan Data', staff: 'Hubungkan Data' } },

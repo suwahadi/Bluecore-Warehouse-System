@@ -30,7 +30,7 @@ npm run dev
 
 `APP_ORIGIN` harus sama persis dengan alamat yang dibuka di browser, karena setiap permintaan yang mengubah data dicek header `Origin`-nya.
 
-Untuk dipakai di jaringan gudang, jalankan aplikasi di belakang reverse proxy HTTPS (misalnya nginx atau Caddy) dan isi `APP_ORIGIN` dengan alamat `https://`. Proxy wajib menimpa header `X-Forwarded-For` dengan IP asli klien. Tanpa proxy, klien bisa mengisi header itu sendiri, sehingga batas percobaan login per IP bisa diakali dan IP di log audit tidak bisa dipercaya. Batas per username tetap berlaku.
+Untuk dipakai di jaringan gudang, jalankan aplikasi di belakang reverse proxy HTTPS (misalnya nginx atau Caddy) dan isi `APP_ORIGIN` dengan alamat `https://`. Proxy wajib menimpa header `X-Forwarded-For` dengan IP asli klien. Tanpa proxy, klien bisa mengisi header itu sendiri, sehingga batas percobaan login per IP bisa diakali dan IP di log audit tidak bisa dipercaya. Batas per username tetap berlaku. Proxy juga harus menerima body sampai 80 MB, karena impor data memakai file sampai 80 MB dan validasi surat jalan mengirim sampai 51 MB. Bawaan nginx hanya 1 MB, jadi isi `client_max_body_size 80m;`. Tanpa itu unggahan gagal dengan galat jaringan umum.
 
 ## Tes
 
@@ -109,3 +109,21 @@ Staf memacking di **`/packing`** di stasiun akunnya. Admin memacking di **`/stat
 - **Hitungan pcs** ada di peramban dan diperiksa server saat tutup. Kardus yang dibuka ulang dihitung dari nol.
 - **Cek berat:** berat timbang (gram) dibandingkan dengan berat di label kardus. Selisih sampai 200 g langsung lanjut. Selisih lebih dari 200 g memunculkan kotak merah "BERAT TIDAK SESUAI": tunjukkan isi kardus ke kamera, lalu tekan Enter (input kosong) untuk mengonfirmasi. Label tanpa berat memakai jalur manual: kotak biru, tulis berat di label, ketik berat, lalu Enter sekali lagi di kotak kuning. Kardus tetap ditutup dan dicatat. Server menghitung ulang berat label dari rekaman cetak terakhir dan menolak tutup tanpa konfirmasi yang cocok (`weightConfirmation`). Hasilnya (`weight_check`, `weight_label_grams`, `weight_confirmed_at`) tampil di detail PO sebagai "Berat menyimpang +… g" atau "Berat ditulis manual". Pindah kardus fisik mengecek ulang berat terhadap label kardus baru.
 
+
+## Pengiriman
+
+Halaman **`/pengiriman`** (Superadmin dan Admin) mengikuti prototipe v5 (1 Des 2026). Peta perubahannya ada di `../docs/prototipe-v5-pengiriman.md`, dan rancangannya di `../docs/superpowers/specs/2026-12-03-pengiriman-v5-design.md`.
+
+- **Cetak (Admin):** pilih tanggal terbit PO (batch), centang PO yang punya kardus Selesai packing dan belum masuk surat jalan, lalu "Cetak surat". Semua kardus siap dari PO yang dicentang ikut; PO yang baru sebagian dipacking boleh dicetak, dan kardus berikutnya masuk surat jalan lain. Server memberi nomor `SJ/{kode}/{MM-YYYY}/{nnn}`, menyimpan isi lembar apa adanya (beku), dan kardusnya menjadi **Siap jalan**. Lembar A4 tegak berisi dua salinan (Asli – Penerima dan Arsip – Pengirim) dengan kop `public/surat-jalan/kop.jpg` dari prototipe; maks 12 PO per halaman, sisanya bersambung. Cetak dengan skala 100% dan matikan header/footer browser.
+- **Syarat cetak:** data pengirim (alamat dan telp produsen) diisi Admin di panel "Data surat jalan", dan data penerima diatur Superadmin. Keduanya memakai konfirmasi password.
+- **Validasi (Admin):** pilih surat jalan Siap jalan, unggah 1–5 file surat jalan bertanda tangan (PDF, PNG, atau JPG; masing-masing maks 10 MB; jenis dicek dari isi file), centang kardus yang sampai, lalu "Update". Kardus yang dicentang menjadi Terkirim. Kardus yang tidak dicentang kembali Selesai packing dan bisa masuk surat jalan berikutnya.
+- **Batalkan (Admin, password):** surat jalan Siap jalan menjadi Dibatalkan dan kardusnya kembali Selesai packing. Surat jalan Terkirim kembali Siap jalan (batal validasi); file bukti tetap tersimpan dan tampil sebagai "Bukti lama".
+- **Cetak ulang:** Admin mengajukan dengan alasan, Superadmin memutuskan di beranda atau di `/pengiriman`, lalu Admin mencetak sekali lembar yang sama ("Cetak ulang" di Riwayat atau "Cetak sekarang").
+- **Riwayat** menampilkan 200 surat jalan terbaru dengan file bukti ("Buka file"). Superadmin hanya melihat.
+
+**Folder file surat jalan.** File bukti disimpan di disk, bukan di database, dengan nama buatan server `{kode produsen}/{YYYY-MM}/{id}.{pdf|jpg|png}`.
+
+- `SURAT_JALAN_DIR` di `.env` berisi path absolut. Bila kosong, development memakai `web/storage/surat-jalan` dan tes memakai `web/storage/surat-jalan-test` (dibersihkan tes integrasi). Di produksi variabel ini wajib diisi; bila kosong, validasi ditolak dengan pesan "Folder file surat jalan belum diatur."
+- `web/storage/` tidak masuk git.
+- Validasi mengirim sampai 51 MB per permintaan. Atur batas body reverse proxy seperti di bagian "Menjalankan".
+- **Folder ini wajib ikut dicadangkan bersama database.** Database hanya menyimpan nama, ukuran, dan SHA-256 file. Bila folder hilang atau tidak ikut dipulihkan, "Buka file" menjawab 404 "File surat jalan tidak ditemukan di server.".
