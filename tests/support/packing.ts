@@ -66,8 +66,8 @@ export const recordingFor = (code: string, at: Date): RecordingData => {
   return { id, path: recordingPath(code, id, at), bytes: 2048, durationMs: 90_000, sha256: 'b'.repeat(64), startedAt: at.toISOString(), endedAt: new Date(at.getTime() + 90_000).toISOString(), audio: false, device: { id: 'pc-uji', name: 'PC Uji' } }
 }
 
-export const packOne = async (staff: AuthContext, printed: StickerData, at = PACKING_NOW) => {
+export const packOne = async (staff: AuthContext, printed: StickerData, at = PACKING_NOW, counts: { wrongScans?: number; typedInputs?: number } = {}) => {
   const opened = await openCarton(staff, { text: printed.barcode ?? '' }, meta, at)
-  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at), labelText: printed.barcode ?? '', weightConfirmation: null }, meta, at)
+  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at), labelText: printed.barcode ?? '', weightConfirmation: null, ...counts }, meta, at)
   return opened.carton
 }

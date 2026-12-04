@@ -290,6 +290,8 @@ export const cartons = mysqlTable(
     weightCheck: mysqlEnum('weight_check', ['sesuai', 'menyimpang', 'manual']),
     weightConfirmedAt: timestamp('weight_confirmed_at'),
     scanned: int('scanned'),
+    wrongScans: int('wrong_scans'),
+    typedInputs: int('typed_inputs'),
     recording: json('recording').$type<RecordingData>(),
     shipmentId: id('shipment_id').references(() => shipments.id),
   },

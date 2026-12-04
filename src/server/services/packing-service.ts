@@ -346,7 +346,7 @@ export const closeCarton = async (
   ctx: AuthContext,
   cartonId: string,
   openId: string,
-  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string; weightConfirmation: WeightConfirmation | null },
+  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string; weightConfirmation: WeightConfirmation | null; wrongScans?: number; typedInputs?: number },
   meta: RequestMeta,
   now = new Date(),
 ): Promise<{ message: string }> => {
@@ -384,6 +384,8 @@ export const closeCarton = async (
         weightCheck: weight.check,
         weightConfirmedAt: confirmedAt,
         scanned: input.scanned,
+        wrongScans: input.wrongScans ?? null,
+        typedInputs: input.typedInputs ?? null,
         recording,
         ...RELEASED,
         packingLabel: carton.packingLabel,
@@ -459,7 +461,7 @@ export const unpackCarton = async (ctx: AuthContext, cartonId: string, input: { 
     await tx.insert(packingCancellations).values({ id: newId(), cartonId: carton.id, cancelledBy: ctx.userId, cancelledAt: now, reason, recording: carton.recording })
     await tx
       .update(cartons)
-      .set({ status: 'siap', ...RELEASED, closedBy: null, closedStation: null, closedAt: null, weightGrams: null, weightLabelGrams: null, weightCheck: null, weightConfirmedAt: null, scanned: null, recording: null })
+      .set({ status: 'siap', ...RELEASED, closedBy: null, closedStation: null, closedAt: null, weightGrams: null, weightLabelGrams: null, weightCheck: null, weightConfirmedAt: null, scanned: null, wrongScans: null, typedInputs: null, recording: null })
       .where(eq(cartons.id, carton.id))
     await recordAudit(
       tx,

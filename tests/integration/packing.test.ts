@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { cartonBarcode14, poBarcodeText, spacedCartonBarcode } from '@/domain/po/barcode'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
@@ -265,9 +265,20 @@ test('qty Hold paling banyak sebesar qty PO', async () => {
   await assert.rejects(reportHold(staff, one.carton.id, one.openId, { qty: 376, reason: 'botol penyok' }, meta, NOW), { message: 'Qty Hold paling banyak 375 pcs.' })
 })
 
+test('tutup kardus menyimpan scan salah dan ketik manual; kios lama tanpa angka tetap diterima', async () => {
+  const { staff, printed } = await packingSetup()
+  const counted = await packOne(staff, printed[0]!, PACKING_NOW, { wrongScans: 2, typedInputs: 1 })
+  const legacy = await packOne(staff, printed[1]!)
+  const rows = await db().select({ id: cartons.id, wrong: cartons.wrongScans, typed: cartons.typedInputs }).from(cartons).where(inArray(cartons.id, [counted.id, legacy.id]))
+  assert.deepEqual(new Map(rows.map(row => [row.id, [row.wrong, row.typed]])), new Map([
+    [counted.id, [2, 1]],
+    [legacy.id, [null, null]],
+  ]))
+})
+
 test('Admin membatalkan packing kardus yang selesai dengan alasan dan konfirmasi password', async () => {
   const { staff, staffCookie, adminCookie, printed } = await packingSetup()
-  const closed = await packOne(staff, printed[0]!)
+  const closed = await packOne(staff, printed[0]!, PACKING_NOW, { wrongScans: 1, typedInputs: 1 })
   const admin = await contextOf(adminCookie)
   await assert.rejects(unpackCarton(admin, closed.id, { reason: 'isi tertukar', packedAt: PACKING_NOW.toISOString() }, meta, PACKING_NOW), (error: unknown) => error instanceof AppError && error.code === 'STEP_UP_REQUIRED')
   await confirmStepUp(adminCookie)
@@ -278,8 +289,8 @@ test('Admin membatalkan packing kardus yang selesai dengan alasan dan konfirmasi
   const row = detail.job?.cartons.find(carton => carton.index === closed.index)
   assert.deepEqual([row?.status, row?.packing, row?.cancellations.map(item => [item.by, item.reason])], ['Siap packing', null, [['Admin Cantiga', 'isi tertukar']]])
   assert.equal(await auditCount('packing.unpacked'), 1)
-  const [cleared] = await db().select({ label: cartons.weightLabelGrams, check: cartons.weightCheck, confirmedAt: cartons.weightConfirmedAt }).from(cartons).where(eq(cartons.id, closed.id))
-  assert.deepEqual(cleared, { label: null, check: null, confirmedAt: null })
+  const [cleared] = await db().select({ label: cartons.weightLabelGrams, check: cartons.weightCheck, confirmedAt: cartons.weightConfirmedAt, wrong: cartons.wrongScans, typed: cartons.typedInputs }).from(cartons).where(eq(cartons.id, closed.id))
+  assert.deepEqual(cleared, { label: null, check: null, confirmedAt: null, wrong: null, typed: null })
   const [cancelled] = await db().select({ recording: packingCancellations.recording }).from(packingCancellations).where(eq(packingCancellations.cartonId, closed.id))
   assert.equal((cancelled?.recording as { weight?: { check: string } } | null)?.weight?.check, 'sesuai')
   await assert.rejects(unpackCarton(await contextOf(staffCookie), closed.id, { reason: 'isi tertukar', packedAt: PACKING_NOW.toISOString() }, meta, PACKING_NOW), (error: unknown) => error instanceof AppError && error.code === 'FORBIDDEN')

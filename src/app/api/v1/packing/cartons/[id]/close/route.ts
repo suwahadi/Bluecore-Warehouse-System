@@ -14,5 +14,5 @@ export const POST = defineRoute({
     errors: ['FORBIDDEN'],
   },
   body: closeCartonBody,
-  handler: async ({ ctx, params, body, meta }) => json(await closeCarton(ctx, pathId(params), body.openId, { scanned: body.scanned, weightGrams: body.weightGrams, recording: body.recording, labelText: body.labelText, weightConfirmation: body.weightConfirmation }, meta)),
+  handler: async ({ ctx, params, body, meta }) => json(await closeCarton(ctx, pathId(params), body.openId, { scanned: body.scanned, weightGrams: body.weightGrams, recording: body.recording, labelText: body.labelText, weightConfirmation: body.weightConfirmation, wrongScans: body.wrongScans, typedInputs: body.typedInputs }, meta)),
 })

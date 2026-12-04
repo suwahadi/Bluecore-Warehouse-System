@@ -232,6 +232,8 @@ export const closeCartonBody = z.strictObject({
   recording: recordingBody,
   labelText: z.string().max(40),
   weightConfirmation: z.strictObject({ check: z.enum(['menyimpang', 'manual']), labelGrams: z.int().nullable() }).nullable(),
+  wrongScans: z.int().min(0).max(10_000).optional(),
+  typedInputs: z.int().min(0).max(10_000).optional(),
 })
 
 export const retargetBody = z.strictObject({ openId: z.string().max(36), labelText: z.string().max(40) })
