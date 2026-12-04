@@ -6,4 +6,4 @@ export const csvCell = (value: unknown): string => {
   return `"${guarded.replace(/"/g, '""')}"`
 }
 
-export const toCsv = (rows: readonly (readonly unknown[])[]): string => '﻿' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+export const toCsv = (rows: readonly (readonly unknown[])[], separator = ','): string => '﻿' + rows.map(row => row.map(csvCell).join(separator)).join('\r\n') + '\r\n'
