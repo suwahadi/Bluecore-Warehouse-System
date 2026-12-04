@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { routeKey, typedByHand, type KeyContext } from '@/app/packing/scanner-keys'
 import { retryable } from '@/lib/api-client'
 
@@ -32,4 +34,11 @@ test('spasi tanpa buffer tetap untuk tombol yang sedang fokus', () => {
 
 test('input dianggap diketik bila lebih dari 3 karakter dan lebih dari 45 ms per karakter', () => {
   assert.deepEqual([typedByHand(13, 13 * 46), typedByHand(13, 13 * 45), typedByHand(14, 120), typedByHand(3, 3000), typedByHand(4, 4 * 46)], [true, false, false, false, true])
+})
+
+test('jeda ketik diukur dari waktu kejadian tombol, bukan saat handler sempat berjalan', () => {
+  const source = readFileSync(path.join(process.cwd(), 'src/app/packing/station.tsx'), 'utf8')
+  assert.ok(source.includes('typedFrom.current = event.timeStamp'))
+  assert.ok(source.includes('event.timeStamp - typedFrom.current'))
+  assert.ok(!source.includes('performance.now()'))
 })

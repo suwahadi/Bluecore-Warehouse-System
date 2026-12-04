@@ -275,13 +275,13 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       event.preventDefault()
       event.stopPropagation()
       if (action.kind === 'append') {
-        if (buffer.current === '') typedFrom.current = performance.now()
+        if (buffer.current === '') typedFrom.current = event.timeStamp
         buffer.current += event.key
         setTyped(buffer.current)
       } else if (action.kind === 'cancel') setCancelOpen(true)
       else {
         const code = buffer.current.trim()
-        const typed = typedByHand(buffer.current.length, performance.now() - typedFrom.current)
+        const typed = typedByHand(buffer.current.length, event.timeStamp - typedFrom.current)
         buffer.current = ''
         setTyped('')
         handleCode.current(code, typed)
