@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
+import { MAX_SUGGESTED_MANUFACTURER, nextManufacturerNo } from '@/domain/producer/directory'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
 import { rethrowDuplicate } from '../db-errors'
+import { requireStepUp } from '../guards'
 import { cartons, producers, productionJobs, purchaseOrders, sessions, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
@@ -58,21 +60,46 @@ const DUPLICATES: Record<string, [string, string]> = {
   producers_manufacturer_no_unique: ['manufacturerNo', 'Nomor manufacturer sudah dipakai produsen lain.'],
 }
 
-export const createProducer = async (ctx: AuthContext, input: { code: string; name: string } & ProducerDetails, meta: RequestMeta, now = new Date()): Promise<ProducerView> => {
+export const suggestedManufacturerNo = async (executor: Executor = db()): Promise<number | null> => {
+  const [row] = await executor.select({ highest: sql<number | null>`max(${producers.manufacturerNo})` }).from(producers)
+  return nextManufacturerNo([row?.highest === null || row?.highest === undefined ? null : Number(row.highest)])
+}
+
+const requireNameFree = async (executor: Executor, name: string, exceptId: string | null): Promise<void> => {
+  const sameName = sql`lower(trim(${producers.name})) = lower(trim(${name}))`
+  const [twin] = await executor
+    .select({ id: producers.id })
+    .from(producers)
+    .where(exceptId ? and(sameName, ne(producers.id, exceptId)) : sameName)
+    .limit(1)
+  if (!twin) return
+  const message = `${name.trim()} sudah ada.`
+  throw new AppError('DUPLICATE', { message, fields: { name: message } })
+}
+
+const NO_MANUFACTURER_LEFT = `Isi nomor manufacturer. Nomor otomatis hanya sampai ${MAX_SUGGESTED_MANUFACTURER}.`
+
+export const createProducer = async (
+  ctx: AuthContext,
+  input: { code: string; name: string; note: string } & ProducerDetails,
+  meta: RequestMeta,
+  now = new Date(),
+): Promise<ProducerView> => {
+  requireStepUp(ctx, now)
   const id = newId()
   await db()
     .transaction(async tx => {
-      await tx.insert(producers).values({
-        id,
-        code: input.code,
-        name: input.name,
-        manufacturerNo: input.manufacturerNo ?? null,
-        labelName: input.labelName ?? null,
-        status: 'active',
-        createdAt: now,
-        updatedAt: now,
-      })
-      await recordAudit(tx, meta, { action: 'producer.created', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'producer', targetId: id, after: input }, now)
+      await requireNameFree(tx, input.name, null)
+      const manufacturerNo = input.manufacturerNo === undefined ? await suggestedManufacturerNo(tx) : input.manufacturerNo
+      if (input.manufacturerNo === undefined && manufacturerNo === null) throw new AppError('VALIDATION_FAILED', { message: NO_MANUFACTURER_LEFT, fields: { manufacturerNo: NO_MANUFACTURER_LEFT } })
+      const record = { code: input.code, name: input.name, manufacturerNo, labelName: input.labelName ?? null }
+      await tx.insert(producers).values({ id, ...record, status: 'active', createdAt: now, updatedAt: now })
+      await recordAudit(
+        tx,
+        meta,
+        { action: 'producer.created', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'producer', targetId: id, reason: input.note, after: record },
+        now,
+      )
     })
     .catch(error => rethrowDuplicate(error, DUPLICATES))
   return findProducer(id)
@@ -98,6 +125,7 @@ export const updateProducer = async (
         ...(input.labelName !== undefined && input.labelName !== target.labelName ? { labelName: input.labelName } : {}),
       }
       if (Object.keys(changes).length === 0) throw new AppError('VALIDATION_FAILED', { message: 'Tidak ada data yang berubah.' })
+      if (changes.name !== undefined) await requireNameFree(tx, changes.name, id)
       if (changes.manufacturerNo !== undefined) {
         const [printed] = await tx.select({ id: cartons.id }).from(cartons).innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId)).where(eq(productionJobs.producerId, id)).limit(1)
         if (printed) {

@@ -102,7 +102,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(passwordRoute, await call(passwordRoute, { method: 'PUT', cookie, body: { currentPassword: TEST_PASSWORD, newPassword: 'kontrak-baru-1' } }))
   await conforms(stepUpRoute, await call(stepUpRoute, { method: 'POST', cookie, body: { password: 'kontrak-baru-1' } }))
 
-  const producer = (await conforms(createProducerRoute, await call(createProducerRoute, { method: 'POST', cookie, body: { code: 'cntg', name: 'Cantiga' } }))).producer
+  const producer = (await conforms(createProducerRoute, await call(createProducerRoute, { method: 'POST', cookie, body: { note: 'produsen baru', code: 'cntg', name: 'Cantiga' } }))).producer
   await conforms(producersRoute, await call(producersRoute, { cookie }))
   await conforms(patchProducerRoute, await call(patchProducerRoute, { method: 'PATCH', cookie, params: { id: producer.id }, body: { version: 1, name: 'CV. Cantiga' } }))
 

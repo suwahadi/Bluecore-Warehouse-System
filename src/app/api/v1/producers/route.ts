@@ -14,7 +14,9 @@ export const POST = defineRoute({
   doc: {
     tag: 'Produsen',
     summary: 'Menambah produsen',
-    description: 'Kode tepat 4 huruf, unik, dipakai di nomor PO dan kode kardus. Nomor manufacturer (1–99) dipakai di BN, nama label di stiker kardus, dan blok ID barcode (0–9, unik) di ID barcode PO.',
+    description:
+      'Kode tepat 4 huruf, unik, dipakai di nomor PO dan kode kardus. Nama tidak boleh sama dengan produsen lain (huruf besar-kecil dianggap sama). Nomor manufacturer (1–99) dipakai di BN, nama label di stiker kardus, dan blok ID barcode (0–9, unik) di ID barcode PO. Bila nomor manufacturer tidak dikirim, server memakai nomor tertinggi + 1 (paling tinggi 88). Wajib catatan perubahan.',
+    stepUp: 'always',
     success: { status: 201, schema: producerEnvelope },
     errors: ['DUPLICATE'],
   },

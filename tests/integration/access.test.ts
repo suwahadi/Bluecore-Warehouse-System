@@ -55,7 +55,7 @@ const userCalls: ProtectedCall[] = [
 ]
 const superadminCalls: ProtectedCall[] = [
   { label: 'daftar produsen', handler: producersRoute, method: 'GET' },
-  { label: 'tambah produsen', handler: createProducerRoute, method: 'POST', body: { code: 'LIAR', name: 'Produsen Liar' } },
+  { label: 'tambah produsen', handler: createProducerRoute, method: 'POST', body: { note: 'produsen baru', code: 'LIAR', name: 'Produsen Liar' } },
   { label: 'log audit', handler: auditRoute, method: 'GET' },
   { label: 'periksa PO', handler: poCheckRoute, method: 'POST', body: {} },
   { label: 'ekspor audit', handler: exportRoute, method: 'GET' },

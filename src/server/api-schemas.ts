@@ -53,6 +53,13 @@ export const changePasswordBody = z.strictObject({
 
 export const stepUpBody = z.strictObject({ password: secret('Password') })
 
+const changeNote = z
+  .string({ error: 'Isi catatan perubahan.' })
+  .trim()
+  .min(3, 'Isi catatan perubahan.')
+  .max(200, 'Catatan paling banyak 200 karakter.')
+  .regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.')
+
 const producerName = z.string({ error: 'Nama produsen wajib diisi.' }).trim().min(2, 'Nama produsen minimal 2 karakter.').max(80, 'Nama produsen maksimal 80 karakter.').regex(NO_CONTROL_CHARS)
 
 const producerCode = z
@@ -74,6 +81,7 @@ export const createProducerBody = z.strictObject({
   name: producerName,
   manufacturerNo: manufacturerNo.optional(),
   labelName: labelName.optional(),
+  note: changeNote,
 })
 
 export const updateProducerBody = z
@@ -244,13 +252,6 @@ const contactText = (label: string, max: number) =>
     .trim()
     .max(max, `${label} paling banyak ${max} karakter.`)
     .regex(NO_CONTROL_CHARS, `${label} berisi karakter yang tidak diizinkan.`)
-
-const changeNote = z
-  .string({ error: 'Isi catatan perubahan.' })
-  .trim()
-  .min(3, 'Isi catatan perubahan.')
-  .max(200, 'Catatan paling banyak 200 karakter.')
-  .regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.')
 
 export const senderContactBody = z.strictObject({ version, name: contactText('Nama', 80), address: contactText('Alamat', 200), phone: contactText('Telp', 40), note: changeNote })
 

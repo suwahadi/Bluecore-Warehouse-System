@@ -49,7 +49,7 @@ test('operasi yang mengubah data mencantumkan galat Origin, ganti password, dan 
   assert.match(role?.responses['409']?.description ?? '', /LAST_PRODUCER_ADMIN/)
   const password = document.paths['/api/v1/auth/password']?.put
   assert.doesNotMatch(password?.responses['403']?.description ?? '', /PASSWORD_CHANGE_REQUIRED/)
-  assert.equal(document.paths['/api/v1/producers']?.post?.['x-bluecore-step-up'], undefined)
+  assert.equal(document.paths['/api/v1/producers']?.post?.['x-bluecore-step-up'], 'always')
   const health = document.paths['/api/v1/health']?.get
   assert.deepEqual(Object.keys(health?.responses ?? {}), ['200', '500'])
 })
