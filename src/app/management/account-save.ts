@@ -3,7 +3,10 @@ import { normalizeUsername, passwordProblem } from '@/domain/credentials'
 import { normalizePhone } from '@/domain/phone'
 import { roleNeedsProducer, type Role } from '@/domain/roles'
 import { errorMessageOf, type apiSend } from '@/lib/api-client'
+import type { ProducerView } from '@/server/services/producer-service'
+import type { StationView } from '@/server/services/station-service'
 import type { UserSummary } from '@/server/services/user-service'
+import type { Actor } from './management-view'
 
 export type AccountForm = {
   name: string
@@ -123,4 +126,37 @@ export const runSaveSteps = async (steps: SaveStep[], options: RunOptions): Prom
     saved.push(step.label)
   }
   return { kind: 'saved', user: user as UserSummary }
+}
+
+export const accountFormFor = (actor: Actor, user: UserSummary | null, producers: ProducerView[], stations: StationView[], producerId: string | null = null): AccountForm => {
+  if (user) {
+    return {
+      name: user.name,
+      username: user.username,
+      password: '',
+      email: user.email ?? '',
+      phone: user.phone ?? '',
+      role: user.role,
+      producerId: user.producer?.id ?? null,
+      stationId: user.station?.id ?? null,
+      status: user.status,
+      reason: '',
+      confirmPassword: '',
+    }
+  }
+  const superadmin = actor.role === 'superadmin'
+  const activeProducers = producers.filter(producer => producer.status === 'active')
+  return {
+    name: '',
+    username: '',
+    password: '',
+    email: '',
+    phone: '',
+    role: superadmin ? 'admin' : 'staff',
+    producerId: superadmin ? ((activeProducers.find(producer => producer.id === producerId) ?? activeProducers[0])?.id ?? null) : actor.producerId,
+    stationId: superadmin ? null : (stations.find(station => station.status === 'active')?.id ?? null),
+    status: 'active',
+    reason: '',
+    confirmPassword: '',
+  }
 }

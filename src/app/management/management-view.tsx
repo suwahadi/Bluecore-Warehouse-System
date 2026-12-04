@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Factory, MailPlus, Monitor, Plus, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { MailPlus, Monitor, Plus, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeading } from '@/components/workspace/page-heading'
@@ -14,26 +14,24 @@ import type { StationView } from '@/server/services/station-service'
 import type { UserSummary } from '@/server/services/user-service'
 import { AccountDialog } from './account-dialog'
 import { AccountsTab } from './accounts-tab'
-import { ProducerDialog } from '../list-produsen/producer-dialog'
-import { ProducersTab } from './producers-tab'
 import { RolesTab } from './roles-tab'
 import { StationDialog } from './station-dialog'
 import { StationsTab } from './stations-tab'
 
-export type ManagementTab = 'users' | 'producers' | 'stations' | 'roles'
+export type ManagementTab = 'users' | 'stations' | 'roles'
 
 export type Actor = { userId: string; role: 'superadmin' | 'admin'; producerId: string | null; producerName: string | null }
 
-type DialogState = { kind: 'account'; user: UserSummary | null } | { kind: 'producer'; producer: ProducerView } | { kind: 'station'; station: StationView } | null
+type DialogState = { kind: 'account'; user: UserSummary | null; producerId?: string } | { kind: 'station'; station: StationView } | null
 
-type ManagementViewProps = { actor: Actor; users: UserSummary[]; producers: ProducerView[]; stations: StationView[]; initialTab: ManagementTab }
+type ManagementViewProps = { actor: Actor; users: UserSummary[]; producers: ProducerView[]; stations: StationView[]; initialTab: ManagementTab; openAdminFor: string | null }
 
-export function ManagementView({ actor, users, producers, stations, initialTab }: ManagementViewProps) {
+export function ManagementView({ actor, users, producers, stations, initialTab, openAdminFor }: ManagementViewProps) {
   const superadmin = actor.role === 'superadmin'
   const [tab, setTab] = useState<ManagementTab>(initialTab)
   const router = useRouter()
   const notify = useToast()
-  const [dialog, setDialog] = useState<DialogState>(null)
+  const [dialog, setDialog] = useState<DialogState>(openAdminFor === null ? null : { kind: 'account', user: null, producerId: openAdminFor })
   const [stationError, setStationError] = useState('')
   const [creatingStation, setCreatingStation] = useState(false)
   const title = superadmin ? 'Produsen & Akun' : 'Akun & Stasiun'
@@ -73,7 +71,10 @@ export function ManagementView({ actor, users, producers, stations, initialTab }
   }
 
   const action = tab === 'stations' ? { label: 'Tambah stasiun', run: addStation } : { label: superadmin ? 'Tambah admin' : 'Tambah staf', run: () => setDialog({ kind: 'account', user: null }) }
-  const closeDialog = () => setDialog(null)
+  const closeDialog = () => {
+    if (dialog?.kind === 'account' && dialog.producerId !== undefined) router.replace('/management')
+    setDialog(null)
+  }
 
   return (
     <>
@@ -95,12 +96,6 @@ export function ManagementView({ actor, users, producers, stations, initialTab }
             <Users size={16} />
             Akun
           </TabsTrigger>
-          {superadmin && (
-            <TabsTrigger value="producers">
-              <Factory size={16} />
-              Produsen
-            </TabsTrigger>
-          )}
           {!superadmin && (
             <TabsTrigger value="stations">
               <Monitor size={16} />
@@ -115,11 +110,6 @@ export function ManagementView({ actor, users, producers, stations, initialTab }
         <TabsContent value="users">
           <AccountsTab actor={actor} users={users} producers={producers} onEdit={user => setDialog({ kind: 'account', user })} />
         </TabsContent>
-        {superadmin && (
-          <TabsContent value="producers">
-            <ProducersTab producers={producers} onEdit={producer => setDialog({ kind: 'producer', producer })} />
-          </TabsContent>
-        )}
         {!superadmin && (
           <TabsContent value="stations">
             <StationsTab stations={stations} error={stationError} onConfigure={station => setDialog({ kind: 'station', station })} />
@@ -129,8 +119,7 @@ export function ManagementView({ actor, users, producers, stations, initialTab }
           <RolesTab />
         </TabsContent>
       </Tabs>
-      {dialog?.kind === 'account' && <AccountDialog actor={actor} user={dialog.user} producers={producers} stations={stations} onClose={closeDialog} />}
-      {dialog?.kind === 'producer' && <ProducerDialog producer={dialog.producer} onClose={closeDialog} />}
+      {dialog?.kind === 'account' && <AccountDialog actor={actor} user={dialog.user} producers={producers} stations={stations} initialProducerId={dialog.producerId ?? null} onClose={closeDialog} />}
       {dialog?.kind === 'station' && <StationDialog station={dialog.station} onClose={closeDialog} />}
     </>
   )

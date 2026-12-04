@@ -12,48 +12,16 @@ import { formatLastLogin } from '@/lib/format'
 import type { ProducerView } from '@/server/services/producer-service'
 import type { StationView } from '@/server/services/station-service'
 import type { UserSummary } from '@/server/services/user-service'
-import { planAccountSave, runSaveSteps, statusOptions, type AccountForm } from './account-save'
+import { accountFormFor, planAccountSave, runSaveSteps, statusOptions, type AccountForm } from './account-save'
 import type { Actor } from './management-view'
 
-type AccountDialogProps = { actor: Actor; user: UserSummary | null; producers: ProducerView[]; stations: StationView[]; onClose: () => void }
+type AccountDialogProps = { actor: Actor; user: UserSummary | null; producers: ProducerView[]; stations: StationView[]; initialProducerId?: string | null; onClose: () => void }
 
-const formFor = (actor: Actor, user: UserSummary | null, producers: ProducerView[], stations: StationView[]): AccountForm => {
-  if (user) {
-    return {
-      name: user.name,
-      username: user.username,
-      password: '',
-      email: user.email ?? '',
-      phone: user.phone ?? '',
-      role: user.role,
-      producerId: user.producer?.id ?? null,
-      stationId: user.station?.id ?? null,
-      status: user.status,
-      reason: '',
-      confirmPassword: '',
-    }
-  }
-  const superadmin = actor.role === 'superadmin'
-  return {
-    name: '',
-    username: '',
-    password: '',
-    email: '',
-    phone: '',
-    role: superadmin ? 'admin' : 'staff',
-    producerId: superadmin ? (producers.find(producer => producer.status === 'active')?.id ?? null) : actor.producerId,
-    stationId: superadmin ? null : (stations.find(station => station.status === 'active')?.id ?? null),
-    status: 'active',
-    reason: '',
-    confirmPassword: '',
-  }
-}
-
-export function AccountDialog({ actor, user, producers, stations, onClose }: AccountDialogProps) {
+export function AccountDialog({ actor, user, producers, stations, initialProducerId = null, onClose }: AccountDialogProps) {
   const router = useRouter()
   const notify = useToast()
   const [existing, setExisting] = useState(user)
-  const [form, setForm] = useState(() => formFor(actor, user, producers, stations))
+  const [form, setForm] = useState(() => accountFormFor(actor, user, producers, stations, initialProducerId))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const superadmin = actor.role === 'superadmin'

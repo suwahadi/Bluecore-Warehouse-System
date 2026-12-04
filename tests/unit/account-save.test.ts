@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planAccountSave, runSaveSteps, statusOptions, type AccountForm } from '@/app/management/account-save'
+import { accountFormFor, planAccountSave, runSaveSteps, statusOptions, type AccountForm } from '@/app/management/account-save'
+import type { ProducerView } from '@/server/services/producer-service'
 import type { UserSummary } from '@/server/services/user-service'
 
 const stamp = '2026-11-26T01:00:00.000Z'
@@ -164,4 +165,29 @@ test('runSaveSteps: jaringan putus setelah langkah tersimpan tidak disebut ditol
   const plan = planAccountSave('actor', existingAdmin, { ...fromExisting(existingAdmin), name: 'Baru', producerId: 'p2', reason: 'Pindah' })
   const result = await runSaveSteps(plan.steps, { stepUpPassword: null, initialVersion: 7, send })
   assert.equal(result.kind === 'failed' ? result.message : '', 'Data diri tersimpan. Perubahan peran belum pasti tersimpan karena koneksi terputus. Tutup dan buka lagi akun ini untuk melihat keadaan terbaru.')
+})
+
+const producerView = (overrides: Partial<ProducerView>): ProducerView => ({
+  id: 'p',
+  code: 'PRDS',
+  name: 'Produsen',
+  manufacturerNo: null,
+  labelName: null,
+  status: 'active',
+  activeAdmins: 0,
+  hasPurchaseOrders: false,
+  version: 1,
+  ...overrides,
+})
+
+test('form akun baru dari Tambah Admin memakai produsen yang diminta bila aktif', () => {
+  const superadmin = { userId: 'u0', role: 'superadmin' as const, producerId: null, producerName: null }
+  const producers = [producerView({ id: 'a', status: 'active' }), producerView({ id: 'b', status: 'active' }), producerView({ id: 'c', status: 'inactive' })]
+  assert.deepEqual(
+    ['b', 'c', 'zzz', null].map(id => accountFormFor(superadmin, null, producers, [], id).producerId),
+    ['b', 'a', 'a', 'a'],
+  )
+  assert.equal(accountFormFor(superadmin, null, producers, [], 'b').role, 'admin')
+  const admin = { userId: 'u1', role: 'admin' as const, producerId: 'a', producerName: 'A' }
+  assert.equal(accountFormFor(admin, null, producers, [], 'b').producerId, 'a')
 })

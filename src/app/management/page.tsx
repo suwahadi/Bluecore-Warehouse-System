@@ -15,15 +15,20 @@ const canOpen = (session: AuthContext): session is AuthContext & { role: 'supera
 export const generateMetadata = (): Promise<Metadata> => guardedMetadata('Pengelolaan · Bluecore', canOpen)
 
 const TABS_BY_ROLE: Record<'superadmin' | 'admin', ManagementTab[]> = {
-  superadmin: ['users', 'producers', 'roles'],
+  superadmin: ['users', 'roles'],
   admin: ['users', 'stations', 'roles'],
 }
 
-export default async function ManagementPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+const single = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value)
+
+export default async function ManagementPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; tambah?: string | string[]; produsen?: string | string[] }> }) {
   const session = await currentSession()
   if (!session || session.mustChangePassword) redirect('/login')
   if (!canOpen(session)) notFound()
-  const requested = (await searchParams).tab
+  const params = await searchParams
+  const requested = single(params.tab)
+  if (session.role === 'superadmin' && requested === 'producers') redirect('/list-produsen')
+  const openAdminFor = session.role === 'superadmin' && single(params.tambah) === 'admin' ? (single(params.produsen) ?? '') : null
   const tabs = TABS_BY_ROLE[session.role]
   const initialTab = tabs.find(tab => tab === requested) ?? 'users'
   const [users, producers, stations] = await Promise.all([
@@ -40,6 +45,7 @@ export default async function ManagementPage({ searchParams }: { searchParams: P
         producers={producers}
         stations={stations}
         initialTab={initialTab}
+        openAdminFor={openAdminFor}
       />
     </WorkspaceShell>
   )
