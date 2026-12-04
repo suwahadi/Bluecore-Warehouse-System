@@ -472,3 +472,23 @@ export const shipmentDelivered = z.strictObject({ shipment: shipmentRowView, del
 export const shipmentCancelled = z.strictObject({ outcome: z.enum(['cancelled', 'unvalidated']), shipment: shipmentRowView })
 
 export const shipmentReprinted = z.strictObject({ sheet: shipmentSheetView })
+
+const cartonCount = z.int().min(0)
+
+export const monitorEnvelope = z.strictObject({
+  producer: z.string(),
+  stats: z.strictObject({
+    target: cartonCount,
+    targetDone: cartonCount,
+    targetBatch: cartonCount,
+    produksiPo: cartonCount,
+    packedToday: cartonCount,
+    ready: cartonCount,
+    packing: cartonCount,
+    siapJalan: cartonCount,
+    toShip: cartonCount,
+    backlog: cartonCount,
+    readyToday: cartonCount,
+  }),
+  at: timestamp,
+})

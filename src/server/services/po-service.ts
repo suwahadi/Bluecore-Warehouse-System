@@ -9,7 +9,7 @@ import type { WeightCheckKind } from '@/domain/packing/weight'
 import type { CartonStatusKey } from '@/domain/packing/next-carton'
 import type { Lot, PeerLot } from '@/domain/po/lots'
 import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
-import { cartonStatusLabel, internalStatus, isLate, poChanges, shownStatus, type CartonStatusLabel, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
+import { cartonStatusLabel, internalStatus, isLate, poChanges, shownStatus, type CartonStatusLabel, type InternalStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
 import { isRawMaterial } from '@/domain/sources/master-po'
 import type { StoredOrder } from '@/domain/sources/types'
 import { orderKey } from '@/domain/sources/versions'
@@ -110,6 +110,7 @@ export type PoState = {
   problems: string[]
   changes: string[]
   printed: number
+  internal: InternalStatus
   item: Omit<PoListItem, 'reprintOk'>
 }
 
@@ -273,7 +274,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
       late: isLate(row.deadline, internal, today),
       producing: internal === 'Berjalan',
     }
-    return [{ row, producer, job, current, totals, problems, changes, printed, item }]
+    return [{ row, producer, job, current, totals, problems, changes, printed, internal, item }]
   })
 }
 

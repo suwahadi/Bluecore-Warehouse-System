@@ -24,6 +24,7 @@ import { POST as packingCloseRoute } from '@/app/api/v1/packing/cartons/[id]/clo
 import { POST as unpackRoute } from '@/app/api/v1/packing/cartons/[id]/unpack/route'
 import { GET as senderRoute, PUT as senderUpdateRoute } from '@/app/api/v1/producers/[id]/shipping-contact/route'
 import { GET as recipientRoute, PUT as recipientUpdateRoute } from '@/app/api/v1/shipping/recipient/route'
+import { GET as monitorRoute } from '@/app/api/v1/monitor/route'
 import { GET as shipmentsRoute, POST as shipmentPrintRoute } from '@/app/api/v1/shipments/route'
 import { GET as shipmentDetailRoute } from '@/app/api/v1/shipments/[id]/route'
 import { POST as deliverRoute } from '@/app/api/v1/shipments/[id]/deliver/route'
@@ -177,6 +178,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   assert.equal(repackClose.status, 200, await repackClose.clone().text())
   const printedShipment = (await conforms(shipmentPrintRoute, await call(shipmentPrintRoute, { method: 'POST', cookie: producerAdmin, body: { poIds: [probiomax.id], note: 'Uji kontrak' } }))).shipment
   await conforms(shipmentsRoute, await call(shipmentsRoute, { cookie }))
+  await conforms(monitorRoute, await call(monitorRoute, { cookie: producerAdmin }))
   const shipmentView = (await conforms(shipmentDetailRoute, await call(shipmentDetailRoute, { cookie: producerAdmin, params: { id: printedShipment.id } }))).shipment as { version: number; pos: Array<{ cartons: Array<{ id: string }> }> }
   const deliveredShipment = (
     await conforms(
@@ -199,7 +201,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 66)
+  assert.equal(covered.size, 67)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {

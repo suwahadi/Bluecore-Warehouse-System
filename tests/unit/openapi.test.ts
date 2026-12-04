@@ -16,7 +16,7 @@ test('docs/api-v1.yaml sama dengan kontrak yang dibuat dari kode (jalankan npm r
 
 test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', async () => {
   const routes = await loadApiRoutes(APP_DIR)
-  assert.equal(routes.length, 66)
+  assert.equal(routes.length, 67)
   for (const route of routes) {
     const label = `${route.method} ${route.path}`
     assert.ok(route.handler.doc.summary.length > 5, label)

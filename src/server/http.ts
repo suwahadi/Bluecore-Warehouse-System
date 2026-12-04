@@ -28,7 +28,7 @@ type HandlerInput<TBody, TQuery, TAccess extends Access, TForm> = {
 }
 
 export type RouteDoc = {
-  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Pengiriman' | 'Audit' | 'Sistem'
+  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Pengiriman' | 'Monitor' | 'Audit' | 'Sistem'
   summary: string
   description?: string
   success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' | 'file' }

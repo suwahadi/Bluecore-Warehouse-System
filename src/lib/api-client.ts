@@ -24,9 +24,9 @@ export const apiSendForm = async (path: string, form: FormData): Promise<ApiResu
   }
 }
 
-export const apiGet = async (path: string): Promise<ApiResult> => {
+export const apiGet = async (path: string, signal?: AbortSignal): Promise<ApiResult> => {
   try {
-    const response = await fetch(path)
+    const response = await fetch(path, { signal })
     return { ok: response.ok, status: response.status, data: await response.json().catch(() => null) }
   } catch {
     return { ok: false, status: 0, data: null }
