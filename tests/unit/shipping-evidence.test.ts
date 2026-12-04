@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { evidenceKind, evidenceProblem } from '@/domain/shipping/evidence'
+import { EVIDENCE_LIMITS, evidenceKind, evidenceProblem, pickEvidence } from '@/domain/shipping/evidence'
 
 const bytes = (...values: number[]) => new Uint8Array(values)
 const PDF = new TextEncoder().encode('%PDF-1.7\n')
@@ -27,4 +27,20 @@ test('pesan file: wajib, paling banyak 5, 10 MB per file, dan jenis per nama', (
   const exact = new Uint8Array(10 * 1024 * 1024)
   exact.set(PDF)
   assert.equal(evidenceProblem([{ name: 'pas.pdf', bytes: exact }]), null)
+})
+
+const picked = (name: string, size: number) => ({ name, size })
+
+test('file di atas 10 MB ditolak di browser sebelum diunggah, dengan pesan yang sama seperti server', () => {
+  const result = pickEvidence([picked('hal-1.jpg', 1024)], [picked('scan besar.pdf', EVIDENCE_LIMITS.maxFileBytes + 1), picked('hal-2.jpg', 2048)])
+  assert.deepEqual(result.files.map(file => file.name), ['hal-1.jpg', 'hal-2.jpg'])
+  assert.equal(result.error, 'File scan besar.pdf terlalu besar. Paling besar 10 MB.')
+  assert.equal(evidenceProblem([{ name: 'scan besar.pdf', bytes: new Uint8Array(EVIDENCE_LIMITS.maxFileBytes + 1) }]), result.error)
+})
+
+test('pilihan file berhenti di 5 file dan file tepat 10 MB masih diterima', () => {
+  const result = pickEvidence([picked('a.pdf', 1), picked('b.pdf', 1), picked('c.pdf', 1), picked('d.pdf', 1)], [picked('e.pdf', EVIDENCE_LIMITS.maxFileBytes), picked('f.pdf', 1)])
+  assert.deepEqual(result.files.map(file => file.name), ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf'])
+  assert.equal(result.error, 'Paling banyak 5 file.')
+  assert.deepEqual(pickEvidence([], [picked('a.pdf', 1)]), { files: [picked('a.pdf', 1)], error: '' })
 })

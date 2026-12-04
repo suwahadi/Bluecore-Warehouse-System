@@ -112,6 +112,7 @@
   --card: #223546;
   --primary: #195c99;
   --muted: #aaaeb2;
+  --muted-foreground: var(--muted);
   --subtle: #304557;
   --border: #42586d;
 }
@@ -122,6 +123,7 @@
   --card: #0e0f0f;
   --primary: #024078;
   --muted: #e2e3e5;
+  --muted-foreground: var(--muted);
   --subtle: #1c1e1f;
   --border: #e2e3e5;
 }

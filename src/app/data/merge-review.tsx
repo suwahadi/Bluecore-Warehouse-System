@@ -1,7 +1,8 @@
 'use client'
 
+import { memo } from 'react'
 import type { TabReport } from '@/domain/sources/master-po'
-import type { MergeView } from '@/domain/sources/po-merge'
+import type { MergeConflictView, MergeView } from '@/domain/sources/po-merge'
 import type { ImportReview } from '@/server/services/data-source-service'
 import { SaveProblems } from './import-review'
 
@@ -12,6 +13,7 @@ type MergeReviewProps = {
   replace: ReadonlySet<string>
   busy: boolean
   onReplace: (next: ReadonlySet<string>) => void
+  onChoose: (key: string, replaced: boolean) => void
   onCancel: () => void
   onContinue: () => void
 }
@@ -20,15 +22,60 @@ export const tabsText = (tabs: TabReport): string => tabs.read.map(tab => `${tab
 
 export const chosenKeys = (merge: MergeView, replace: ReadonlySet<string>): string[] => merge.conflicts.filter(conflict => conflict.locked === null && replace.has(conflict.key)).map(conflict => conflict.key)
 
-export function MergeReview({ review, replace, busy, onReplace, onCancel, onContinue }: MergeReviewProps) {
+export const withChoice = (replace: ReadonlySet<string>, key: string, replaced: boolean): ReadonlySet<string> => {
+  if (replace.has(key) === replaced) return replace
+  const next = new Set(replace)
+  if (replaced) next.add(key)
+  else next.delete(key)
+  return next
+}
+
+type ConflictRowProps = { conflict: MergeConflictView; index: number; replaced: boolean; busy: boolean; onChoose: (key: string, replaced: boolean) => void }
+
+const ConflictRow = memo(function ConflictRow({ conflict, index, replaced, busy, onChoose }: ConflictRowProps) {
+  return (
+    <tr>
+      <th scope="row">{conflict.number}</th>
+      <td>
+        {conflict.changes.map(change => (
+          <small key={change.label}>
+            {change.label}: {change.before} → {change.after}
+          </small>
+        ))}
+        {conflict.locked && (
+          <small className="ds-merge-lock" id={`kunci-${index}`}>
+            {conflict.locked}
+          </small>
+        )}
+        {conflict.notes.map(note => (
+          <small key={note}>{note}</small>
+        ))}
+      </td>
+      <td>
+        <div role="radiogroup" aria-label={`Pilihan ${conflict.number}`}>
+          <label>
+            <input
+              type="radio"
+              name={`m-${index}`}
+              checked={replaced}
+              disabled={busy || conflict.locked !== null}
+              aria-describedby={conflict.locked ? `kunci-${index}` : undefined}
+              onChange={() => onChoose(conflict.key, true)}
+            />{' '}
+            Ganti
+          </label>
+          <label>
+            <input type="radio" name={`m-${index}`} checked={!replaced} disabled={busy} onChange={() => onChoose(conflict.key, false)} /> Abaikan
+          </label>
+        </div>
+      </td>
+    </tr>
+  )
+})
+
+export function MergeReview({ review, replace, busy, onReplace, onChoose, onCancel, onContinue }: MergeReviewProps) {
   const { merge } = review
   const chosen = chosenKeys(merge, replace).length
-  const choose = (key: string, replaced: boolean) => {
-    const next = new Set(replace)
-    if (replaced) next.add(key)
-    else next.delete(key)
-    onReplace(next)
-  }
   return (
     <section className="ds-merge">
       <h3>Impor Master PO: menambah PO</h3>
@@ -69,47 +116,9 @@ export function MergeReview({ review, replace, busy, onReplace, onCancel, onCont
                 </tr>
               </thead>
               <tbody>
-                {merge.conflicts.map((conflict, index) => {
-                  const replaced = conflict.locked === null && replace.has(conflict.key)
-                  return (
-                    <tr key={conflict.key}>
-                      <th scope="row">{conflict.number}</th>
-                      <td>
-                        {conflict.changes.map(change => (
-                          <small key={change.label}>
-                            {change.label}: {change.before} → {change.after}
-                          </small>
-                        ))}
-                        {conflict.locked && (
-                          <small className="ds-merge-lock" id={`kunci-${index}`}>
-                            {conflict.locked}
-                          </small>
-                        )}
-                        {conflict.notes.map(note => (
-                          <small key={note}>{note}</small>
-                        ))}
-                      </td>
-                      <td>
-                        <div role="radiogroup" aria-label={`Pilihan ${conflict.number}`}>
-                          <label>
-                            <input
-                              type="radio"
-                              name={`m-${index}`}
-                              checked={replaced}
-                              disabled={busy || conflict.locked !== null}
-                              aria-describedby={conflict.locked ? `kunci-${index}` : undefined}
-                              onChange={() => choose(conflict.key, true)}
-                            />{' '}
-                            Ganti
-                          </label>
-                          <label>
-                            <input type="radio" name={`m-${index}`} checked={!replaced} disabled={busy} onChange={() => choose(conflict.key, false)} /> Abaikan
-                          </label>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {merge.conflicts.map((conflict, index) => (
+                  <ConflictRow key={conflict.key} conflict={conflict} index={index} replaced={conflict.locked === null && replace.has(conflict.key)} busy={busy} onChoose={onChoose} />
+                ))}
               </tbody>
             </table>
           </div>

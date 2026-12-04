@@ -27,3 +27,23 @@ test('multipart: bukan multipart ditolak 415, terlalu besar ditolak 413', async 
   form.append('files', new File([new Uint8Array(4096)], 'besar.pdf'))
   await assert.rejects(readMultipartForm(formRequest(form), 1024), (error: AppError) => error.code === 'PAYLOAD_TOO_LARGE')
 })
+
+test('multipart: body yang tiba dalam beberapa potong disusun utuh', async () => {
+  const form = new FormData()
+  form.append('files', new File([new Uint8Array([10, 20, 30, 40, 50, 60, 70])], 'hal 1.jpg'))
+  form.append('note', 'diterima lengkap')
+  const source = new Request('http://localhost/api/v1/x', { method: 'POST', body: form })
+  const whole = new Uint8Array(await source.arrayBuffer())
+  const pieces = [whole.slice(0, 5), whole.slice(5, 60), whole.slice(60)]
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const piece of pieces) controller.enqueue(piece)
+      controller.close()
+    },
+  })
+  const streamed: RequestInit & { duplex: 'half' } = { method: 'POST', body, headers: { 'content-type': source.headers.get('content-type') ?? '' }, duplex: 'half' }
+  const request = new Request('http://localhost/api/v1/x', streamed)
+  const parsed = await readMultipartForm(request, 4096)
+  assert.deepEqual([...(parsed.files[0]?.bytes ?? [])], [10, 20, 30, 40, 50, 60, 70])
+  assert.deepEqual(parsed.fields, { note: 'diterima lengkap' })
+})

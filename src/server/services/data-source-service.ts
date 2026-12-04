@@ -7,7 +7,7 @@ import { parseEan13 } from '@/domain/sources/ean'
 import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
 import { parseKode } from '@/domain/sources/kode'
 import { parseMasterPo, type MasterPoParse, type TabReport } from '@/domain/sources/master-po'
-import { applyMasterPoPlan, conflictOutcome, FIELD_LABEL, NOTHING_CHOSEN, planMasterPo, type ComparedField, type ConflictOutcome, type MergeView } from '@/domain/sources/po-merge'
+import { applyMasterPoPlan, conflictOutcome, FIELD_LABEL, mergeAudit, NOTHING_CHOSEN, planMasterPo, type ComparedField, type ConflictOutcome, type MergeView } from '@/domain/sources/po-merge'
 import type { ParseResult, SourceOrder, StoredOrder } from '@/domain/sources/types'
 import {
   diffRows,
@@ -147,7 +147,7 @@ const parseFor = (source: Exclude<SourceKind, 'po'>, file: { name: string; bytes
   return parseKarton03b(workbook)
 }
 
-type Evaluation = { content: unknown; diff: ReturnType<typeof diffRows>; problems: string[]; warnings: string[] }
+type Evaluation = { content: unknown; diff: ReturnType<typeof diffRows>; problems: string[]; warnings: string[]; derived: DerivedOrder[] }
 
 const LISTED_ORDERS = 10
 
@@ -184,6 +184,7 @@ const evaluate = (source: SourceKind, current: ActiveContents, nextContent: unkn
       ...newlyAffectedOrders(derivedBefore.orders, derivedAfter.orders),
       ...locks.warnings,
     ],
+    derived: derivedAfter.orders,
   }
 }
 
@@ -240,11 +241,9 @@ const checkMasterPo = async (parsed: MasterPoParse, current: ActiveContents, pro
   const replacedAll = applyMasterPoPlan(orders, fileOrders, new Set(plan.conflicts.map(conflict => conflict.key)))
   const locks = await loadLocks(db())
   const evaluation = evaluate('po', current, { orders: kept }, producerList, locks)
-  const sources = contentsOf(current)
-  const keptDerived = deriveMaster(activeSources({ ...sources, po: { orders: kept } }), producerList).orders
-  const replacedDerived = deriveMaster(activeSources({ ...sources, po: { orders: replacedAll } }), producerList).orders
+  const replacedDerived = deriveMaster(activeSources({ ...contentsOf(current), po: { orders: replacedAll } }), producerList).orders
   const outcomes = new Map(
-    keptDerived.flatMap((order, index) => {
+    evaluation.derived.flatMap((order, index) => {
       const replaced = replacedDerived[index]
       return replaced ? [[orderKey(order), conflictOutcome(order, replaced, locks.get(orderKey(order)))] as const] : []
     }),
@@ -407,19 +406,14 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
   )
 }
 
-const chosenMasterPo = (orders: StoredOrder[], fileOrders: SourceOrder[], replace: string[]) => {
+const chosenMasterPo = (orders: StoredOrder[], fileOrders: SourceOrder[], replace: string[], fileSha256: string) => {
   const plan = planMasterPo(orders, fileOrders)
   const conflictKeys = new Set(plan.conflicts.map(conflict => conflict.key))
   if (replace.some(key => !conflictKeys.has(key))) throw new AppError('VALIDATION_FAILED', { message: 'Pilihan Ganti tidak cocok dengan hasil periksa. Tutup, lalu periksa lagi.' })
   const chosen = new Set(replace)
   if (plan.added.length === 0 && chosen.size === 0) throw new AppError('VALIDATION_FAILED', { message: NOTHING_CHOSEN })
   const content = { orders: applyMasterPoPlan(orders, fileOrders, chosen) }
-  const replacedNumbers = plan.conflicts.filter(conflict => chosen.has(conflict.key)).map(conflict => conflict.number)
-  return {
-    content,
-    sha256: contentHash(content),
-    audit: { added: plan.added.length, same: plan.same, replaced: replacedNumbers.length, ignored: plan.conflicts.length - replacedNumbers.length, replacedNumbers },
-  }
+  return { content, sha256: contentHash(content), audit: { ...mergeAudit(plan, chosen), fileSha256 } }
 }
 
 export const applyImport = async (ctx: AuthContext, source: SourceKind, importId: string, choice: ImportChoice, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
@@ -431,16 +425,17 @@ export const applyImport = async (ctx: AuthContext, source: SourceKind, importId
       .from(dataImports)
       .where(and(eq(dataImports.id, importId), eq(dataImports.source, source)))
       .for('update')
-    if (!pending || pending.expiresAt.getTime() <= now.getTime()) throw new AppError('VALIDATION_FAILED', { message: 'Hasil periksa sudah kedaluwarsa. Unggah file lagi.' })
+    const review = pending?.review as StoredReview | undefined
+    const beforeMergeRules = source === 'po' && review !== undefined && !('merge' in review)
+    if (!pending || !review || beforeMergeRules || pending.expiresAt.getTime() <= now.getTime()) throw new AppError('VALIDATION_FAILED', { message: 'Hasil periksa sudah kedaluwarsa. Unggah file lagi.' })
     requireStepUp(ctx, now)
-    const review = pending.review as StoredReview
     if (review.problems.length > 0) throw new AppError('VALIDATION_FAILED', { message: 'Belum bisa disimpan.' })
     const activeVersionId = await lockActive(tx, source, now)
     if (activeVersionId !== pending.baseVersionId) throw new AppError('VERSION_CONFLICT', { message: 'Sumber ini baru diubah. Tutup, lalu periksa lagi.' })
     const current = await activeContents(tx)
     const version =
       source === 'po'
-        ? chosenMasterPo(current.po?.content.orders ?? [], (pending.content as SourceContent['po']).orders, replace)
+        ? chosenMasterPo(current.po?.content.orders ?? [], (pending.content as SourceContent['po']).orders, replace, pending.sha256)
         : { content: pending.content, sha256: pending.sha256, audit: {} }
     const evaluation = evaluate(source, current, version.content, await deriveProducers(tx), await loadLocks(tx))
     const [problem] = evaluation.problems

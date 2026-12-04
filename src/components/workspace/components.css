@@ -86,6 +86,7 @@ html body .page-heading h1{font-family:var(--font-serif)!important;letter-spacin
 html body .page-crumbs{color:var(--muted);flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;font-weight:600;display:flex;margin:0 0 8px!important}
 html body .page-crumbs a{color:var(--primary);text-decoration:none}
 html body .page-crumbs a:hover{text-decoration:underline}
+:is([data-theme=dark],[data-theme=contrast]) .page-crumbs a{color:#8fc3f3}
 html body .page-crumbs [aria-current=page]{color:var(--foreground)}
 html body .workspace-main .page-heading{align-items:flex-end!important;margin-bottom:24px!important}
 html body .workspace-main .page-heading p{color:var(--muted)!important;margin-top:8px!important;font-size:14px!important;line-height:20px!important}

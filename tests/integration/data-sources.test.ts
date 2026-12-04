@@ -74,7 +74,7 @@ test('Master PO tersimpan dan dicocokkan, impor identik ditahan, perubahan deadl
   assert.equal(await auditCount('data_source.imported'), 4)
 })
 
-test('Master PO: file yang sama persis tetap ditolak walau versi aktif menyimpan PO yang tidak ada di file', async () => {
+test('Master PO: file yang isinya sudah ada semua tidak bisa disimpan karena tidak ada PO baru atau perubahan yang dipilih, walau versi aktif menyimpan PO yang tidak ada di file', async () => {
   const ctx = await superadmin()
   await createProducer('CNTG', 'Cantiga')
   await importAndApply(ctx, 'po', masterPoFile())

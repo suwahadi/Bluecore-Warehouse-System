@@ -12,12 +12,23 @@ const SIGNATURES: ReadonlyArray<[EvidenceKind, readonly number[]]> = [
 
 export const evidenceKind = (bytes: Uint8Array): EvidenceKind | null => SIGNATURES.find(([, signature]) => signature.every((value, at) => bytes[at] === value))?.[0] ?? null
 
+const tooLarge = (name: string): string => `File ${name} terlalu besar. Paling besar 10 MB.`
+
+const tooMany = `Paling banyak ${EVIDENCE_LIMITS.maxFiles} file.`
+
 export const evidenceProblem = (files: ReadonlyArray<{ name: string; bytes: Uint8Array }>): string | null => {
   if (files.length === 0) return 'Pilih file surat jalan bertanda tangan.'
-  if (files.length > EVIDENCE_LIMITS.maxFiles) return `Paling banyak ${EVIDENCE_LIMITS.maxFiles} file.`
+  if (files.length > EVIDENCE_LIMITS.maxFiles) return tooMany
   for (const file of files) {
-    if (file.bytes.byteLength > EVIDENCE_LIMITS.maxFileBytes) return `File ${file.name} terlalu besar. Paling besar 10 MB.`
+    if (file.bytes.byteLength > EVIDENCE_LIMITS.maxFileBytes) return tooLarge(file.name)
     if (!evidenceKind(file.bytes)) return `${file.name}: hanya PDF atau foto (PNG/JPG) yang bisa disimpan.`
   }
   return null
+}
+
+export const pickEvidence = <T extends { name: string; size: number }>(current: readonly T[], picked: readonly T[]): { files: T[]; error: string } => {
+  const oversized = picked.find(file => file.size > EVIDENCE_LIMITS.maxFileBytes)
+  const next = [...current, ...picked.filter(file => file.size <= EVIDENCE_LIMITS.maxFileBytes)]
+  const error = oversized ? tooLarge(oversized.name) : next.length > EVIDENCE_LIMITS.maxFiles ? tooMany : ''
+  return { files: next.slice(0, EVIDENCE_LIMITS.maxFiles), error }
 }

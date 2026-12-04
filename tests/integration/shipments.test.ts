@@ -78,6 +78,10 @@ test('cetak ditolak berurutan', async () => {
   await setContacts(cantigaId)
   await assert.rejects(printShipment(admin, { poIds: [], note: null }, meta, PACKING_NOW), { message: 'Pilih PO yang siap kirim.' })
   await db().update(purchaseOrders).set({ issued: '2026-11-20' }).where(eq(purchaseOrders.id, po2.id))
+  const otherId = await createProducer('LAIN', 'Produsen Lain')
+  await db().update(purchaseOrders).set({ producerId: otherId }).where(eq(purchaseOrders.id, po2.id))
+  await assert.rejects(printShipment(admin, { poIds: [po.id, po2.id], note: null }, meta, PACKING_NOW), { message: 'Satu surat jalan untuk satu produsen.' })
+  await db().update(purchaseOrders).set({ producerId: cantigaId }).where(eq(purchaseOrders.id, po2.id))
   await assert.rejects(printShipment(admin, { poIds: [po.id, po2.id], note: null }, meta, PACKING_NOW), { message: 'Pilih PO dari satu batch.' })
 })
 

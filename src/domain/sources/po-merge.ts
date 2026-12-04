@@ -77,6 +77,21 @@ export const applyMasterPoPlan = (current: StoredOrder[], incoming: SourceOrder[
   return [...updated, ...added]
 }
 
+export const AUDIT_LISTED_NUMBERS = 500
+
+export type MergeAudit = { added: number; same: number; replaced: number; ignored: number; replacedNumbers: string[] }
+
+export const mergeAudit = (plan: MasterPoPlan, chosen: ReadonlySet<string>): MergeAudit => {
+  const replacedNumbers = plan.conflicts.filter(conflict => chosen.has(conflict.key)).map(conflict => conflict.number)
+  return {
+    added: plan.added.length,
+    same: plan.same,
+    replaced: replacedNumbers.length,
+    ignored: plan.conflicts.length - replacedNumbers.length,
+    replacedNumbers: replacedNumbers.slice(0, AUDIT_LISTED_NUMBERS),
+  }
+}
+
 export type ConflictOutcome = { locked: string | null; notes: string[] }
 
 const PREPARED_NOTE = 'Tanggal produksi sudah diisi admin. Bila diganti, PO menjadi Perlu review sampai BN dan ED disimpan ulang.'

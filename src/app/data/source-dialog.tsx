@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useRef, useState, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, FileUp, History, ShieldCheck, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,7 +13,7 @@ import { formatDateTime } from '@/lib/format'
 import type { HistoryEntry, ImportReview, RestorePreview, SourceSummary, VersionView } from '@/server/services/data-source-service'
 import { confirmAndSave } from '@/lib/confirm-save'
 import { ConfirmForm, ReviewDiffs } from './import-review'
-import { chosenKeys, MergeReview, tabsText, type MergeReviewData } from './merge-review'
+import { chosenKeys, MergeReview, tabsText, withChoice, type MergeReviewData } from './merge-review'
 
 type SourceDialogProps = { source: SourceSummary; versions: VersionView[]; history: HistoryEntry[]; onClose: () => void }
 
@@ -67,6 +67,8 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     const review: ImportReview = result.data.review
     setView(review.merge ? { kind: 'merge', review: { ...review, merge: review.merge }, replace: new Set() } : { kind: 'review', review })
   }
+
+  const chooseConflict = useCallback((key: string, replaced: boolean) => setView(current => (current.kind === 'merge' ? { ...current, replace: withChoice(current.replace, key, replaced) } : current)), [])
 
   const toMerge = (review: MergeReviewData, replace: ReadonlySet<string>) => {
     setView({ kind: 'merge', review, replace })
@@ -226,7 +228,7 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
             </>
           )}
           {view.kind === 'merge' && (
-            <MergeReview review={view.review} replace={view.replace} busy={busy} onReplace={replace => setView({ ...view, replace })} onCancel={back} onContinue={() => setView({ kind: 'confirm', review: view.review, replace: view.replace })} />
+            <MergeReview review={view.review} replace={view.replace} busy={busy} onReplace={replace => setView({ ...view, replace })} onChoose={chooseConflict} onCancel={back} onContinue={() => setView({ kind: 'confirm', review: view.review, replace: view.replace })} />
           )}
           {view.kind === 'confirm' && confirmation && (
             <ConfirmForm

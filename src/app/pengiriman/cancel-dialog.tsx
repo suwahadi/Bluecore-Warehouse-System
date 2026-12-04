@@ -12,6 +12,8 @@ export const cancelDescription = (row: ShipmentRow): string =>
     ? `${row.number}. Validasi dibatalkan: kardus yang tercatat Terkirim kembali Siap jalan di surat jalan ini, lalu bisa di-Update ulang atau dibatalkan. File bukti tetap tersimpan.`
     : `${row.number}. Kardus di surat jalan ini kembali ke Selesai packing dan bisa masuk surat jalan baru. Nomor surat jalan tetap tersimpan di riwayat.`
 
+export const cancelReady = (reason: string, password: string): boolean => reason.trim().length >= 3 && password.length > 0
+
 type CancelDialogProps = { row: ShipmentRow; username: string; onClose: () => void; onDone: (message: string) => void; onSessionLost: () => void }
 
 export function CancelDialog({ row, username, onClose, onDone, onSessionLost }: CancelDialogProps) {
@@ -19,7 +21,7 @@ export function CancelDialog({ row, username, onClose, onDone, onSessionLost }: 
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ready = reason.trim().length > 0 && password.length > 0
+  const ready = cancelReady(reason, password)
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()

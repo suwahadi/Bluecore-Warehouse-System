@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MergeReview, type MergeReviewData } from '@/app/data/merge-review'
+import { MergeReview, withChoice, type MergeReviewData } from '@/app/data/merge-review'
 
 const CASE_PROBLEM = 'Nomor PO.001/cntg/FLEXO/2026 sudah ada sebagai PO.001/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.'
 
@@ -28,7 +28,7 @@ const review = (problems: string[]): MergeReviewData => ({
 })
 
 const render = (problems: string[]): string =>
-  renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), busy: false, onReplace: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
+  renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), busy: false, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
 
 test('layar gabung langsung menampilkan masalah yang membuat impor belum bisa disimpan', () => {
   const markup = render([CASE_PROBLEM])
@@ -39,3 +39,19 @@ test('layar gabung langsung menampilkan masalah yang membuat impor belum bisa di
 test('layar gabung tanpa masalah tidak menampilkan blok galat', () => {
   assert.ok(!render([]).includes('role="alert"'))
 })
+
+test('pilihan Ganti per PO menghasilkan himpunan baru tanpa mengubah yang lama, dan tetap sama bila tidak berubah', () => {
+  const before = new Set(['k1'])
+  const added = withChoice(before, 'k2', true)
+  assert.deepEqual([...added].sort(), ['k1', 'k2'])
+  assert.deepEqual([...before], ['k1'])
+  assert.deepEqual([...withChoice(added, 'k1', false)], ['k2'])
+  assert.equal(withChoice(before, 'k1', true), before)
+  assert.equal(withChoice(before, 'k9', false), before)
+})
+
+test('baris layar gabung menandai Ganti untuk PO yang dipilih', () => {
+  const markup = renderToStaticMarkup(createElement(MergeReview, { review: review([]), replace: new Set(['k1']), busy: false, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
+  assert.match(markup, /<input type="radio" name="m-0" checked=""\/> Ganti/)
+})
+

@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import type { Role } from '@/domain/roles'
 import { senderName, type Recipient } from '@/domain/shipping/sheet'
 import { apiGet, apiSend, errorMessageOf } from '@/lib/api-client'
+import { createLatestGate } from '@/lib/latest-gate'
 import { confirmAndSave } from '@/lib/confirm-save'
 import type { RecipientView, SenderView } from '@/server/services/shipping-contact-service'
 
@@ -157,13 +158,16 @@ export function ContactPanel({ role, username, sender, recipient, producers, onS
   const [target, setTarget] = useState<EditTarget | null>(null)
   const [picked, setPicked] = useState('')
   const [error, setError] = useState('')
+  const [pickGate] = useState(createLatestGate)
 
   const pickProducer = async (id: string) => {
+    const isLatest = pickGate.begin()
     setPicked(id)
     setTarget(null)
     setError('')
     if (!id) return
     const result = await apiGet(`/api/v1/producers/${id}/shipping-contact`)
+    if (!isLatest()) return
     if (result.status === 401) return onSessionLost()
     if (!result.ok) return setError(errorMessageOf(result))
     setTarget(senderTarget(result.data.sender))
@@ -185,6 +189,7 @@ export function ContactPanel({ role, username, sender, recipient, producers, onS
     ) : undefined
 
   const close = () => {
+    pickGate.cancel()
     setTarget(null)
     setPicked('')
   }
@@ -199,8 +204,13 @@ export function ContactPanel({ role, username, sender, recipient, producers, onS
         sender={sender}
         recipient={recipient.recipient}
         picker={picker}
-        onEditSender={() => sender && setTarget(senderTarget(sender))}
+        onEditSender={() => {
+          if (!sender) return
+          pickGate.cancel()
+          setTarget(senderTarget(sender))
+        }}
         onEditRecipient={() => {
+          pickGate.cancel()
           setPicked('')
           setTarget({ kind: 'recipient', version: recipient.version, values: recipient.recipient ?? { name: '', contact: '', address: '', phone: '' } })
         }}

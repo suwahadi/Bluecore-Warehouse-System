@@ -27,14 +27,29 @@ const codeIndex = (codes: ProductCode[]): Map<string, string | null> => {
   return index
 }
 
-const findProduct = (order: StoredOrder, products: DerivedProduct[]): DerivedProduct | null => {
-  const chosen = order.ean13 ? products.find(product => product.ean13 === order.ean13) : undefined
+type ProductIndex = { byEan: ReadonlyMap<string, DerivedProduct>; bySize: ReadonlyMap<string, DerivedProduct[]> }
+
+const indexProducts = (products: DerivedProduct[]): ProductIndex => {
+  const byEan = new Map<string, DerivedProduct>()
+  const bySize = new Map<string, DerivedProduct[]>()
+  for (const product of products) {
+    if (product.ean13 && !byEan.has(product.ean13)) byEan.set(product.ean13, product)
+    const size = normalizeSize(product.size)
+    const group = bySize.get(size)
+    if (group) group.push(product)
+    else bySize.set(size, [product])
+  }
+  return { byEan, bySize }
+}
+
+const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | null => {
+  const chosen = order.ean13 ? index.byEan.get(order.ean13) : undefined
   if (chosen) return chosen
   const ean = ean13From(order.sku)
-  const byEan = ean ? products.find(product => product.ean13 === ean) : undefined
+  const byEan = ean ? index.byEan.get(ean) : undefined
   if (byEan) return byEan
   const size = normalizeSize(order.variant)
-  const sameSize = products.filter(product => normalizeSize(product.size) === size)
+  const sameSize = index.bySize.get(size) ?? []
   const sku = order.sku.trim().toUpperCase()
   if (sku) {
     const firstToken = sku.split(/\s+/)[0]
@@ -76,8 +91,9 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
 
   const producerById = new Map(producers.map(producer => [producer.id, producer]))
   const boxMismatches: string[] = []
+  const productIndex = indexProducts(products)
   const orders: DerivedOrder[] = sources.orders.map(order => {
-    const product = findProduct(order, products)
+    const product = findProduct(order, productIndex)
     const issues: string[] = []
     if (!product || product.code === null) issues.push('Produk belum cocok dengan master')
     else if (!product.carton) issues.push('Isi per kardus belum ada di 03B')

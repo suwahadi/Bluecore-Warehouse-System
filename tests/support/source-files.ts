@@ -21,14 +21,14 @@ const PO_HEADER: FixtureCell[] = [
   'Ukuran Kardus',
 ]
 
-export type FixtureOrder = { no: number; number: string; deadline: number; product: string; variant: string; qty: number; sku?: string }
+export type FixtureOrder = { no: number; number: string; deadline: number; product: string; variant: string; qty: number; sku?: string; issued?: number }
 
 export const CANTIGA_ORDERS: FixtureOrder[] = [
   { no: 1, number: 'PO.001/CNTG/FLEXO/2026', deadline: 46346, product: 'Probiomax', variant: '500 ml', qty: 375 },
   { no: 2, number: 'PO.002/CNTG/FLEXO/2026', deadline: 46346, product: 'Maxicure', variant: '500 ml', qty: 75 },
 ]
 
-const poRow = (order: FixtureOrder): FixtureCell[] => [order.no, order.number, null, 46343, order.deadline, order.product, order.variant, order.sku ?? null, PRICE, order.qty, PRICE, 15, 25, 'L (36 x 21.5 x 20 cm)']
+const poRow = (order: FixtureOrder): FixtureCell[] => [order.no, order.number, null, order.issued ?? 46343, order.deadline, order.product, order.variant, order.sku ?? null, PRICE, order.qty, PRICE, 15, 25, 'L (36 x 21.5 x 20 cm)']
 
 export const masterPoFile = (orders: FixtureOrder[] = CANTIGA_ORDERS, name = 'MASTER PO.xlsm', otherTabs: Record<string, FixtureOrder[]> = {}): SourceFile => ({
   name,

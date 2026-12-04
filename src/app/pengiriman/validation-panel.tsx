@@ -3,7 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { FileCheck2, Upload, X } from 'lucide-react'
 import type { Role } from '@/domain/roles'
-import { EVIDENCE_LIMITS } from '@/domain/shipping/evidence'
+import { pickEvidence } from '@/domain/shipping/evidence'
 import { deliveredMessage, type ShipmentDetail, type ShipmentRow } from '@/domain/shipping/shipment'
 import { apiGet, apiSendForm, errorMessageOf } from '@/lib/api-client'
 import { formatDeliveryTime, formatFileSize } from '@/lib/format'
@@ -17,6 +17,11 @@ const lastText = (last: { at: string; by: string } | null): string => (last ? `T
 
 type Loaded = { detail: ShipmentDetail; checked: Set<string> }
 
+export const readyRowOf = (rows: readonly ShipmentRow[], selectedId: string): ShipmentRow | null => rows.find(row => row.id === selectedId && row.status === 'siap_jalan') ?? null
+
+export const freshDetail = <T extends { detail: { id: string; version: number } }>(loaded: T | null, row: ShipmentRow | null): T | null =>
+  loaded && row && loaded.detail.id === row.id && loaded.detail.version === row.version ? loaded : null
+
 type ValidationPanelProps = {
   role: Role
   rows: ShipmentRow[]
@@ -25,32 +30,42 @@ type ValidationPanelProps = {
   onSelect: (id: string) => void
   onDelivered: (message: string) => void
   onSessionLost: () => void
+  onStale: () => void
 }
 
-function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered, onSessionLost }: Omit<ValidationPanelProps, 'role'>) {
+function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered, onSessionLost, onStale }: Omit<ValidationPanelProps, 'role'>) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errorFor, setErrorFor] = useState('')
   const ready = rows.filter(row => row.status === 'siap_jalan')
-  const current = loaded && loaded.detail.id === selectedId ? loaded : null
+  const selected = readyRowOf(rows, selectedId)
+  const activeId = selected?.id ?? ''
+  const activeVersion = selected?.version ?? 0
+  const current = freshDetail(loaded, selected)
+
+  if (errorFor !== activeId) {
+    setErrorFor(activeId)
+    setError('')
+  }
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!activeId) return
     let active = true
-    void apiGet(`/api/v1/shipments/${selectedId}`).then(result => {
+    void apiGet(`/api/v1/shipments/${activeId}`).then(result => {
       if (!active) return
       if (result.status === 401) return onSessionLost()
       if (!result.ok) return setError(errorMessageOf(result))
       const detail: ShipmentDetail = result.data.shipment
-      setError('')
       setLoaded({ detail, checked: new Set(openCartonIds(detail)) })
+      if (detail.version !== activeVersion) onStale()
     })
     return () => {
       active = false
     }
-  }, [selectedId, onSessionLost])
+  }, [activeId, activeVersion, onSessionLost, onStale])
 
   const reset = () => {
     setFiles([])
@@ -60,11 +75,10 @@ function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered,
   }
 
   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const picked = [...(event.target.files ?? [])]
+    const picked = pickEvidence(files, [...(event.target.files ?? [])])
     event.target.value = ''
-    const next = [...files, ...picked]
-    setError(next.length > EVIDENCE_LIMITS.maxFiles ? 'Paling banyak 5 file.' : '')
-    setFiles(next.slice(0, EVIDENCE_LIMITS.maxFiles))
+    setError(picked.error)
+    setFiles(picked.files)
   }
 
   const update = async () => {
@@ -79,7 +93,10 @@ function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered,
     const result = await apiSendForm(`/api/v1/shipments/${current.detail.id}/deliver`, form)
     setBusy(false)
     if (result.status === 401) return onSessionLost()
-    if (!result.ok) return setError(errorMessageOf(result))
+    if (!result.ok) {
+      setError(errorMessageOf(result))
+      return onStale()
+    }
     reset()
     onDelivered(deliveredMessage(result.data.delivered, result.data.returned))
   }
@@ -97,7 +114,7 @@ function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered,
     <>
       <label className="sj-batch-date">
         Surat jalan
-        <select value={selectedId} disabled={busy} onChange={event => onSelect(event.target.value)}>
+        <select value={activeId} disabled={busy} onChange={event => onSelect(event.target.value)}>
           <option value="">Pilih surat jalan</option>
           {ready.map(row => (
             <option key={row.id} value={row.id}>
@@ -135,7 +152,7 @@ function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered,
           {error}
         </p>
       )}
-      {selectedId && !current && !error && (
+      {activeId && !current && !error && (
         <p className="ds-hint" role="status">
           Memuat surat jalan…
         </p>

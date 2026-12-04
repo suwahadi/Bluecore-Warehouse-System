@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { JobSnapshot } from '@/domain/po/status'
 import type { DerivedOrder } from '@/domain/sources/derive'
-import { applyMasterPoPlan, conflictOutcome, mergeConfirmation, planMasterPo, type MergeView } from '@/domain/sources/po-merge'
+import { applyMasterPoPlan, AUDIT_LISTED_NUMBERS, conflictOutcome, mergeAudit, mergeConfirmation, planMasterPo, type MergeView } from '@/domain/sources/po-merge'
 import type { SourceOrder, StoredOrder } from '@/domain/sources/types'
 
 const orderA: SourceOrder = {
@@ -185,4 +185,18 @@ test('konfirmasi tanpa PO baru dan tanpa Ganti memunculkan masalah', () => {
 
 test('PO terkunci tidak terhitung Ganti walau ada di pilihan', () => {
   assert.deepEqual(mergeConfirmation(review, new Set(['k2'])).facts[3], ['Berbeda: diganti / diabaikan', '0 / 2'])
+})
+
+test('audit gabung menghitung semua PO yang diganti tetapi hanya mencatat 500 nomor pertama', () => {
+  const many = Array.from({ length: AUDIT_LISTED_NUMBERS + 1 }, (_, index) => ({ ...orderA, no: index + 1, number: `PO.${String(index + 1).padStart(4, '0')}/CNTG/FLEXO/2026` }))
+  const plan = planMasterPo(
+    many.map(order => stored(order)),
+    [...many.map(order => ({ ...order, qty: order.qty + 1 })), { ...orderA, no: 9999, number: 'PO.9999/CNTG/FLEXO/2026' }],
+  )
+  const audit = mergeAudit(plan, new Set(plan.conflicts.slice(1).map(conflict => conflict.key)))
+  assert.deepEqual([audit.added, audit.same, audit.replaced, audit.ignored], [1, 0, AUDIT_LISTED_NUMBERS, 1])
+  assert.equal(audit.replacedNumbers.length, AUDIT_LISTED_NUMBERS)
+  assert.equal(audit.replacedNumbers[0], 'PO.0002/CNTG/FLEXO/2026')
+  const all = mergeAudit(plan, new Set(plan.conflicts.map(conflict => conflict.key)))
+  assert.deepEqual([all.replaced, all.replacedNumbers.length], [AUDIT_LISTED_NUMBERS + 1, AUDIT_LISTED_NUMBERS])
 })

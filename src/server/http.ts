@@ -102,7 +102,17 @@ const errorResponse = (error: AppError): Response =>
     error.retryAfterSeconds ? { 'retry-after': String(error.retryAfterSeconds) } : {},
   )
 
-const readCapped = async (request: Request, maxBytes: number, tooLarge: AppError): Promise<Uint8Array> => {
+const joinChunks = (chunks: readonly Uint8Array[], size: number): Uint8Array<ArrayBuffer> => {
+  const joined = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    joined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return joined
+}
+
+const readCapped = async (request: Request, maxBytes: number, tooLarge: AppError): Promise<Uint8Array<ArrayBuffer>> => {
   if (Number(request.headers.get('content-length') ?? '0') > maxBytes) throw tooLarge
   const reader = request.body?.getReader()
   if (!reader) return new Uint8Array()
@@ -116,7 +126,7 @@ const readCapped = async (request: Request, maxBytes: number, tooLarge: AppError
     }
     chunks.push(next.value)
   }
-  return Buffer.concat(chunks)
+  return joinChunks(chunks, size)
 }
 
 const readJsonBody = async (request: Request, maxBytes: number): Promise<unknown> => {
@@ -149,7 +159,7 @@ export const readMultipartForm = async (request: Request, maxBytes: number): Pro
   const contentType = request.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().startsWith('multipart/form-data')) throw new AppError('UNSUPPORTED_MEDIA_TYPE', { message: 'Kirim file sebagai multipart/form-data.' })
   const bytes = await readCapped(request, maxBytes, new AppError('PAYLOAD_TOO_LARGE', { message: `Isi permintaan lebih dari ${megabytes(maxBytes)} MB.` }))
-  const form = await new Response(new Uint8Array(bytes), { headers: { 'content-type': contentType } }).formData().catch(() => {
+  const form = await new Response(bytes, { headers: { 'content-type': contentType } }).formData().catch(() => {
     throw new AppError('VALIDATION_FAILED', { message: 'Isi permintaan multipart tidak valid.' })
   })
   const fields: Record<string, string> = {}

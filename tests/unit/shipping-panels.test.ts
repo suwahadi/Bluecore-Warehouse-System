@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { cancelDescription } from '@/app/pengiriman/cancel-dialog'
+import { cancelDescription, cancelReady } from '@/app/pengiriman/cancel-dialog'
 import { CheckSummary } from '@/app/pengiriman/carton-checklist'
 import { ContactForm, ContactSummary } from '@/app/pengiriman/contact-panel'
 import { HistoryTable } from '@/app/pengiriman/history-panel'
-import { ValidationPanel } from '@/app/pengiriman/validation-panel'
+import { freshDetail, readyRowOf, ValidationPanel } from '@/app/pengiriman/validation-panel'
 import type { Role } from '@/domain/roles'
 import type { ShipmentDetail, ShipmentRow } from '@/domain/shipping/shipment'
 import type { SenderView } from '@/server/services/shipping-contact-service'
@@ -62,8 +62,27 @@ test('Riwayat dan pilihan validasi menghitung kardus yang tersisa sesudah batal 
   const reopened = row({ cartons: { printed: 5, delivered: 0, open: 3 } })
   assert.ok(history([reopened]).includes('3<small>dari 5</small>'))
   assert.ok(history([row()]).includes('<td>5</td>'))
-  const panel = renderToStaticMarkup(createElement(ValidationPanel, { role: 'admin', rows: [reopened], lastDelivery: null, selectedId: '', onSelect: noop, onDelivered: noop, onSessionLost: noop }))
+  const panel = renderToStaticMarkup(createElement(ValidationPanel, { role: 'admin', rows: [reopened], lastDelivery: null, selectedId: '', onSelect: noop, onDelivered: noop, onSessionLost: noop, onStale: noop }))
   assert.ok(panel.includes('SJ/CNTG/12-2026/001 · Batch 1 · 17 Nov 2026 · 3 kardus'))
+})
+
+test('panel validasi melepas surat jalan yang tidak lagi Siap jalan, misalnya dibatalkan di tab lain', () => {
+  const ready = row({ id: 'sj-1', version: 4 })
+  const cancelled = row({ id: 'sj-2', number: 'SJ/CNTG/12-2026/002', status: 'batal' })
+  assert.equal(readyRowOf([ready, cancelled], 'sj-2'), null)
+  assert.equal(readyRowOf([ready], 'sj-hilang'), null)
+  assert.equal(readyRowOf([ready, cancelled], 'sj-1'), ready)
+  const panel = renderToStaticMarkup(createElement(ValidationPanel, { role: 'admin', rows: [ready, cancelled], lastDelivery: null, selectedId: 'sj-2', onSelect: noop, onDelivered: noop, onSessionLost: noop, onStale: noop }))
+  assert.ok(panel.includes('<option value="" selected="">Pilih surat jalan</option>'))
+  assert.ok(!panel.includes('Memuat surat jalan'))
+})
+
+test('detail validasi dari versi lama tidak dipakai, supaya sesudah konflik versi detail dimuat ulang', () => {
+  const ready = row({ id: 'sj-1', version: 4 })
+  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 3 } }, ready), null)
+  assert.equal(freshDetail({ detail: { id: 'sj-2', version: 4 } }, ready), null)
+  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 4 } }, null), null)
+  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 4 } }, ready)?.detail.version, 4)
 })
 
 test('aksi Riwayat per peran dan status', () => {
@@ -91,6 +110,13 @@ test('deskripsi dialog Batalkan sesuai status', () => {
     cancelDescription(row({ status: 'terkirim' })),
     'SJ/CNTG/12-2026/001. Validasi dibatalkan: kardus yang tercatat Terkirim kembali Siap jalan di surat jalan ini, lalu bisa di-Update ulang atau dibatalkan. File bukti tetap tersimpan.',
   )
+})
+
+test('tombol Batalkan baru aktif bila alasan minimal 3 karakter seperti aturan server, dan password terisi', () => {
+  assert.equal(cancelReady('ok', 'rahasia'), false)
+  assert.equal(cancelReady('  ok  ', 'rahasia'), false)
+  assert.equal(cancelReady('rusak', ''), false)
+  assert.equal(cancelReady(' rusak ', 'rahasia'), true)
 })
 
 test('ringkasan Data surat jalan', () => {

@@ -30,6 +30,7 @@ export function PengirimanView({ data, role, username }: PengirimanViewProps) {
   const [cancelling, setCancelling] = useState<ShipmentRow | null>(null)
 
   const sessionLost = useCallback(() => router.replace('/login'), [router])
+  const refresh = useCallback(() => router.refresh(), [router])
 
   const done = useCallback(
     (text: string) => {
@@ -110,7 +111,7 @@ export function PengirimanView({ data, role, username }: PengirimanViewProps) {
           busy={busy}
           onPrint={(poIds, note) => void print(poIds, note)}
         />
-        <ValidationPanel role={role} rows={data.shipments} lastDelivery={data.lastDelivery} selectedId={validateId} onSelect={setValidateId} onDelivered={done} onSessionLost={sessionLost} />
+        <ValidationPanel role={role} rows={data.shipments} lastDelivery={data.lastDelivery} selectedId={validateId} onSelect={setValidateId} onDelivered={done} onSessionLost={sessionLost} onStale={refresh} />
       </div>
       <HistoryPanel
         role={role}

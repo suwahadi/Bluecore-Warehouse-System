@@ -175,7 +175,7 @@ export function HistoryPanel({ role, requests, asking, onAskClose, onAskSubmit, 
           Riwayat surat jalan
         </h2>
       </header>
-      {asking && <RequestForm label={`Ajukan cetak ulang surat jalan ${asking.number}`} onCancel={onAskClose} onSubmit={reason => onAskSubmit(asking, reason)} />}
+      {asking && <RequestForm label={`Ajukan cetak ulang surat jalan ${asking.number}`} busy={table.busy} onCancel={onAskClose} onSubmit={reason => onAskSubmit(asking, reason)} />}
       <ReprintRequestList
         items={requests}
         title="Permintaan cetak ulang surat jalan"

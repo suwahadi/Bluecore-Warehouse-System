@@ -1,17 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asc, desc, eq } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
+import { asc, desc, eq, sql } from 'drizzle-orm'
 import type { SourceKind } from '@/domain/sources/versions'
 import { formatDay } from '@/lib/format'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
-import { auditEvents, purchaseOrders } from '@/server/db/schema'
+import { auditEvents, dataImports, purchaseOrders } from '@/server/db/schema'
 import { applyImport, startImport } from '@/server/services/data-source-service'
 import { createPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@/server/services/po-service'
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { replaceableKeys } from '../support/imports'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
-import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, type SourceFile } from '../support/source-files'
+import { CANTIGA_ORDERS, eanFile, kartonFile, kodeFile, masterPoFile, type FixtureOrder, type SourceFile } from '../support/source-files'
 import { superadminWithStepUp } from './flows'
 import { createProducer, useTestDatabase } from './harness'
 
@@ -110,7 +111,8 @@ test('pilihan Ganti yang bukan PO berbeda, tanpa perubahan, dan Ganti untuk sumb
 
 test('PO baru di akhir dengan no terbesar + 1, ringkasan versi, dan audit jumlah serta nomor yang diganti', async () => {
   const { cantiga, ctx } = await seeded()
-  const review = await startImport(ctx, 'po', masterPoFile([{ ...CANTIGA_ORDERS[0]!, no: 1, number: 'PO.003/CNTG/FLEXO/2026' }, { ...CANTIGA_ORDERS[0]!, qty: 400 }]))
+  const file = masterPoFile([{ ...CANTIGA_ORDERS[0]!, no: 1, number: 'PO.003/CNTG/FLEXO/2026' }, { ...CANTIGA_ORDERS[0]!, qty: 400 }])
+  const review = await startImport(ctx, 'po', file)
   await applyImport(ctx, 'po', review.id, { note: 'uji gabung', replace: [key(cantiga, 'PO.001/CNTG/FLEXO/2026')] }, meta)
   const rows = await db().select().from(purchaseOrders).orderBy(asc(purchaseOrders.position))
   assert.deepEqual(
@@ -122,5 +124,51 @@ test('PO baru di akhir dengan no terbesar + 1, ringkasan versi, dan audit jumlah
     ],
   )
   const [event] = await db().select().from(auditEvents).where(eq(auditEvents.action, 'data_source.imported')).orderBy(desc(auditEvents.id)).limit(1)
-  assert.deepEqual(event?.after, { n: 2, label: 'MASTER PO.xlsm', summary: '1 baru, 1 berubah, 0 hilang', added: 1, same: 0, replaced: 1, ignored: 0, replacedNumbers: ['PO.001/CNTG/FLEXO/2026'] })
+  assert.deepEqual(event?.after, {
+    n: 2,
+    label: 'MASTER PO.xlsm',
+    summary: '1 baru, 1 berubah, 0 hilang',
+    added: 1,
+    same: 0,
+    replaced: 1,
+    ignored: 0,
+    replacedNumbers: ['PO.001/CNTG/FLEXO/2026'],
+    fileSha256: createHash('sha256').update(file.bytes).digest('hex'),
+  })
 })
+
+test('hasil periksa Master PO dari sebelum aturan gabung (tanpa layar gabung) dianggap kedaluwarsa', async () => {
+  const { ctx } = await seeded()
+  const review = await startImport(ctx, 'po', masterPoFile([...CANTIGA_ORDERS, { ...CANTIGA_ORDERS[0]!, no: 3, number: 'PO.003/CNTG/FLEXO/2026' }]))
+  await db()
+    .update(dataImports)
+    .set({ review: sql`json_remove(${dataImports.review}, '$.tabs', '$.merge')` })
+    .where(eq(dataImports.id, review.id))
+  await assert.rejects(applyImport(ctx, 'po', review.id, { note: null }, meta), { message: 'Hasil periksa sudah kedaluwarsa. Unggah file lagi.' })
+})
+
+test('Ganti yang membuat kode kardus bentrok tidak terlihat di Periksa dan ditolak saat Simpan', async () => {
+  const { cantiga, ctx } = await seeded()
+  const older: FixtureOrder = { no: 3, number: 'PO.1/CNTG/FLEXO/2026', deadline: 46346, product: 'Probiomax', variant: '500 ml', qty: 30, issued: 45978 }
+  await importAndApply(ctx, 'po', masterPoFile([...CANTIGA_ORDERS, older]))
+  const review = await startImport(ctx, 'po', masterPoFile([{ ...older, issued: 46343 }]))
+  assert.deepEqual(review.problems, [])
+  assert.deepEqual(
+    review.merge?.conflicts.map(conflict => conflict.number),
+    ['PO.1/CNTG/FLEXO/2026'],
+  )
+  await assert.rejects(applyImport(ctx, 'po', review.id, { note: null, replace: [key(cantiga, 'PO.1/CNTG/FLEXO/2026')] }, meta), {
+    message: 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/FLEXO/2026 menghasilkan kode kardus yang sama',
+  })
+})
+
+test('Periksa memberi masalah huruf besar-kecil bersama daftar PO berbeda di layar gabung', async () => {
+  const { ctx } = await seeded()
+  const review = await startImport(ctx, 'po', masterPoFile([{ ...CANTIGA_ORDERS[0]!, qty: 400 }, { ...CANTIGA_ORDERS[1]!, number: 'po.002/cntg/flexo/2026' }]))
+  assert.deepEqual(review.problems, ['Nomor po.002/cntg/flexo/2026 sudah ada sebagai PO.002/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.'])
+  assert.deepEqual(
+    review.merge?.conflicts.map(conflict => conflict.number),
+    ['PO.001/CNTG/FLEXO/2026'],
+  )
+})
+

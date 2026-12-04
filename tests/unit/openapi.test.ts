@@ -29,6 +29,17 @@ test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', asy
     assert.deepEqual(Object.keys(document.paths[route.path]?.[route.method.toLowerCase()]?.responses['200']?.content ?? {}), ['application/pdf', 'image/jpeg', 'image/png'])
 })
 
+test('kontrak cetak surat jalan menerima catatan multibaris seperti server', async () => {
+  const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as {
+    paths: Record<string, Record<string, { requestBody?: { content: Record<string, { schema: { properties: Record<string, { anyOf?: Array<{ type?: string; pattern?: string }> }> } }> } }>>
+  }
+  const note = document.paths['/api/v1/shipments']?.post?.requestBody?.content['application/json']?.schema.properties.note
+  const pattern = note?.anyOf?.find(option => option.type === 'string')?.pattern
+  assert.ok(pattern, 'pola catatan cetak tidak ditemukan')
+  assert.ok(new RegExp(pattern, 'u').test('Kardus 2 penyok\r\ndiganti besok'))
+  assert.ok(!new RegExp(pattern, 'u').test('uji\u0007bel'))
+})
+
 test('operasi yang mengubah data mencantumkan galat Origin, ganti password, dan konfirmasi bila diperlukan', async () => {
   const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as { paths: Record<string, Record<string, { responses: Record<string, { description: string }>; 'x-bluecore-step-up'?: string }>> }
   const role = document.paths['/api/v1/users/{id}/role']?.post

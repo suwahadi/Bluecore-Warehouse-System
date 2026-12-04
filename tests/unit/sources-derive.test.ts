@@ -140,3 +140,27 @@ test('berat kardus 03B ikut ke PO; baris 03B lama tanpa berat menjadi kosong', (
   assert.equal(weighed.orders.find(item => item.product === 'Probiomax')?.cartonWeightGrams, 12550)
   assert.equal(derived.orders.find(item => item.product === 'Probiomax')?.cartonWeightGrams, null)
 })
+
+test('EAN yang tercatat dua kali di master: PO memakai baris pertama, sama untuk SKU dan EAN pilihan', () => {
+  const twice: ActiveSources = {
+    ...sources,
+    products: [...sources.products, { ean13: '8991002050020', name: 'Probiomax Lama', size: '1000 ml', code: 'MO', producerName: 'Cantiga' }],
+    orders: [order('PO.011/CNTG/FLEXO/2026', 'Nama Lain', '500 ml', { sku: '8991002050020' }), order('PO.012/CNTG/FLEXO/2026', 'Nama Lain', '500 ml', { origin: 'aplikasi', ean13: '8991002050020' })],
+  }
+  assert.deepEqual(
+    deriveMaster(twice, producers).orders.map(item => item.code),
+    ['PX', 'PX'],
+  )
+})
+
+test('pencocokan nama hanya memakai produk dengan ukuran yang sama, dalam urutan master', () => {
+  const sized: ActiveSources = {
+    ...sources,
+    products: [...sources.products, { ean13: '8991002051003', name: 'Probiomax', size: '1000 ml', code: 'MO', producerName: 'Cantiga' }],
+    orders: [order('PO.013/CNTG/FLEXO/2026', 'Probiomax', '1000 ml'), order('PO.014/CNTG/FLEXO/2026', 'Probiomax', '500 ml')],
+  }
+  assert.deepEqual(
+    deriveMaster(sized, producers).orders.map(item => item.ean13),
+    ['8991002051003', '8991002050020'],
+  )
+})

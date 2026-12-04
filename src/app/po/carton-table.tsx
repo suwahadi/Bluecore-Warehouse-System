@@ -9,7 +9,7 @@ import { packingNote } from './packing-note'
 
 type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onReprint: (index: number, requestId: string) => void; onRequest: (index: number, reason: string) => void; onUnpack: (carton: CartonRow & { id: string }) => void }
 
-export function RequestForm({ label, onCancel, onSubmit }: { label: string; onCancel: () => void; onSubmit: (reason: string) => void }) {
+export function RequestForm({ label, busy, onCancel, onSubmit }: { label: string; busy: boolean; onCancel: () => void; onSubmit: (reason: string) => void }) {
   const [reason, setReason] = useState('')
   const ready = reason.trim().length >= 3
   return (
@@ -17,7 +17,7 @@ export function RequestForm({ label, onCancel, onSubmit }: { label: string; onCa
       className="ob-reason"
       onSubmit={event => {
         event.preventDefault()
-        if (ready) onSubmit(reason.trim())
+        if (ready && !busy) onSubmit(reason.trim())
       }}
     >
       <label>
@@ -28,8 +28,8 @@ export function RequestForm({ label, onCancel, onSubmit }: { label: string; onCa
         <button type="button" onClick={onCancel}>
           Batal
         </button>
-        <button type="submit" className="is-primary" disabled={!ready}>
-          Ajukan ke Superadmin
+        <button type="submit" className="is-primary" disabled={busy || !ready}>
+          {busy ? 'Mengirim…' : 'Ajukan ke Superadmin'}
         </button>
       </div>
     </form>
@@ -87,6 +87,7 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
       {requesting !== null && (
         <RequestForm
           label={`Ajukan cetak ulang kardus ${requesting}`}
+          busy={busy}
           onCancel={() => setRequesting(null)}
           onSubmit={reason => {
             onRequest(requesting, reason)

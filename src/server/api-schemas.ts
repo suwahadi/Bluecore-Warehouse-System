@@ -5,6 +5,7 @@ import { normalizePhone, PHONE_RULE } from '@/domain/phone'
 import { ROLES } from '@/domain/roles'
 
 const NO_CONTROL_CHARS = /^[^\p{Cc}\p{Cf}]*$/u
+const NO_CONTROL_CHARS_EXCEPT_LINE_BREAKS = /^(?:[^\p{Cc}\p{Cf}]|[\r\n])*$/u
 const SECRET_MAX = 512
 
 const personName = z
@@ -263,10 +264,10 @@ export const recipientBody = z.strictObject({
 export const shipmentPrintBody = z.strictObject({
   poIds: z.array(entityId, { error: 'Pilih PO yang siap kirim.' }).max(500, 'Paling banyak 500 PO.'),
   note: z
-    .preprocess(
-      value => (typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ') : value),
-      z.string().max(300, 'Catatan paling banyak 300 karakter.').regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.'),
-    )
+    .string()
+    .max(300, 'Catatan paling banyak 300 karakter.')
+    .regex(NO_CONTROL_CHARS_EXCEPT_LINE_BREAKS, 'Catatan berisi karakter yang tidak diizinkan.')
+    .transform(value => value.replace(/\s*[\r\n]+\s*/g, ' '))
     .nullable(),
 })
 
