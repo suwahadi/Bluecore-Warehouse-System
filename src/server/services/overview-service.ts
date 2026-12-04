@@ -11,7 +11,7 @@ export type MonitorSnapshot = { producer: string; stats: MonitorStats; at: strin
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const producerOf = (ctx: AuthContext): { id: string; name: string } => {
+export const producerOf = (ctx: AuthContext): { id: string; name: string } => {
   if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN')
   return ctx.producer
 }
