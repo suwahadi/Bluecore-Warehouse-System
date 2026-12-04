@@ -21,6 +21,7 @@ import { FolderSetup } from './folder-setup'
 import { BarcodeEntry, CartonEntry } from './manual-entry'
 import { PackingGuide } from './packing-guide'
 import { PoCartonsPanel } from './po-cartons-panel'
+import { ProductPhoto } from './product-photo'
 import { startRecording, type CartonRecording } from './recorder'
 import { routeKey } from './scanner-keys'
 import { SavedWindow } from './saved-window'
@@ -623,7 +624,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
           {carton && state.phase !== 'saving' && state.phase !== 'idle' && (
             <div className={`scan-instruction obk-instruction is-${state.phase}`} role="status">
               {state.phase === 'weigh' && <Scale size={56} />}
-              {state.phase === 'scan' && <ScanBarcode size={56} />}
+              {state.phase === 'scan' && <ProductPhoto ean13={carton.ean13} name={`${carton.product} ${carton.variant}`} />}
               {state.phase === 'scan' && (
                 <>
                   <div>

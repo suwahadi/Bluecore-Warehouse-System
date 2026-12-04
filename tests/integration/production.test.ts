@@ -231,10 +231,13 @@ test('baris kardus di detail PO membawa BARCODE KARDUS yang dicetak', async () =
   assert.equal(run.detail.job?.cartons[1]?.barcode, cartonBarcode14({ manufacturerNo: 2, serial: 1, issuedYear: '2026', batch: 1, index: 2 }))
 })
 
-test('label kardus baru bisa dicetak sesudah label batch', async () => {
+test('label kardus bisa dicetak tanpa label batch, PO langsung Siap packing', async () => {
   const { args, admin, po } = await adminWithPo()
   await saveLots(...args)
-  await assert.rejects(printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW), { message: 'Cetak label batch dulu.' })
+  const run = await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
+  assert.equal(run.stickers.length, 1)
+  assert.deepEqual(run.detail.batchLabels, [])
+  assert.equal((await purchaseOrderDetail(admin, po.id, new Date('2026-11-18T03:00:00.000Z'))).status, 'Siap packing')
 })
 
 test('cetak label batch: satu stiker per pcs, PO Sedang diproduksi, cetak kedua perlu pengajuan', async () => {

@@ -89,3 +89,9 @@ test('pengiriman.css hanya memuat kelas yang dipakai kode', () => {
   const unused = [...classes].filter(name => !new RegExp(`(^|[^\\w-])${name}($|[^\\w-])`).test(code))
   assert.deepEqual(unused, [])
 })
+
+test('teks BN dan ED di label batch tebal, di lembar cetak dan di contoh label', () => {
+  const rule = read('src/app/po/label.css').match(/(?:^|\})\s*\.tj-text\{([^}]*)\}/m)?.[1]
+  assert.ok(rule, 'aturan .tj-text tidak ditemukan di label.css')
+  assert.match(rule, /(?:^|;)font-weight:700(?:;|$)/)
+})

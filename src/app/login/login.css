@@ -48,10 +48,6 @@
 @media (max-width:850px){.op-login{grid-template-columns:40% 60%}.op-login-story{padding:28px}.op-login-story h1{letter-spacing:-2px;font-size:40px}.op-login-illustration{display:none}.op-login-story-main{padding:52px 0}.op-login-story-footer{flex-direction:column}.op-login-story-main>p{font-size:14px}.op-login-form-side{padding:24px 32px}}
 @media (max-width:620px){.op-login{display:block}.op-login-story{display:none}.op-login-form-side{min-height:100dvh;padding:24px}.op-login-form-wrap{max-width:390px;padding:48px 0}.op-login-form-wrap h2{font-size:30px}.op-login-footer{font-size:14px}}
 .brand{color:#1b3751;align-items:center;gap:8px;display:flex}
-.brand-mark{color:#193956;background:#d3e2f0;border-radius:12px;place-items:center;width:39px;height:39px;display:grid}
-.brand>span{letter-spacing:-1.3px;font-size:26px;font-weight:800;line-height:1.05}
-.brand-dot{color:#9ab9d5}
-.brand small{letter-spacing:1.6px;margin:4px 0 0 1px;font-size:14px;font-weight:600;display:block}
 .brand-light{color:#fff}
 html body .op-login-story h1{font-family:var(--font-sans)!important;letter-spacing:-3px!important;font-size:61px!important;font-weight:500!important;line-height:67.7px!important}
 html body .op-login-story h1 em{font-family:var(--font-serif)!important;letter-spacing:-1px!important;color:var(--hero-accent)!important;font-size:60.48px!important;font-style:italic!important;font-weight:400!important;line-height:67.7px!important}
@@ -71,7 +67,6 @@ html body .op-overline{font-size:12px!important}
 html body .op-login-eyebrow{font-size:11px!important}
 html body .op-login-footer,html body .op-login-footer span{font-size:12px!important}
 html body .op-login-story-footer span{font-size:11px!important}
-html body .brand small{margin:5px 0 0 1px!important;font-size:7px!important;line-height:normal!important}
 html body .op-login-footer,html body .op-login-footer span{color:#666b70!important}
 html body .op-login-story-footer,html body .op-login-story-footer span{color:#b9c2cb!important}
 @media screen{html body .op-login-eyebrow,html body .op-login-story-footer span{font-size:12px!important;line-height:1.4!important}}

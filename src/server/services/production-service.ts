@@ -140,7 +140,6 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
   const stickers = await db().transaction(async tx => {
     const { state, job } = await lockedState(tx, ctx, poId, now)
     if (!job || !state.job) throw new AppError('VALIDATION_FAILED', { message: 'Isi tanggal produksi dulu. Label belum bisa dicetak.' })
-    if (state.job.batchLabels.length === 0 && state.job.cartons.every(carton => carton.prints.length === 0)) throw new AppError('VALIDATION_FAILED', { message: 'Cetak label batch dulu.' })
     if (state.changes.length > 0) throw new AppError('VALIDATION_FAILED', { message: `PO berubah di Bluecore: ${state.changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.` })
     const lots = state.job.lots
     const barcodeFor = (index: number): string => {

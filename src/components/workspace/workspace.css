@@ -13,10 +13,6 @@ input,select,textarea{color:var(--foreground)}
 kbd{border:1px solid var(--border);background:var(--card);font:12px var(--font-mono),ui-monospace,monospace;color:var(--muted);white-space:nowrap;border-bottom-width:2px;border-radius:8px;justify-content:center;align-items:center;padding:4px 8px;display:inline-flex}
 code{font-family:var(--font-mono),ui-monospace,monospace}
 .brand{color:#1b3751;align-items:center;gap:8px;display:flex}
-.brand-mark{color:#193956;background:#d3e2f0;border-radius:12px;place-items:center;width:39px;height:39px;display:grid}
-.brand>span{letter-spacing:-1.3px;font-size:26px;font-weight:800;line-height:1.05}
-.brand-dot{color:#9ab9d5}
-.brand small{letter-spacing:1.6px;margin:4px 0 0 1px;font-size:14px;font-weight:600;display:block}
 .brand-light{color:#fff}
 .workspace-shell{width:100%;min-height:100dvh;display:flex}
 .app-sidebar{z-index:35;color:#cbd0d3;height:100dvh;top:0;left:0;background:#162d42!important;width:230px!important;position:fixed!important}
@@ -43,7 +39,7 @@ code{font-family:var(--font-mono),ui-monospace,monospace}
 .mint{color:#22527f;background:#ecf2f8}
 @media (min-width:1700px){body{font-size:15px}.page-content{padding:40px 44px}.app-topbar{padding:0 44px}}
 @media (max-width:1100px){.app-sidebar{width:200px!important}.workspace-main{width:calc(100% - 200px);margin-left:200px}.app-topbar{padding:0 24px}.page-content{padding:24px}}
-@media (max-width:760px){.app-sidebar{width:65px!important}.app-sidebar [data-slot=sidebar-header]{padding:20px 12px}.app-sidebar .brand>span,.nav-caption,.sidebar-user>span,.sidebar-user>svg{display:none}.app-sidebar [data-slot=sidebar-menu]{padding:12px}.app-sidebar [data-slot=sidebar-menu-button]{justify-content:center;height:44px;padding:0}.app-sidebar [data-slot=sidebar-menu-button]>span{display:none}.app-sidebar [data-slot=sidebar-footer]{padding:12px}.sidebar-user{border:0}.workspace-main{width:calc(100% - 65px);margin-left:64px}.app-topbar{height:60px;padding:0 16px}.topbar-actions{gap:8px}.topbar-actions .avatar,.topbar-divider{display:none}.page-content{padding:24px 16px}}
+@media (max-width:760px){.app-sidebar{width:65px!important}.app-sidebar [data-slot=sidebar-header]{padding:20px 12px}.app-sidebar .brand small,.nav-caption,.sidebar-user>span,.sidebar-user>svg{display:none}.app-sidebar [data-slot=sidebar-menu]{padding:12px}.app-sidebar [data-slot=sidebar-menu-button]{justify-content:center;height:44px;padding:0}.app-sidebar [data-slot=sidebar-menu-button]>span{display:none}.app-sidebar [data-slot=sidebar-footer]{padding:12px}.sidebar-user{border:0}.workspace-main{width:calc(100% - 65px);margin-left:64px}.app-topbar{height:60px;padding:0 16px}.topbar-actions{gap:8px}.topbar-actions .avatar,.topbar-divider{display:none}.page-content{padding:24px 16px}}
 @media (prefers-reduced-motion:reduce){*,:before,:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 @media print{.app-sidebar,.app-topbar{display:none!important}.workspace-main{width:100%;margin:0}.page-content{padding:0}}
 html:root{--font-sans:var(--font-dm-sans), Arial, sans-serif;--font-serif:var(--font-plex-serif), Georgia, serif;--font-mono:var(--font-sans);--grid-gap:24px;--focus-ring:#1260a7;--hero-bg:#193650;--hero-accent:#afcbe5}
@@ -64,11 +60,10 @@ html body .app-sidebar .nav-caption{font-size:11px!important}
 html body .app-sidebar [data-slot=sidebar-menu-button]{font-size:14px!important}
 html body :is(.app-sidebar,.app-topbar) .avatar{font-size:12px!important}
 @media screen{html body small{font-size:14px;line-height:1.45}}
-html body .brand small{margin:5px 0 0 1px!important;font-size:7px!important;line-height:normal!important}
 html body .app-sidebar .sidebar-user>span{font-size:11px!important}
 html body .app-sidebar .sidebar-user small{margin-top:5px!important;font-size:10px!important}
 @media screen{html body .app-sidebar .nav-caption{font-size:12px!important;line-height:1.4!important}}
-@media screen{html body .app-sidebar .brand small{white-space:nowrap;font-size:7px!important;line-height:1.05!important}html body .app-sidebar .sidebar-user>span{font-size:11px!important}html body .app-sidebar .sidebar-user small{font-size:10px!important;line-height:1.5!important}html body .app-sidebar .sidebar-user .avatar{font-size:10px!important}}
+@media screen{html body .app-sidebar .sidebar-user>span{font-size:11px!important}html body .app-sidebar .sidebar-user small{font-size:10px!important;line-height:1.5!important}html body .app-sidebar .sidebar-user .avatar{font-size:10px!important}}
 html:root{--page-gutter:32px;--section-gap:24px;--panel-padding:24px;--control-gap:8px}
 html body{line-height:1.5}
 html body :is(code,kbd,.mon-clock,.mon-circle,.kpi-value,.pk-count,.pk-order-no){font-variant-numeric:tabular-nums lining-nums}

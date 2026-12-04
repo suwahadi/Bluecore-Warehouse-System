@@ -90,4 +90,4 @@
 .a3-mark i{box-sizing:border-box;border:.1mm solid #000;border-radius:50%;position:absolute;inset:2mm}
 .a3-cut-name{color:#f0f;font:6pt Arial,sans-serif;position:absolute;bottom:2mm;left:12mm}
 .tj-no{font-size:6pt}
-.tj-text{white-space:nowrap;flex-direction:column;justify-content:center;align-items:center;line-height:1.2;display:flex}
+.tj-text{white-space:nowrap;flex-direction:column;justify-content:center;align-items:center;font-weight:700;line-height:1.2;display:flex}

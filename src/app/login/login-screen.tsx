@@ -300,7 +300,7 @@ export function LoginScreen({ passwordChangePending }: { passwordChangePending: 
           </div>
         </div>
         <div className="op-login-story-footer">
-          <span>BLUECORE PACKING WORKSPACE</span>
+          <span>OUTBOUND PACKING SYSTEM · BLUECORE</span>
           <span>Jakarta, Indonesia</span>
         </div>
       </section>
@@ -324,8 +324,8 @@ export function LoginScreen({ passwordChangePending }: { passwordChangePending: 
           </div>
         </div>
         <footer className="op-login-footer">
-          © 2026 Bluecore
-          <span>Built for a better packing day.</span>
+          © 2026 PT Media Periklanan Indonesia
+          <span>Dipakai oleh Bluecore.</span>
         </footer>
       </section>
     </main>

@@ -31,7 +31,7 @@ export async function WorkspaceShell({ session, activeHref, title, children }: W
       <div className="workspace-shell">
         <div data-slot="sidebar" className="flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground app-sidebar">
           <div data-slot="sidebar-header" data-sidebar="header" className="flex flex-col gap-2 p-2">
-            <Link href="/" aria-label="Bluecore beranda">
+            <Link href="/" aria-label="Beranda Packing System Bluecore">
               <Logo light label={session.role === 'superadmin' ? 'SUPERADMIN' : session.producer?.name} />
             </Link>
           </div>

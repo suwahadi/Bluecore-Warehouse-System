@@ -185,3 +185,5 @@
 .obk-po-cartons tr.is-active td{color:#162d42;background:#fff4c2;font-weight:700}
 :is([data-theme='dark'], [data-theme='contrast']) .obk-po-cartons tr.is-done td{color:#7ee2a8}
 :is([data-theme='dark'], [data-theme='contrast']) .obk-stage .obk-pill{color:#fff;background:transparent;border-color:var(--k-line)}
+.kiosk-v1 .scan-instruction .pk-product-photo{flex-shrink:0;width:112px;height:112px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+@media (max-width:1500px){.kiosk-v1 .scan-instruction .pk-product-photo{width:88px;height:88px}}

@@ -15,7 +15,6 @@ export function CartonPrintControls({ detail, busy, onPrint }: CartonPrintContro
   const [previewing, setPreviewing] = useState(false)
   const chosen = unprinted.filter(index => index >= from && index <= to)
   const total = detail.cartons.total
-  const needsBatch = detail.batchLabels.length === 0 && (detail.job?.cartons ?? []).every(carton => !carton.print)
   const sticker = previewing && unprinted[0] !== undefined ? previewSticker(detail, unprinted[0]) : null
 
   return (
@@ -29,17 +28,10 @@ export function CartonPrintControls({ detail, busy, onPrint }: CartonPrintContro
             Kardus <input type="number" min={1} max={total} value={from} aria-label="Cetak mulai kardus" onChange={event => setFrom(Number(event.target.value))} /> sampai{' '}
             <input type="number" min={1} max={total} value={to} aria-label="Cetak sampai kardus" onChange={event => setTo(Number(event.target.value))} />
           </label>
-          {needsBatch ? (
-            <button type="button" className="is-primary" disabled title="Cetak label batch dulu">
-              <Printer size={17} aria-hidden="true" />
-              Cetak label batch dulu
-            </button>
-          ) : (
-            <button type="button" className="is-primary" disabled={busy || chosen.length === 0 || detail.changes.length > 0} onClick={() => onPrint(from, to)}>
-              <Printer size={17} aria-hidden="true" />
-              Cetak {chosen.length} label
-            </button>
-          )}
+          <button type="button" className="is-primary" disabled={busy || chosen.length === 0 || detail.changes.length > 0} onClick={() => onPrint(from, to)}>
+            <Printer size={17} aria-hidden="true" />
+            Cetak {chosen.length} label
+          </button>
         </div>
       ) : (
         <p className="ds-hint">Semua label kardus sudah dicetak. Cetak ulang diajukan di tabel kardus.</p>

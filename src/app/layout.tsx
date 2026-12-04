@@ -5,6 +5,7 @@ import { connection } from 'next/server'
 import { THEME_COOKIE, parseTheme } from '@/lib/theme'
 import './globals.css'
 import './home.css'
+import '../components/brand.css'
 
 export const metadata: Metadata = {
   title: 'Bluecore Packing Workspace',
