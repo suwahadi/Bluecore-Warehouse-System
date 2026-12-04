@@ -18,3 +18,5 @@ export const routeKey = (context: KeyContext): KeyAction => {
   if (context.buffer === '' && context.key === ' ') return { kind: 'ignore' }
   return { kind: 'append' }
 }
+
+export const typedByHand = (length: number, elapsedMs: number): boolean => length > 3 && elapsedMs / length > 45

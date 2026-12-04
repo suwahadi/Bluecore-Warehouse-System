@@ -12,7 +12,7 @@ import { recordingPath, recordingSidecar, type RecordingData } from '@/domain/pa
 import { classifyScan, type ScanInput } from '@/domain/packing/scan'
 import { formatDiffGrams, formatGrams, formatKg, formatKgShort, MANUAL_WEIGHT_HINT, manualConfirmMessage } from '@/domain/packing/weight'
 import { apiGet, apiSend, errorMessageOf, retryable } from '@/lib/api-client'
-import type { StationOverview, WeightConfirmation } from '@/server/services/packing-service'
+import type { StationOverview } from '@/server/services/packing-service'
 import { CAMERA_OFF, closeDevices, openDevices } from './camera'
 import { CameraPanel, clock, type CameraState } from './camera-panel'
 import { chooseFolder, folderReady, folderSupported, hashBlob, loadFolder, writeRecording, type RecordingFolder } from './folder'
@@ -23,7 +23,8 @@ import { PackingGuide } from './packing-guide'
 import { PoCartonsPanel } from './po-cartons-panel'
 import { ProductPhoto } from './product-photo'
 import { startRecording, type CartonRecording } from './recorder'
-import { routeKey } from './scanner-keys'
+import { closeRequest, type PendingSave } from './close-request'
+import { routeKey, typedByHand } from './scanner-keys'
 import { SavedWindow } from './saved-window'
 import { closeLabel, enterWeight, INITIAL_STATION, savedNext, stationReducer, stationStep, type StationState } from './station-reducer'
 import { StickerThumb } from './sticker-thumb'
@@ -42,18 +43,6 @@ type StationProps = {
   producer: string
   station: string
   initial: StationOverview
-}
-
-type PendingSave = {
-  cartonId: string
-  openId: string
-  blob: Blob
-  recording: RecordingData
-  sidecar: Record<string, unknown>
-  scanned: number
-  weightGrams: number
-  labelText: string
-  weightConfirmation: WeightConfirmation | null
 }
 
 function FillBar({ value, max }: { value: number; max: number }) {
@@ -113,9 +102,10 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
   const connection = useRef(0)
   const recordingRef = useRef<CartonRecording | null>(null)
   const buffer = useRef('')
+  const typedFrom = useRef(0)
   const activity = useRef(false)
   const savedFor = useRef<string | null>(null)
-  const handleCode = useRef<(code: string) => void>(() => undefined)
+  const handleCode = useRef<(code: string, typed: boolean) => void>(() => undefined)
   const dialogOpen = useRef(false)
   const carton = state.carton
   const recording = carton !== null && state.phase !== 'idle'
@@ -187,7 +177,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
     }
   }, [])
 
-  const openWith = async (text: string) => {
+  const openWith = async (text: string, typed: boolean) => {
     if (opening) return
     setIdleError('')
     if (!folderSupported()) return setIdleError('Packing butuh Chrome atau Edge untuk menyimpan rekaman ke folder PC.')
@@ -221,10 +211,11 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       type: 'opened',
       openId: result.data.openId,
       carton: result.data.carton,
+      typed,
     })
   }
 
-  const retarget = async (labelText: string) => {
+  const retarget = async (labelText: string, typed: boolean) => {
     const current = stateRef.current
     if (!current.carton || !current.openId || busy) return
     setBusy(true)
@@ -241,24 +232,25 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       openId: result.data.openId,
       carton: result.data.carton,
       labelText,
+      typed,
     })
   }
 
-  const onCode = (code: string) => {
+  const onCode = (code: string, typed: boolean) => {
     const current = stateRef.current
-    if (current.phase === 'idle') return void openWith(code)
+    if (current.phase === 'idle') return void openWith(code, typed)
     const input = classifyScan(code)
     activity.current = true
     if (current.phase === 'close' && !current.broken) {
       const action = closeLabel(current, input)
-      if (action.kind === 'retarget') return void retarget(action.labelText)
+      if (action.kind === 'retarget') return void retarget(action.labelText, typed)
     }
     const marker = markerFor(current, input, code)
     if (marker) recordingRef.current?.mark(marker)
-    const next = stationReducer(current, { type: 'scan', input })
+    const next = stationReducer(current, { type: 'scan', input, typed })
     if (next.scanned > current.scanned) beep(next.phase === 'weigh' ? 2 : 1, 'ok')
     else if (next.notice?.tone === 'error' && next.notice !== current.notice) beep(3, 'error')
-    dispatch({ type: 'scan', input })
+    dispatch({ type: 'scan', input, typed })
   }
 
   useEffect(() => {
@@ -283,14 +275,16 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       event.preventDefault()
       event.stopPropagation()
       if (action.kind === 'append') {
+        if (buffer.current === '') typedFrom.current = performance.now()
         buffer.current += event.key
         setTyped(buffer.current)
       } else if (action.kind === 'cancel') setCancelOpen(true)
       else {
         const code = buffer.current.trim()
+        const typed = typedByHand(buffer.current.length, performance.now() - typedFrom.current)
         buffer.current = ''
         setTyped('')
-        handleCode.current(code)
+        handleCode.current(code, typed)
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -342,14 +336,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       setGranted(await folderReady(folder, false).catch(() => false))
       return setSaveError(error instanceof Error ? error.message : 'Folder rekaman tidak bisa ditulis.')
     }
-    const result = await apiSend(`/api/v1/packing/cartons/${save.cartonId}/close`, 'POST', {
-      openId: save.openId,
-      scanned: save.scanned,
-      weightGrams: save.weightGrams,
-      recording: save.recording,
-      labelText: save.labelText,
-      weightConfirmation: save.weightConfirmation,
-    })
+    const result = await apiSend(`/api/v1/packing/cartons/${save.cartonId}/close`, 'POST', closeRequest(save))
     if (result.status === 401) return router.replace('/login')
     if (retryable(result.status)) return setSaveError(errorMessageOf(result))
     setPending(null)
@@ -412,6 +399,8 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       weightGrams: current.weightGrams,
       labelText: current.closing ?? current.carton.barcode ?? current.carton.code,
       weightConfirmation: current.confirmation,
+      wrongScans: current.wrongScans,
+      typedInputs: current.typedInputs,
     })
   }
 
@@ -707,7 +696,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
                     )}
                     {cameraReady && (
                       <div className="obk-manual-bar">
-                        <CartonEntry id="manual-resi" label="Barcode gagal discan? Ketik nomor PO (penuh atau 0047)" field="Nomor PO" placeholder="0045 / PO.0045/CNTG/FLEXO/2026" onSubmit={text => void openWith(text)} />
+                        <CartonEntry id="manual-resi" label="Barcode gagal discan? Ketik nomor PO (penuh atau 0047)" field="Nomor PO" placeholder="0045 / PO.0045/CNTG/FLEXO/2026" onSubmit={text => void openWith(text, true)} />
                       </div>
                     )}
                     {cameraReady && state.lastSaved && (
@@ -799,8 +788,8 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
               </div>
             </section>
           )}
-          {state.phase === 'close' && carton && <CartonEntry id="manual-close" label="Barcode tidak terbaca? Ketik 14 digit BARCODE KARDUS di stiker PRODUKSI" field="Barcode kardus" placeholder="14 digit, mis. 12 4026 9370 1878" onSubmit={onCode} />}
-          {state.phase === 'scan' && <BarcodeEntry id="manual-barcode" label="Barcode tidak terbaca? Ketik angka barcode" placeholder="Ketik barcode pada label barang" onSubmit={onCode} />}
+          {state.phase === 'close' && carton && <CartonEntry id="manual-close" label="Barcode tidak terbaca? Ketik 14 digit BARCODE KARDUS di stiker PRODUKSI" field="Barcode kardus" placeholder="14 digit, mis. 12 4026 9370 1878" onSubmit={text => onCode(text, true)} />}
+          {state.phase === 'scan' && <BarcodeEntry id="manual-barcode" label="Barcode tidak terbaca? Ketik angka barcode" placeholder="Ketik barcode pada label barang" onSubmit={text => onCode(text, true)} />}
         </div>
         <aside className="kiosk-aside">
           <div id="station-camera" className="pk-camera-title">

@@ -171,3 +171,38 @@ test('pindah kardus fisik: kembali timbang bila label kardus fisik menuntut konf
   assert.equal(move(confirmed, 12550).phase, 'saving')
   assert.equal(move(confirmed, 12000).phase, 'weigh')
 })
+
+const typedScan = (state: StationState, text: string, typed: boolean) => stationReducer(state, { type: 'scan', input: classifyScan(text), typed })
+
+test('scan salah sama dengan penanda rekaman: barang salah dan label kardus lain, saat isi dan saat timbang', () => {
+  let state = scanning()
+  for (const text of ['8990000000000', 'CNTG-26-0001-002', 'PO001CNTGFLEXO2026', carton.ean13, OWN_BARCODE]) state = scan(state, text)
+  assert.equal(state.wrongScans, 2)
+  for (const text of [carton.ean13, 'CNTG-26-0001-002', carton.ean13]) state = scan(state, text)
+  assert.deepEqual([state.phase, state.wrongScans], ['weigh', 3])
+})
+
+test('scan salah tidak dihitung setelah rekaman berhenti', () => {
+  assert.equal(scan(stationReducer(scanning(), { type: 'recording-broken' }), '8990000000000').wrongScans, 0)
+})
+
+test('ketik manual: pembuka, input selama kardus terbuka termasuk yang salah, dan pindah kardus', () => {
+  let state = stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton, typed: true })
+  assert.equal(state.typedInputs, 1)
+  state = typedScan(typedScan(typedScan(state, '8990000000000', true), carton.ean13, false), carton.ean13, true)
+  assert.deepEqual([state.phase, state.typedInputs, state.wrongScans], ['weigh', 3, 1])
+  state = stationReducer({ ...state, phase: 'close', weightGrams: 12550 }, { type: 'retargeted', openId: 'o2', carton: { ...carton, id: 'k2' }, labelText: OTHER_BARCODE, typed: true })
+  assert.deepEqual([state.phase, state.typedInputs], ['saving', 4])
+  assert.equal(scanning().typedInputs, 0)
+})
+
+test('angka diisi ulang saat kardus baru dibuka, tersimpan, atau batal; isian berat tidak dihitung', () => {
+  const counted: StationState = { ...scanning(), wrongScans: 4, typedInputs: 2 }
+  for (const next of [
+    stationReducer(counted, { type: 'opened', openId: 'o3', carton }),
+    stationReducer(counted, { type: 'saved', message: 'ok', next: null, poDone: false }),
+    stationReducer(counted, { type: 'cancelled' }),
+  ])
+    assert.deepEqual([next.wrongScans, next.typedInputs], [0, 0])
+  assert.equal(stationReducer({ ...counted, phase: 'weigh', scanned: 2 }, { type: 'weight-entered', text: '12550' }).typedInputs, 2)
+})

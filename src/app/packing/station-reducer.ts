@@ -43,17 +43,20 @@ export type StationState = {
   lastSaved: { number: string; index: number; total: number } | null
   saved: SavedWindow | null
   broken: boolean
+  wrongScans: number
+  typedInputs: number
 }
 
 export type StationEvent =
-  | { type: 'opened'; openId: string; carton: PackingCarton }
+  | { type: 'opened'; openId: string; carton: PackingCarton; typed?: boolean }
   | {
       type: 'retargeted'
       openId: string
       carton: PackingCarton
       labelText: string
+      typed?: boolean
     }
-  | { type: 'scan'; input: ScanInput }
+  | { type: 'scan'; input: ScanInput; typed?: boolean }
   | { type: 'weight-entered'; text: string }
   | { type: 'edit-weight' }
   | { type: 'saved'; message: string; next: string | null; poDone: boolean }
@@ -84,6 +87,8 @@ export const INITIAL_STATION: StationState = {
   lastSaved: null,
   saved: null,
   broken: false,
+  wrongScans: 0,
+  typedInputs: 0,
 }
 
 const STEPS: Record<Exclude<StationPhase, 'idle'>, 3 | 4 | 5 | 6> = {
@@ -186,7 +191,7 @@ const onRetarget = (state: StationState, event: Extract<StationEvent, { type: 'r
   const grams = state.weightGrams ?? 0
   const result = weightCheck(grams, labelGrams)
   const confirmed = state.confirmation?.check === result.check && state.confirmation.labelGrams === labelGrams
-  const moved = { ...state, carton: event.carton, openId: event.openId }
+  const moved = { ...state, carton: event.carton, openId: event.openId, typedInputs: state.typedInputs + (event.typed ? 1 : 0) }
   if (result.check === 'sesuai' || confirmed) return { ...moved, phase: 'saving', notice: null, closing: event.labelText }
   const again = { ...moved, phase: 'weigh' as const, closing: null, confirmation: null }
   if (result.diffGrams !== null && labelGrams !== null)
@@ -207,14 +212,15 @@ const onClose = (state: StationState, input: ScanInput): StationState => {
   return action.kind === 'notice' ? withNotice(state, 'error', action.text) : state
 }
 
-const onScan = (state: StationState, input: ScanInput): StationState => {
-  const carton = state.carton
-  if (!carton || state.phase === 'idle' || state.phase === 'saving') return state
+const onScan = (current: StationState, input: ScanInput, typed: boolean): StationState => {
+  const carton = current.carton
+  if (!carton || current.phase === 'idle' || current.phase === 'saving') return current
+  const state = typed ? { ...current, typedInputs: current.typedInputs + 1 } : current
   if (state.broken) return withNotice(state, 'error', RECORDING_STOPPED)
   if (state.phase === 'close') return onClose(state, input)
   if (input.kind === 'po') return withNotice(state, 'error', 'Kardus sudah terbuka. Scan EAN produk tiap pcs.')
   if (input.kind === 'carton-barcode' || input.kind === 'carton-code') {
-    if (!isOwnLabel(carton, input)) return withNotice(state, 'error', `Ini label kardus lain. Selesaikan ${cartonName(carton)} dulu.`)
+    if (!isOwnLabel(carton, input)) return { ...withNotice(state, 'error', `Ini label kardus lain. Selesaikan ${cartonName(carton)} dulu.`), wrongScans: state.wrongScans + 1 }
     return withNotice(state, 'info', state.phase === 'scan' ? `Isi belum penuh: ${state.scanned} dari ${carton.qty} pcs.` : weighNotice(state, 'Timbang dan isi berat dulu, lalu scan label ini.'))
   }
   if (state.phase === 'weigh') return withNotice(state, 'info', weighNotice(state, 'Isi sudah penuh. Timbang kardus dan isi beratnya.'))
@@ -232,6 +238,7 @@ const onScan = (state: StationState, input: ScanInput): StationState => {
   return {
     ...state,
     wrong: code,
+    wrongScans: state.wrongScans + 1,
     notice: {
       tone: 'error',
       text: `BARANG SALAH. Scan barang yang benar. (${code} tidak dihitung)`,
@@ -255,11 +262,12 @@ export const stationReducer = (state: StationState, event: StationEvent): Statio
         phase: 'scan',
         carton: event.carton,
         openId: event.openId,
+        typedInputs: event.typed ? 1 : 0,
       }
     case 'retargeted':
       return onRetarget(state, event)
     case 'scan':
-      return onScan(state, event.input)
+      return onScan(state, event.input, event.typed ?? false)
     case 'weight-entered':
       return enterWeight(state, event.text).state
     case 'edit-weight':
