@@ -130,3 +130,10 @@ test('respons file terdokumentasi sebagai PDF, JPEG, dan PNG biner', () => {
   assert.deepEqual(Object.keys(content), ['application/pdf', 'image/jpeg', 'image/png'])
   assert.deepEqual(content['application/pdf']?.schema, { type: 'string', format: 'binary' })
 })
+
+test('dokumen tambah produsen tidak menyebut blok ID barcode yang kolomnya sudah dihapus', async () => {
+  const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as { paths: Record<string, Record<string, { description?: string }>> }
+  const description = document.paths['/api/v1/producers']?.post?.description ?? ''
+  assert.ok(description.includes('Wajib catatan perubahan.'))
+  assert.equal(description.includes('blok ID barcode'), false)
+})

@@ -37,3 +37,9 @@ test('teks Perubahan di Riwayat', () => {
 test('waktu Riwayat dalam WIB', () => {
   assert.equal(historyTime('2026-12-04T07:05:00.000Z'), '04 Des 2026, 14.05')
 })
+
+test('Riwayat catatan lama: blok ID barcode terbaca, tanpa isian dikenal tidak berakhir titik dua', () => {
+  const base = { producerName: 'Cantiga', producerCode: 'CNTG', recipientName: null, action: 'producer.updated' as const }
+  assert.equal(historyChange({ ...base, changedKeys: ['barcodeBlock', 'sessionsRevoked'] }), 'Ubah Cantiga: blok ID barcode')
+  assert.equal(historyChange({ ...base, changedKeys: ['sessionsRevoked'] }), 'Ubah Cantiga')
+})

@@ -39,6 +39,7 @@ const FIELD_LABELS: ReadonlyArray<[string, string]> = [
   ['manufacturerNo', 'nomor manufacturer'],
   ['labelName', 'nama label'],
   ['status', 'status'],
+  ['barcodeBlock', 'blok ID barcode'],
 ]
 
 export const historyChange = (event: ProducerHistoryEvent): string => {
@@ -46,10 +47,10 @@ export const historyChange = (event: ProducerHistoryEvent): string => {
   switch (event.action) {
     case 'producer.created':
       return `Tambah ${name} (${event.producerCode ?? '—'})`
-    case 'producer.updated':
-      return `Ubah ${name}: ${FIELD_LABELS.filter(([key]) => event.changedKeys.includes(key))
-        .map(([, label]) => label)
-        .join(', ')}`
+    case 'producer.updated': {
+      const fields = FIELD_LABELS.filter(([key]) => event.changedKeys.includes(key)).map(([, label]) => label)
+      return fields.length ? `Ubah ${name}: ${fields.join(', ')}` : `Ubah ${name}`
+    }
     case 'shipping.sender_updated':
       return `Ubah alamat/telp ${name}`
     case 'shipping.recipient_updated':
