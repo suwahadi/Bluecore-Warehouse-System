@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { DAY_COLUMNS, PACKER_COLUMNS } from '@/app/reports/report-columns'
+import { DAY_COLUMNS, PACKER_COLUMNS, packerSearchText } from '@/app/reports/report-columns'
 import { ReportActions, ReportCards } from '@/app/reports/report-parts'
 import type { SheetColumn } from '@/components/workspace/data-sheet'
 import type { PackerRow } from '@/domain/report/team-report'
@@ -73,4 +73,9 @@ test('halaman /reports dijaga izin report.read dan memakai periode dari alamat',
 test('pil berat terbaca di tema Gelap dan Kontras', () => {
   const css = readFileSync(path.join(process.cwd(), 'src/app/po/po.css'), 'utf8')
   for (const rule of [':is([data-theme=dark],[data-theme=contrast]) .ob-weight-warn{', ':is([data-theme=dark],[data-theme=contrast]) .ob-weight-manual{']) assert.ok(css.includes(rule), rule)
+})
+
+test('cari packer cocok dengan nama, kode stasiun, dan label stasiun yang tampil', () => {
+  const text = packerSearchText(PACKER).toLowerCase()
+  for (const query of ['staf satu', 'st-02', 'stasiun 01']) assert.ok(text.includes(query), query)
 })

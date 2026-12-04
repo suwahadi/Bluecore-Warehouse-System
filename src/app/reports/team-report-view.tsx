@@ -7,7 +7,7 @@ import { PageHeading } from '@/components/workspace/page-heading'
 import { teamCsv, teamCsvName } from '@/domain/report/team-csv'
 import type { ReportPeriod } from '@/domain/report/team-report'
 import type { TeamReportPage } from '@/server/services/report-service'
-import { DAY_COLUMNS, PACKER_COLUMNS } from './report-columns'
+import { DAY_COLUMNS, PACKER_COLUMNS, packerSearchText } from './report-columns'
 import { ReportActions, ReportCards } from './report-parts'
 
 const EMPTY = 'Belum ada kardus yang dipacking di periode ini'
@@ -44,7 +44,7 @@ export function TeamReportView({ data }: { data: TeamReportPage }) {
         rows={report.packers}
         rowKey={row => row.id}
         searchPlaceholder="Masukkan atau scan nama packer"
-        searchText={row => `${row.packer} ${row.stations.join(' ')}`}
+        searchText={packerSearchText}
         emptyText={EMPTY}
         className="ds-table ob-report"
         widthKey="bluecore-outbound-packer-cols-v1"

@@ -6,6 +6,8 @@ const idNumber = (value: number): string => value.toLocaleString('id-ID')
 
 const recorded = (value: number | null): string => (value === null ? '—' : idNumber(value))
 
+export const packerSearchText = (row: PackerRow): string => `${row.packer} ${row.stations.join(' ')} ${stationsLabel(row.stations)}`
+
 const pill = (value: number, className: string) => (value > 0 ? <b className={className}>{idNumber(value)}</b> : '0')
 
 export const PACKER_COLUMNS: SheetColumn<PackerRow>[] = [
