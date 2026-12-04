@@ -7,50 +7,43 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useToast } from '@/components/workspace/toast'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
 import type { ProducerView } from '@/server/services/producer-service'
-import { numberOrNull, producerChanges, type ProducerForm } from './producer-form'
+import { producerChanges, type ProducerForm } from './producer-form'
 
-type ProducerDialogProps = { producer: ProducerView | null; onClose: () => void }
+type ProducerDialogProps = { producer: ProducerView; onClose: () => void }
 
 export function ProducerDialog({ producer, onClose }: ProducerDialogProps) {
   const router = useRouter()
   const notify = useToast()
   const [form, setForm] = useState<ProducerForm>({
-    code: producer?.code ?? '',
-    name: producer?.name ?? '',
-    manufacturerNo: producer?.manufacturerNo?.toString() ?? '',
-    labelName: producer?.labelName ?? '',
-    status: producer?.status ?? 'active',
+    code: producer.code,
+    name: producer.name,
+    manufacturerNo: producer.manufacturerNo?.toString() ?? '',
+    labelName: producer.labelName ?? '',
+    status: producer.status,
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const update = <K extends keyof ProducerForm>(key: K, value: ProducerForm[K]) => setForm(current => ({ ...current, [key]: value }))
-  const deactivating = producer?.status === 'active' && form.status === 'inactive'
-  const codeLocked = producer?.hasPurchaseOrders ?? false
+  const deactivating = producer.status === 'active' && form.status === 'inactive'
+  const codeLocked = producer.hasPurchaseOrders
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
-    const changes = producer ? producerChanges(producer, form) : null
-    if (changes && Object.keys(changes).length === 0) {
+    const changes = producerChanges(producer, form)
+    if (Object.keys(changes).length === 0) {
       setError('Tidak ada data yang berubah.')
       return
     }
     setBusy(true)
     setError('')
-    const result = producer
-      ? await apiSend(`/api/v1/producers/${producer.id}`, 'PATCH', { version: producer.version, ...changes })
-      : await apiSend('/api/v1/producers', 'POST', {
-          code: form.code,
-          name: form.name,
-          manufacturerNo: numberOrNull(form.manufacturerNo),
-          labelName: form.labelName.trim() || null,
-        })
+    const result = await apiSend(`/api/v1/producers/${producer.id}`, 'PATCH', { version: producer.version, ...changes })
     if (result.status === 401) {
       router.replace('/login')
       return
     }
     if (result.ok) {
-      notify(producer ? 'Perubahan produsen disimpan.' : 'Produsen ditambahkan.')
+      notify('Perubahan produsen disimpan.')
       onClose()
       router.refresh()
       return
@@ -64,7 +57,7 @@ export function ProducerDialog({ producer, onClose }: ProducerDialogProps) {
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogContent className="op-modal">
         <DialogHeader>
-          <DialogTitle>{producer ? 'Edit produsen' : 'Tambah produsen'}</DialogTitle>
+          <DialogTitle>Ubah produsen</DialogTitle>
           <DialogDescription>Kode 4 huruf dipakai di nomor PO dan kode kardus.</DialogDescription>
         </DialogHeader>
         <form className="op-form" onSubmit={submit}>
@@ -78,7 +71,6 @@ export function ProducerDialog({ producer, onClose }: ProducerDialogProps) {
                 </>
               ) : (
                 <input
-                  autoFocus={!producer}
                   value={form.code}
                   maxLength={4}
                   autoCapitalize="characters"
@@ -96,24 +88,22 @@ export function ProducerDialog({ producer, onClose }: ProducerDialogProps) {
           </div>
           <label>
             Nama produsen
-            <input autoFocus={!!producer} value={form.name} maxLength={80} onChange={event => update('name', event.target.value)} placeholder="Nama produsen" />
+            <input autoFocus value={form.name} maxLength={80} onChange={event => update('name', event.target.value)} placeholder="Nama produsen" />
           </label>
           <label>
             Nama di label <small>(opsional)</small>
             <input value={form.labelName} maxLength={60} onChange={event => update('labelName', event.target.value)} placeholder={form.name.trim().toUpperCase() || 'CV. NAMA PRODUSEN'} />
           </label>
-          {producer && (
-            <label>
-              Status
-              <select aria-label="Status" value={form.status} onChange={event => update('status', event.target.value as 'active' | 'inactive')}>
-                <option value="active">Aktif</option>
-                <option value="inactive">Nonaktif</option>
-              </select>
-            </label>
-          )}
+          <label>
+            Status
+            <select aria-label="Status" value={form.status} onChange={event => update('status', event.target.value as 'active' | 'inactive')}>
+              <option value="active">Aktif</option>
+              <option value="inactive">Nonaktif</option>
+            </select>
+          </label>
           {deactivating && (
             <p role="status" className="op-error-text">
-              Semua Admin dan Staf {producer?.name} tidak bisa masuk dan sesinya dicabut.
+              Semua Admin dan Staf {producer.name} tidak bisa masuk dan sesinya dicabut.
             </p>
           )}
           {error && (
@@ -126,7 +116,7 @@ export function ProducerDialog({ producer, onClose }: ProducerDialogProps) {
               Batal
             </Button>
             <Button type="submit" disabled={busy}>
-              {producer ? 'Simpan perubahan' : 'Tambah produsen'}
+              Simpan perubahan
             </Button>
           </div>
         </form>

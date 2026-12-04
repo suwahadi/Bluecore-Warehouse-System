@@ -14,7 +14,7 @@ import type { StationView } from '@/server/services/station-service'
 import type { UserSummary } from '@/server/services/user-service'
 import { AccountDialog } from './account-dialog'
 import { AccountsTab } from './accounts-tab'
-import { ProducerDialog } from './producer-dialog'
+import { ProducerDialog } from '../list-produsen/producer-dialog'
 import { ProducersTab } from './producers-tab'
 import { RolesTab } from './roles-tab'
 import { StationDialog } from './station-dialog'
@@ -24,7 +24,7 @@ export type ManagementTab = 'users' | 'producers' | 'stations' | 'roles'
 
 export type Actor = { userId: string; role: 'superadmin' | 'admin'; producerId: string | null; producerName: string | null }
 
-type DialogState = { kind: 'account'; user: UserSummary | null } | { kind: 'producer'; producer: ProducerView | null } | { kind: 'station'; station: StationView } | null
+type DialogState = { kind: 'account'; user: UserSummary | null } | { kind: 'producer'; producer: ProducerView } | { kind: 'station'; station: StationView } | null
 
 type ManagementViewProps = { actor: Actor; users: UserSummary[]; producers: ProducerView[]; stations: StationView[]; initialTab: ManagementTab }
 
@@ -72,12 +72,7 @@ export function ManagementView({ actor, users, producers, stations, initialTab }
     setDialog({ kind: 'station', station: result.data.station as StationView })
   }
 
-  const action =
-    tab === 'producers'
-      ? { label: 'Tambah produsen', run: () => setDialog({ kind: 'producer', producer: null }) }
-      : tab === 'stations'
-        ? { label: 'Tambah stasiun', run: addStation }
-        : { label: superadmin ? 'Tambah admin' : 'Tambah staf', run: () => setDialog({ kind: 'account', user: null }) }
+  const action = tab === 'stations' ? { label: 'Tambah stasiun', run: addStation } : { label: superadmin ? 'Tambah admin' : 'Tambah staf', run: () => setDialog({ kind: 'account', user: null }) }
   const closeDialog = () => setDialog(null)
 
   return (

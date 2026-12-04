@@ -2,7 +2,7 @@ import type { ProducerView } from '@/server/services/producer-service'
 
 export type ProducerForm = { code: string; name: string; manufacturerNo: string; labelName: string; status: 'active' | 'inactive' }
 
-export const numberOrNull = (text: string): number | null => (text.trim() === '' ? null : Number(text))
+const numberOrNull = (text: string): number | null => (text.trim() === '' ? null : Number(text))
 
 export const producerChanges = (producer: ProducerView, form: ProducerForm): Record<string, unknown> => {
   const next = {

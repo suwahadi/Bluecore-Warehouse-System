@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { navFor } from '@/components/workspace/nav'
 import { permissionsFor } from '@/domain/permissions'
 
-test('superadmin melihat Beranda, Master PO, Produsen & Akun, lalu Hubungkan Data', () => {
+test('superadmin melihat Beranda, Master PO, Pengiriman, lalu List Produsen, Produsen & Akun, dan Hubungkan Data', () => {
   const groups = navFor('superadmin', permissionsFor('superadmin'))
   assert.deepEqual(groups.map(group => [group.caption, group.items.map(item => [item.href, item.label])]), [
     ['WORKSPACE', [['/', 'Beranda'], ['/po', 'Master PO'], ['/pengiriman', 'Pengiriman']]],
-    ['PENGELOLAAN', [['/management', 'Produsen & Akun'], ['/data', 'Hubungkan Data']]],
+    ['PENGELOLAAN', [['/list-produsen', 'List Produsen'], ['/management', 'Produsen & Akun'], ['/data', 'Hubungkan Data']]],
   ])
 })
 

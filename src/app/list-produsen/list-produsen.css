@@ -1,0 +1,4 @@
+.producer-form{border:1px solid var(--border,#d1d3d5);background:var(--card,#fff);border-radius:12px;margin:0 0 24px;padding:24px}
+.producer-form label small{color:var(--muted-foreground,#5e656b);font-size:14px;font-weight:400}
+.producer-list>:is(section,.sa-table)+:is(section,.sa-table){margin-top:24px}
+@media (max-width:760px){.producer-form{padding:16px}}

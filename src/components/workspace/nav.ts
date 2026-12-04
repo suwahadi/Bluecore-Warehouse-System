@@ -1,4 +1,4 @@
-import { Activity, Cable, FileText, LayoutDashboard, MonitorPlay, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, Cable, FileText, LayoutDashboard, MonitorPlay, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { Permission } from '@/domain/permissions'
 import type { Role } from '@/domain/roles'
 
@@ -19,6 +19,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { href: '/monitor', caption: 'WORKSPACE', permission: 'monitor.view', icon: MonitorPlay, label: { superadmin: 'Monitor', admin: 'Monitor', staff: 'Monitor' } },
   { href: '/reports', caption: 'WORKSPACE', permission: 'report.read', icon: Activity, label: { superadmin: 'Laporan Tim', admin: 'Laporan Tim', staff: 'Laporan Tim' } },
   { href: '/station', caption: 'PROCESSING', permission: 'floor.packing', icon: ScanLine, label: { superadmin: 'Packing', admin: 'Packing', staff: 'Packing' }, roles: ['admin'] },
+  { href: '/list-produsen', caption: 'PENGELOLAAN', permission: 'producer.read', icon: Building2, label: { superadmin: 'List Produsen', admin: 'List Produsen', staff: 'List Produsen' } },
   { href: '/management', caption: 'PENGELOLAAN', permission: 'user.read', icon: Users, label: { superadmin: 'Produsen & Akun', admin: 'Akun & Stasiun', staff: 'Akun' } },
   { href: '/data', caption: 'PENGELOLAAN', permission: 'data.manage', icon: Cable, label: { superadmin: 'Hubungkan Data', admin: 'Hubungkan Data', staff: 'Hubungkan Data' } },
 ]

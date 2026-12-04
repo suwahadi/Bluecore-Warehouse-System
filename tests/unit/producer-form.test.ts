@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { producerChanges, type ProducerForm } from '@/app/management/producer-form'
+import { producerChanges, type ProducerForm } from '@/app/list-produsen/producer-form'
 import type { ProducerView } from '@/server/services/producer-service'
 
 const producer: ProducerView = {
