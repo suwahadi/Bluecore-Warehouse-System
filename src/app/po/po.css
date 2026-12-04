@@ -136,8 +136,8 @@ html body .workspace-main .sop-panel.ob-panel h2{font-size:clamp(16px,1.15vw,20p
 [data-slot=dialog-content].ds-dialog.ob-cancel-dialog{width:560px}
 .ob-weight-warn{color:#a52236;background:#fde8eb;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
 .ob-weight-manual{color:#024c90;background:#e8f0f9;border-radius:999px;margin-top:2px;padding:1px 8px;font-size:12px;font-weight:700;display:inline-block}
-[data-theme=dark] .ob-weight-warn{color:#ffb3c0;background:#4a1c26}
-[data-theme=dark] .ob-weight-manual{color:#9cc8f2;background:#14304f}
+:is([data-theme=dark],[data-theme=contrast]) .ob-weight-warn{color:#ffb3c0;background:#4a1c26}
+:is([data-theme=dark],[data-theme=contrast]) .ob-weight-manual{color:#9cc8f2;background:#14304f}
 .batch-check b{color:#8a5a00}
 :is([data-theme=dark],[data-theme=contrast]) .batch-check b{color:#f3c868}
 tr.is-reprint-ok>*{box-shadow:inset 0 3px #e0a800,inset 0 -3px #e0a800;background:#fffbea!important}

@@ -23,8 +23,8 @@ type DataSheetProps<T> = {
   columns: SheetColumn<T>[]
   rows: T[]
   rowKey: (row: T) => string
-  searchPlaceholder: string
-  searchText: (row: T) => string
+  searchPlaceholder?: string
+  searchText?: (row: T) => string
   emptyText: string
   initialSort?: SheetSort
   tools?: ReactNode
@@ -101,7 +101,7 @@ function SheetFrame<T>({
   const needle = query.trim().toLowerCase()
   const filtered = useMemo(() => rows.filter(row => (filter ? filter(row) : true)), [rows, filter])
   const visible = useMemo(() => {
-    const matching = needle ? filtered.filter(row => searchText(row).toLowerCase().includes(needle)) : filtered
+    const matching = needle && searchText ? filtered.filter(row => searchText(row).toLowerCase().includes(needle)) : filtered
     const column = columns.find(item => item.key === sort?.key)
     return pinRows(column?.sortValue && sort ? sortRows(matching, column.sortValue, sort.direction) : matching, pinFirst)
   }, [filtered, needle, searchText, columns, sort, pinFirst])
@@ -150,14 +150,18 @@ function SheetFrame<T>({
                 </div>
               )}
             </header>
-            <div className="resi-db-tools">
-              <label className="resi-db-search">
-                <Search size={16} aria-hidden="true" />
-                <span className="sr-only">{searchPlaceholder}</span>
-                <input placeholder={searchPlaceholder} value={query} onChange={event => setQuery(event.target.value)} />
-              </label>
-              {tools}
-            </div>
+            {(searchText || tools) && (
+              <div className="resi-db-tools">
+                {searchText && searchPlaceholder && (
+                  <label className="resi-db-search">
+                    <Search size={16} aria-hidden="true" />
+                    <span className="sr-only">{searchPlaceholder}</span>
+                    <input placeholder={searchPlaceholder} value={query} onChange={event => setQuery(event.target.value)} />
+                  </label>
+                )}
+                {tools}
+              </div>
+            )}
             {chips}
             <div className="picking-grid-scroll is-scrollable" tabIndex={0} role="region" aria-label={`${title}, gulir untuk melihat semua kolom dan baris`}>
               <table className="is-resizable" ref={tableRef}>

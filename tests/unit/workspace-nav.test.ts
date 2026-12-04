@@ -14,7 +14,7 @@ test('superadmin melihat Beranda, Master PO, Produsen & Akun, lalu Hubungkan Dat
 test('admin melihat Packing di PROCESSING menuju /station', () => {
   const groups = navFor('admin', permissionsFor('admin'))
   assert.deepEqual(groups.map(group => [group.caption, group.items.map(item => [item.href, item.label])]), [
-    ['WORKSPACE', [['/', 'Dashboard'], ['/po', 'PO'], ['/pengiriman', 'Pengiriman'], ['/monitor', 'Monitor']]],
+    ['WORKSPACE', [['/', 'Dashboard'], ['/po', 'PO'], ['/pengiriman', 'Pengiriman'], ['/monitor', 'Monitor'], ['/reports', 'Laporan Tim']]],
     ['PROCESSING', [['/station', 'Packing']]],
     ['PENGELOLAAN', [['/management', 'Akun & Stasiun']]],
   ])
@@ -30,14 +30,14 @@ test('menu tanpa izin yang cocok tidak tampil walau perannya sama', () => {
 
 test('menu PO kuning tepat setelah Beranda atau Dashboard', () => {
   assert.deepEqual(navFor('superadmin', permissionsFor('superadmin'))[0]?.items.map(item => [item.label, item.href, item.tone ?? null]), [['Beranda', '/', null], ['Master PO', '/po', 'po'], ['Pengiriman', '/pengiriman', null]])
-  assert.deepEqual(navFor('admin', permissionsFor('admin'))[0]?.items.map(item => item.label), ['Dashboard', 'PO', 'Pengiriman', 'Monitor'])
+  assert.deepEqual(navFor('admin', permissionsFor('admin'))[0]?.items.map(item => item.label), ['Dashboard', 'PO', 'Pengiriman', 'Monitor', 'Laporan Tim'])
   assert.ok(!navFor('staff', permissionsFor('staff')).some(group => group.items.some(item => item.href === '/po')))
 })
 
 test('menu Pengiriman sesudah PO untuk Superadmin dan Admin, tidak untuk Staf', () => {
   const workspace = (role: 'superadmin' | 'admin' | 'staff') => navFor(role, permissionsFor(role)).find(group => group.caption === 'WORKSPACE')?.items.map(item => item.href)
   assert.deepEqual(workspace('superadmin'), ['/', '/po', '/pengiriman'])
-  assert.deepEqual(workspace('admin'), ['/', '/po', '/pengiriman', '/monitor'])
+  assert.deepEqual(workspace('admin'), ['/', '/po', '/pengiriman', '/monitor', '/reports'])
   assert.equal(workspace('staff')?.includes('/pengiriman'), false)
 })
 
@@ -46,4 +46,11 @@ test('menu Monitor sesudah Pengiriman hanya untuk Admin', () => {
   assert.deepEqual(hrefs('admin').slice(0, 4), ['/', '/po', '/pengiriman', '/monitor'])
   assert.equal(hrefs('superadmin').includes('/monitor'), false)
   assert.equal(hrefs('staff').includes('/monitor'), false)
+})
+
+test('menu Laporan Tim sesudah Monitor hanya untuk Admin', () => {
+  const hrefs = (role: 'superadmin' | 'admin' | 'staff') => navFor(role, permissionsFor(role)).flatMap(group => group.items.map(item => item.href))
+  assert.deepEqual(hrefs('admin').slice(3, 5), ['/monitor', '/reports'])
+  assert.equal(hrefs('superadmin').includes('/reports'), false)
+  assert.equal(hrefs('staff').includes('/reports'), false)
 })

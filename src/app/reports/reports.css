@@ -1,0 +1,2 @@
+.ob-period select{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:44px;color:inherit;border-radius:8px;padding:8px 16px;font-size:14px;font-weight:600}
+.ob-report+.ob-report{margin-top:24px}
