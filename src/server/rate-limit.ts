@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, lt, sql } from 'drizzle-orm'
 import type { Executor } from './db/client'
 import { rateLimits } from './db/schema'
 
@@ -18,16 +18,14 @@ export const readRateWindow = async (executor: Executor, key: string, windowSeco
 }
 
 export const hitRateWindow = async (executor: Executor, key: string, windowSeconds: number, now: Date): Promise<RateWindow> => {
-  const cutoff = windowStartCutoff(now, windowSeconds)
+  await executor
+    .update(rateLimits)
+    .set({ windowStart: now, count: 0 })
+    .where(and(eq(rateLimits.bucketKey, key), lt(rateLimits.windowStart, windowStartCutoff(now, windowSeconds))))
   await executor
     .insert(rateLimits)
     .values({ bucketKey: key, windowStart: now, count: 1 })
-    .onDuplicateKeyUpdate({
-      set: {
-        count: sql`if(${rateLimits.windowStart} < ${cutoff}, 1, ${rateLimits.count} + 1)`,
-        windowStart: sql`if(${rateLimits.windowStart} < ${cutoff}, ${now}, ${rateLimits.windowStart})`,
-      },
-    })
+    .onDuplicateKeyUpdate({ set: { count: sql`${rateLimits.count} + 1` } })
   return readRateWindow(executor, key, windowSeconds, now)
 }
 
