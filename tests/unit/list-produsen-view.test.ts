@@ -29,9 +29,9 @@ test('kolom List Produsen sesuai prototipe ditambah Ubah', () => {
       ['Akun aktif', 136, true],
       ['Alamat · Telp (surat jalan)', 260, true],
       ['Status', 120, true],
-      ['PO', 128, false],
-      ['Akun Admin', 150, false],
-      ['Ubah', 96, false],
+      ['PO', 148, false],
+      ['Akun Admin', 180, false],
+      ['Ubah', 120, false],
     ],
   )
 })

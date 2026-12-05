@@ -35,7 +35,7 @@ export const producerColumns = (onEdit: (row: ProducerRow) => void): SheetColumn
   {
     key: 'openPo',
     label: 'PO',
-    width: 128,
+    width: 148,
     cell: row =>
       active(row) ? (
         <Link className="ds-manage" href={`/po?produsen=${row.id}`}>
@@ -49,7 +49,7 @@ export const producerColumns = (onEdit: (row: ProducerRow) => void): SheetColumn
   {
     key: 'admin',
     label: 'Akun Admin',
-    width: 150,
+    width: 180,
     cell: row =>
       active(row) ? (
         <Link className="ds-manage" href={`/management?tambah=admin&produsen=${row.id}`}>
@@ -62,7 +62,7 @@ export const producerColumns = (onEdit: (row: ProducerRow) => void): SheetColumn
   {
     key: 'edit',
     label: 'Ubah',
-    width: 96,
+    width: 120,
     cell: row => (
       <button type="button" className="ds-manage" aria-label={`Ubah ${row.name}`} onClick={() => onEdit(row)}>
         <Pencil size={15} aria-hidden="true" />
