@@ -40,3 +40,11 @@ export const sortReprints = (items: ReprintView[], role: 'superadmin' | 'admin')
   }
   return [...items].sort((a, b) => rank(a.status) - rank(b.status) || b.at.localeCompare(a.at))
 }
+
+export const pendingByProducer = (items: readonly ReprintView[]): Map<string, number> => {
+  const counts = new Map<string, number>()
+  for (const item of items) if (item.status === 'menunggu') counts.set(item.producer, (counts.get(item.producer) ?? 0) + 1)
+  return counts
+}
+
+export const requestsFor = (items: readonly ReprintView[], producer: string): ReprintView[] => items.filter(item => producer === '' || item.producer === producer)

@@ -4,18 +4,20 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BellRing } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { REPRINT_KIND_LABEL, type ReprintView } from '@/domain/po/reprint'
+import { REPRINT_KIND_LABEL, requestsFor, type ReprintView } from '@/domain/po/reprint'
 import { errorMessageOf } from '@/lib/api-client'
 import { decideRequest } from '@/lib/reprint-decision'
 import { formatDateTime } from '@/lib/format'
 
-export function AdminRequests({ items }: { items: ReprintView[] }) {
+type AdminRequestsProps = { items: ReprintView[]; open: boolean; onOpenChange: (open: boolean) => void; producer: string; onProducer: (producer: string) => void }
+
+export function AdminRequests({ items, open, onOpenChange, producer, onProducer }: AdminRequestsProps) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = items.filter(item => item.status === 'menunggu')
+  const listed = requestsFor(pending, producer)
 
   const decide = async (item: ReprintView, approve: boolean) => {
     setBusy(true)
@@ -29,26 +31,41 @@ export function AdminRequests({ items }: { items: ReprintView[] }) {
 
   return (
     <>
-      <button type="button" className={`home-requests ${pending.length ? 'is-urgent' : ''}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={`home-requests ${pending.length ? 'is-urgent' : ''}`}
+        onClick={() => {
+          onProducer('')
+          onOpenChange(true)
+        }}
+      >
         <BellRing size={18} aria-hidden="true" />
         {pending.length ? `Penting: ${pending.length} pengajuan dari Admin` : 'Tidak ada pengajuan'}
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="op-modal home-requests-dialog">
           <DialogHeader>
             <DialogTitle>Pengajuan dari Admin</DialogTitle>
             <DialogDescription>Cetak ulang label dan surat jalan yang menunggu keputusan Superadmin.</DialogDescription>
+            {producer && (
+              <p className="req-filter">
+                {producer}
+                <button type="button" onClick={() => onProducer('')}>
+                  Semua produsen
+                </button>
+              </p>
+            )}
           </DialogHeader>
           {error && (
             <p role="alert" className="op-error-text">
               {error}
             </p>
           )}
-          {pending.length === 0 ? (
+          {listed.length === 0 ? (
             <p>Tidak ada pengajuan yang menunggu.</p>
           ) : (
             <ul className="home-request-list">
-              {pending.map(item => (
+              {listed.map(item => (
                 <li key={item.id}>
                   <strong>{REPRINT_KIND_LABEL[item.kind]}</strong>
                   <span>{item.label}</span>

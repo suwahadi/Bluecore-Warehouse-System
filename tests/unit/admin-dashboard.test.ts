@@ -90,10 +90,9 @@ test('Alur kerja lima langkah verbatim', () => {
   for (const text of ['Alur kerja', 'tone-done">Siap jalan<', 'tone-done">Selesai<', 'tone-ready">Baru<', 'is-superadmin', 'is-admin', 'is-staf']) assert.ok(markup.includes(text), text)
 })
 
-test('beranda Admin memakai Dashboard, Superadmin dan Staf tidak berubah', () => {
+test('beranda Admin memakai Dashboard, Staf tidak berubah', () => {
   const page = readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf8')
-  for (const text of ['adminDashboard(', 'description="PO dan kardus."', '<AdminDashboard', '<StaffHome', '<AdminRequests']) assert.ok(page.includes(text), text)
-  assert.equal(page.split('<SessionFacts').length - 1, 1)
+  for (const text of ['adminDashboard(', 'description="PO dan kardus."', '<AdminDashboard', '<StaffHome']) assert.ok(page.includes(text), text)
 })
 
 test('Dashboard terbaca di tema Gelap dan Kontras: tile, panel Deadline, baris terlambat, dan lencana status', () => {

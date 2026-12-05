@@ -33,33 +33,6 @@
   overflow-wrap: anywhere;
 }
 
-.home-facts {
-  display: grid;
-  gap: 12px;
-  margin: 24px 0;
-  padding: 16px 0;
-  border-top: 1px solid #e2e4e7;
-  border-bottom: 1px solid #e2e4e7;
-}
-
-.home-facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 14px;
-}
-
-.home-facts dt {
-  color: #60666c;
-}
-
-.home-facts dd {
-  margin: 0;
-  color: #1d3852;
-  font-weight: 600;
-  text-align: right;
-}
-
 .home-note {
   margin: 0 0 24px;
   color: #60666c;
@@ -71,10 +44,6 @@
   .home-card {
     padding: 24px 20px;
   }
-}
-
-.home-card-workspace .home-overline {
-  margin-top: 0;
 }
 
 .home-link {
@@ -90,22 +59,18 @@
   background: var(--background);
 }
 
-:is([data-theme="dark"], [data-theme="contrast"]) :is(.home-overline, .home-facts dt, .home-note) {
+:is([data-theme="dark"], [data-theme="contrast"]) :is(.home-overline, .home-note) {
   color: var(--muted);
 }
 
-:is([data-theme="dark"], [data-theme="contrast"]) :is(.home-card h1, .home-facts dd) {
+:is([data-theme="dark"], [data-theme="contrast"]) .home-card h1 {
   color: var(--foreground);
-}
-
-:is([data-theme="dark"], [data-theme="contrast"]) .home-facts {
-  border-color: var(--border);
 }
 
 :is([data-theme="dark"], [data-theme="contrast"]) .home-link {
   color: #8fc3f3;
 }
-.home-requests{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin-bottom:16px;padding:8px 14px;border:1px solid var(--border,#d1d3d5);border-radius:999px;background:var(--card,#fff);color:var(--foreground);font-size:14px;font-weight:600;cursor:pointer}
+.home-requests{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid var(--border,#d1d3d5);border-radius:999px;background:var(--card,#fff);color:var(--foreground);font-size:14px;font-weight:600;cursor:pointer}
 .home-requests.is-urgent{border-color:#d0263f;background:#fde8ec;color:#8a1428}
 :is([data-theme=dark],[data-theme=contrast]) .home-requests.is-urgent{background:#4a1520;color:#ffd5dc}
 .home-requests:focus-visible{outline:3px solid #2c6eac;outline-offset:2px}
