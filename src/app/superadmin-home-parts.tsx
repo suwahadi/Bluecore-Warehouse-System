@@ -46,10 +46,14 @@ export function ProducerCard({ card, pending, onRequests }: ProducerCardProps) {
       </dl>
       <footer>
         <span>{`Terakhir dipacking: ${card.lastPacked ? formatDeliveryTime(card.lastPacked) : 'Belum ada'}`}</span>
-        <Link href={`/produsen?produsen=${card.id}`}>
-          Lihat stok
-          <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        {card.poCount > 0 ? (
+          <Link href={`/produsen?produsen=${card.id}`}>
+            Lihat stok
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        ) : (
+          <span className="sa-no-po">Belum ada PO</span>
+        )}
       </footer>
     </article>
   )

@@ -73,6 +73,13 @@ test('kartu produsen: akun, empat angka, terakhir dipacking, Lihat stok, lencana
   assert.ok(quiet.includes('Terakhir dipacking: Belum ada'))
 })
 
+test('kartu produsen tanpa PO tidak menautkan Lihat stok', () => {
+  const html = renderToStaticMarkup(createElement(ProducerCard, { card: { ...CARD, poCount: 0, products: 0, ordered: 0, cartonsDone: 0, cartonsTotal: 0, lastPacked: null }, pending: 0, onRequests: noop }))
+  assert.equal(html.includes('href="/produsen'), false)
+  assert.equal(html.includes('Lihat stok'), false)
+  assert.ok(html.includes('Belum ada PO'))
+})
+
 test('beranda Superadmin memakai kartu produsen, bukan identitas sesi', () => {
   const page = readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf8')
   for (const text of ['<SuperadminHome', 'superadminHome(session)', "pendingReprints(session, 'menunggu')", "import './superadmin-home.css'"]) assert.ok(page.includes(text), text)

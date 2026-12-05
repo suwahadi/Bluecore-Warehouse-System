@@ -10,6 +10,7 @@
 .sa-card dd{font-variant-numeric:tabular-nums;color:#173753;margin:0;font-size:24px;font-weight:700;line-height:32px}
 .sa-card footer{color:var(--muted-foreground,#5e656b);flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;font-size:14px;line-height:20px;display:flex}
 .sa-card footer a{color:#024c90;align-items:center;gap:8px;min-height:44px;font-weight:700;display:inline-flex}
+.sa-no-po{align-items:center;min-height:44px;display:inline-flex}
 .sa-card a:focus-visible,.req-card-badge:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
 .req-card-badge{z-index:2;color:#fff;cursor:pointer;background:#d0263f;border:2px solid #fff;border-radius:999px;place-items:center;min-width:26px;height:26px;padding:0 7px;font-size:13px;font-weight:800;line-height:1;display:grid;position:absolute;top:10px;right:10px;box-shadow:0 2px 6px #a5223655}
 .sa-visibility{position:relative}
