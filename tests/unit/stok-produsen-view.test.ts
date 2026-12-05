@@ -36,8 +36,8 @@ test('kolom Stok Produsen: data PO menggantikan Gudang, Packing, Karantina', () 
       ['Dipesan', 120, true],
       ['Dipacking', 120, true],
       ['Terkirim', 120, true],
-      ['Status', 150, true],
-      ['Terakhir dipacking', 170, true],
+      ['Status', 160, true],
+      ['Terakhir dipacking', 180, true],
     ],
   )
 })

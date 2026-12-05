@@ -23,11 +23,11 @@ export const stockColumns: SheetColumn<StockRow>[] = [
   count('ordered', 'Dipesan', 120, row => row.ordered),
   count('packed', 'Dipacking', 120, row => row.packed),
   count('shipped', 'Terkirim', 120, row => row.shipped),
-  { key: 'status', label: 'Status', width: 150, sortValue: row => STOCK_STATUSES.indexOf(row.status), cell: row => <span className={`resi-status tone-${stockTone(row.status)}`}>{row.status}</span> },
+  { key: 'status', label: 'Status', width: 160, sortValue: row => STOCK_STATUSES.indexOf(row.status), cell: row => <span className={`resi-status tone-${stockTone(row.status)}`}>{row.status}</span> },
   {
     key: 'lastPacked',
     label: 'Terakhir dipacking',
-    width: 170,
+    width: 180,
     sortValue: row => row.lastPacked ?? '',
     cell: row => (row.lastPacked ? formatDeliveryTime(row.lastPacked) : <span className="ds-hint">Belum ada</span>),
   },
