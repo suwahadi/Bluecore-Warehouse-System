@@ -1,0 +1,113 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { RequestMeta } from '@/server/audit'
+import { db } from '@/server/db/client'
+import { announcements } from '@/server/db/schema'
+import { announcementFeed, createAnnouncement, deleteAnnouncement, myAnnouncements } from '@/server/services/announcement-service'
+import { contextOf, staffAt } from '../support/packing'
+import { signedIn } from './flows'
+import { auditCount, createProducer, useTestDatabase } from './harness'
+
+useTestDatabase()
+
+const meta: RequestMeta = { requestId: '00000000-0000-4000-8000-000000000051', ip: '10.0.0.51', userAgent: 'integration-test' }
+
+const NOW = new Date('2026-12-05T03:00:00.000Z')
+
+const UNTIL = '2026-12-12'
+
+const ctxOf = async (role: 'superadmin' | 'admin', name: string, producerId: string | null = null) => contextOf((await signedIn(role, name, producerId)).cookie)
+
+const setup = async () => {
+  const cantigaId = await createProducer('CNTG', 'Cantiga')
+  const binaId = await createProducer('BINA', 'Bina')
+  const tigaId = await createProducer('TIGA', 'Tiga Berkah')
+  const superadmin = await ctxOf('superadmin', 'Superadmin Satu')
+  const adminCantiga = await ctxOf('admin', 'Admin Cantiga', cantigaId)
+  const adminBina = await ctxOf('admin', 'Admin Bina', binaId)
+  const adminTiga = await ctxOf('admin', 'Admin Tiga', tigaId)
+  const staffCantiga = (await staffAt(cantigaId, 'Staf Cantiga', 'ST-01')).ctx
+  const staffBina = (await staffAt(binaId, 'Staf Bina', 'ST-02')).ctx
+  return { cantigaId, binaId, tigaId, superadmin, adminCantiga, adminBina, adminTiga, staffCantiga, staffBina }
+}
+
+const texts = (items: Array<{ text: string }>) => items.map(item => item.text)
+
+test('Superadmin menulis untuk Admin produsen terpilih; Admin lain dan Staf tidak melihat', async () => {
+  const s = await setup()
+  const created = await createAnnouncement(s.superadmin, { text: '  Kardus XL datang Senin.\nCetak mulai Senin.  ', until: UNTIL, producerIds: [s.cantigaId, s.binaId, s.cantigaId] }, meta, NOW)
+  assert.equal(created.text, 'Kardus XL datang Senin.\nCetak mulai Senin.')
+  assert.equal(created.audience, 'admin')
+  assert.equal(created.by, 'Superadmin Satu')
+  assert.deepEqual(created.producers.map(producer => producer.name), ['Bina', 'Cantiga'])
+  assert.deepEqual(texts(await announcementFeed(s.adminCantiga)), [created.text])
+  assert.deepEqual(texts(await announcementFeed(s.adminBina)), [created.text])
+  assert.deepEqual(await announcementFeed(s.adminTiga), [])
+  assert.deepEqual(await announcementFeed(s.staffCantiga), [])
+  assert.deepEqual(await announcementFeed(s.superadmin), [])
+  assert.deepEqual((await announcementFeed(s.adminCantiga))[0]?.producers, [])
+  assert.deepEqual(
+    (await myAnnouncements(s.superadmin)).map(item => [item.text, item.until, item.producers.map(producer => producer.name)]),
+    [[created.text, UNTIL, ['Bina', 'Cantiga']]],
+  )
+  assert.equal(await auditCount('announcement.created'), 1)
+})
+
+test('Admin menulis untuk Staf produsennya; Staf produsen lain dan feed Admin tidak memuat', async () => {
+  const s = await setup()
+  const created = await createAnnouncement(s.adminCantiga, { text: 'Shift pagi mulai 07.00.', until: UNTIL }, meta, NOW)
+  assert.equal(created.audience, 'staff')
+  assert.deepEqual(created.producers.map(producer => producer.name), ['Cantiga'])
+  assert.deepEqual(texts(await announcementFeed(s.staffCantiga)), ['Shift pagi mulai 07.00.'])
+  assert.deepEqual(await announcementFeed(s.staffBina), [])
+  assert.deepEqual(await announcementFeed(s.adminCantiga), [])
+  assert.deepEqual(texts(await myAnnouncements(s.adminCantiga)), ['Shift pagi mulai 07.00.'])
+  assert.deepEqual(await myAnnouncements(s.superadmin), [])
+})
+
+test('validasi: isi kosong, 301 karakter, tanggal kemarin, tanpa produsen, produsen nonaktif, Admin mengirim producerIds, Staf ditolak', async () => {
+  const s = await setup()
+  const inactiveId = await createProducer('LAMA', 'Produsen Lama', 'inactive')
+  const failures: Array<[typeof s.superadmin, { text: string; until: string; producerIds?: string[] }, string]> = [
+    [s.superadmin, { text: ' \n ', until: UNTIL, producerIds: [s.cantigaId] }, 'Isi pengumuman wajib diisi.'],
+    [s.superadmin, { text: 'a'.repeat(301), until: UNTIL, producerIds: [s.cantigaId] }, 'Isi pengumuman maksimal 300 karakter.'],
+    [s.superadmin, { text: 'Isi', until: '2026-12-04', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'],
+    [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [] }, 'Pilih produsen tujuan.'],
+    [s.superadmin, { text: 'Isi', until: UNTIL }, 'Pilih produsen tujuan.'],
+    [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [s.cantigaId, inactiveId] }, 'Pilih produsen tujuan.'],
+    [s.adminCantiga, { text: 'Isi', until: UNTIL, producerIds: [s.cantigaId] }, 'Admin menulis pengumuman untuk Staf produsennya sendiri.'],
+  ]
+  for (const [ctx, input, message] of failures) await assert.rejects(createAnnouncement(ctx, input, meta, NOW), { code: 'VALIDATION_FAILED', message })
+  await assert.rejects(createAnnouncement(s.staffCantiga, { text: 'Isi', until: UNTIL }, meta, NOW), { code: 'FORBIDDEN' })
+  assert.equal(await createAnnouncement(s.superadmin, { text: 'a'.repeat(300), until: '2026-12-05', producerIds: [s.cantigaId] }, meta, NOW).then(item => item.text.length), 300)
+  assert.equal((await db().select({ id: announcements.id }).from(announcements)).length, 1)
+})
+
+test('hapus hanya oleh pembuat: Superadmin lain NOT_FOUND, pembuat berhasil, hapus ulang NOT_FOUND; hilang dari feed dan daftar milik', async () => {
+  const s = await setup()
+  const other = await ctxOf('superadmin', 'Superadmin Dua')
+  const created = await createAnnouncement(s.superadmin, { text: 'Libur Jumat.', until: UNTIL, producerIds: [s.cantigaId] }, meta, NOW)
+  await assert.rejects(deleteAnnouncement(other, created.id, meta, NOW), { code: 'NOT_FOUND' })
+  await assert.rejects(deleteAnnouncement(s.adminCantiga, created.id, meta, NOW), { code: 'NOT_FOUND' })
+  await assert.rejects(deleteAnnouncement(s.staffCantiga, created.id, meta, NOW), { code: 'FORBIDDEN' })
+  assert.equal((await announcementFeed(s.adminCantiga)).length, 1)
+  await deleteAnnouncement(s.superadmin, created.id, meta, NOW)
+  assert.deepEqual(await announcementFeed(s.adminCantiga), [])
+  assert.deepEqual(await myAnnouncements(s.superadmin), [])
+  await assert.rejects(deleteAnnouncement(s.superadmin, created.id, meta, NOW), { code: 'NOT_FOUND' })
+  assert.equal(await auditCount('announcement.deleted'), 1)
+})
+
+test('feed terbaru dulu dan memuat yang sudah lewat', async () => {
+  const s = await setup()
+  await createAnnouncement(s.adminCantiga, { text: 'Lama', until: '2026-12-05' }, meta, NOW)
+  const later = new Date('2026-12-08T03:00:00.000Z')
+  await createAnnouncement(s.adminCantiga, { text: 'Baru', until: '2026-12-09' }, meta, later)
+  assert.deepEqual(
+    (await announcementFeed(s.staffCantiga)).map(item => [item.text, item.until, item.by]),
+    [
+      ['Baru', '2026-12-09', 'Admin Cantiga'],
+      ['Lama', '2026-12-05', 'Admin Cantiga'],
+    ],
+  )
+})

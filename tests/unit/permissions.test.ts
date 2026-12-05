@@ -66,3 +66,10 @@ test('izin pengiriman: baca dan data pengirim untuk Superadmin dan Admin, kelola
   assert.equal(roleHas('admin', 'shipping.recipient'), false)
   assert.equal(PERMISSIONS['reprint.decide'].label, 'Menyetujui atau menolak cetak ulang label dan surat jalan dari Admin produsen')
 })
+
+test('menulis pengumuman: Superadmin dan Admin, bukan Staf', () => {
+  assert.equal(roleHas('superadmin', 'announcement.write'), true)
+  assert.equal(roleHas('admin', 'announcement.write'), true)
+  assert.equal(roleHas('staff', 'announcement.write'), false)
+  assert.equal(PERMISSIONS['announcement.write'].label, 'Menulis pengumuman: Superadmin untuk Admin, Admin untuk Staf produsennya')
+})

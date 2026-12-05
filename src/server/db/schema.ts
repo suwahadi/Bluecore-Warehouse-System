@@ -1,4 +1,4 @@
-import { bigint, boolean, char, datetime, index, int, json, mysqlEnum, mysqlTable, primaryKey, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, boolean, char, date, datetime, index, int, json, mysqlEnum, mysqlTable, primaryKey, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 import { ACCOUNT_STATUSES } from '../../domain/account'
 import { ROLES } from '../../domain/roles'
 import type { RecordingData } from '../../domain/packing/recording'
@@ -499,6 +499,36 @@ export const shipmentFiles = mysqlTable(
   table => [index('shipment_files_shipment_idx').on(table.shipmentId)],
 )
 
+export const announcements = mysqlTable(
+  'announcements',
+  {
+    id: id('id').primaryKey(),
+    audience: mysqlEnum('audience', ['admin', 'staff']).notNull(),
+    text: varchar('text', { length: 300 }).notNull(),
+    until: date('until', { mode: 'string' }).notNull(),
+    createdBy: id('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at').notNull(),
+    deletedBy: id('deleted_by').references(() => users.id),
+    deletedAt: timestamp('deleted_at'),
+  },
+  table => [index('announcements_created_by_idx').on(table.createdBy)],
+)
+
+export const announcementProducers = mysqlTable(
+  'announcement_producers',
+  {
+    announcementId: id('announcement_id')
+      .notNull()
+      .references(() => announcements.id),
+    producerId: id('producer_id')
+      .notNull()
+      .references(() => producers.id),
+  },
+  table => [primaryKey({ columns: [table.announcementId, table.producerId] }), index('announcement_producers_producer_idx').on(table.producerId)],
+)
+
 export const APP_TABLES = [
   'producers',
   'stations',
@@ -525,5 +555,7 @@ export const APP_TABLES = [
   'shipments',
   'shipment_cartons',
   'shipment_files',
+  'announcements',
+  'announcement_producers',
 ] as const
 export const APPEND_ONLY_TABLES = ['audit_events'] as const

@@ -44,6 +44,7 @@ export const PERMISSIONS = {
   'shipping.manage': { label: 'Mencetak, memvalidasi, dan membatalkan surat jalan produsen sendiri', phase: 1, roles: ADMIN, stepUp: false },
   'shipping.sender': { label: 'Mengubah data pengirim surat jalan. Admin hanya produsen sendiri', phase: 1, roles: MANAGERS, stepUp: false },
   'shipping.recipient': { label: 'Mengubah data penerima surat jalan', phase: 1, roles: SUPERADMIN, stepUp: false },
+  'announcement.write': { label: 'Menulis pengumuman: Superadmin untuk Admin, Admin untuk Staf produsennya', phase: 1, roles: MANAGERS, stepUp: false },
 } as const satisfies Record<string, PermissionDefinition>
 
 export type Permission = keyof typeof PERMISSIONS

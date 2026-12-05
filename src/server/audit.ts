@@ -44,6 +44,8 @@ export const AUDIT_ACTIONS = [
   'shipment.unvalidated',
   'shipment.reprint_requested',
   'shipment.reprinted',
+  'announcement.created',
+  'announcement.deleted',
   'access.denied',
 ] as const
 

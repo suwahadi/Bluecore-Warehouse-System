@@ -35,7 +35,7 @@ const importAndApply = async (ctx: AuthContext, source: SourceKind, file: Source
   await applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
-const staffAt = async (producerId: string, name: string, code: string) => {
+export const staffAt = async (producerId: string, name: string, code: string) => {
   const stationId = newId()
   const now = new Date()
   await db().insert(stations).values({ id: stationId, producerId, code, name: `Meja ${code}`, createdAt: now, updatedAt: now })
