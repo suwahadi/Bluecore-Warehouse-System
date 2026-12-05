@@ -19,8 +19,8 @@
 .ann-form textarea{border:1px solid var(--border);background:var(--card);width:100%;color:var(--foreground);resize:vertical;border-radius:8px;padding:12px;font:inherit;font-size:14px;font-weight:400}
 .op-form .ann-targets{border:1px solid var(--border,#d1d3d5);border-radius:8px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 16px;margin:0;padding:10px 12px;display:grid}
 .ann-targets legend{padding:0 4px;font-size:14px;font-weight:600}
-.op-form .ann-check{white-space:nowrap;flex-direction:row;align-items:center;gap:8px;min-height:32px;font-weight:500;display:inline-flex}
-.op-form .ann-targets .ann-check input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0}
+.op-form .ann-check{overflow-wrap:anywhere;flex-direction:row;align-items:flex-start;gap:8px;min-width:0;min-height:32px;padding-top:6px;font-weight:500;display:inline-flex}
+.op-form .ann-targets .ann-check input{flex:none;width:18px;height:18px;min-height:0;margin:1px 0 0;padding:0}
 .ann-mine{border-top:1px solid var(--border,#d1d3d5);margin-top:16px;padding-top:12px}
 .ann-mine h3{margin:0 0 8px;font-size:15px}
 .ann-empty{color:#4d565e;margin:0;font-size:14px}
