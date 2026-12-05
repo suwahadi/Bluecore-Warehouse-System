@@ -211,7 +211,7 @@ export const reprintDecisionBody = z.strictObject({
 
 export const announcementBody = z.strictObject({
   text: z.string().max(400, 'Isi pengumuman maksimal 300 karakter.').regex(NO_CONTROL_CHARS_EXCEPT_LINE_BREAKS, 'Isi pengumuman berisi karakter yang tidak diizinkan.'),
-  until: z.string().max(10),
+  until: z.iso.date('Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'),
   producerIds: z.array(entityId).max(200).optional(),
 })
 

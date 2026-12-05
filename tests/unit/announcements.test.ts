@@ -24,6 +24,9 @@ test('pesan galat sesuai prototipe', () => {
   assert.equal(announcementError({ ...valid, text: ` ${'a'.repeat(300)} ` }, TODAY), '')
   assert.equal(announcementError({ ...valid, until: '2026-12-04' }, TODAY), late)
   assert.equal(announcementError({ ...valid, until: '5-12-2026' }, TODAY), late)
+  assert.equal(announcementError({ ...valid, until: '2027-02-31' }, TODAY), late)
+  assert.equal(announcementError({ ...valid, until: '2027-13-01' }, TODAY), late)
+  assert.equal(announcementError({ ...valid, until: '2028-02-29' }, TODAY), '')
   assert.equal(announcementError(valid, TODAY), '')
 })
 

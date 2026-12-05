@@ -32,12 +32,17 @@ export const audienceOf = (role: Role): AnnouncementAudience | null => {
   return null
 }
 
+const isCalendarDay = (value: string): boolean => {
+  const day = new Date(`${value}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+
 export const announcementError = (input: { text: string; until: string; producerCount: number }, today: string): string => {
   if (input.producerCount === 0) return 'Pilih produsen tujuan.'
   const text = input.text.trim()
   if (!text) return 'Isi pengumuman wajib diisi.'
   if (text.length > ANNOUNCEMENT_MAX) return `Isi pengumuman maksimal ${ANNOUNCEMENT_MAX} karakter.`
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.until) || input.until < today) return 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'
+  if (!isCalendarDay(input.until) || input.until < today) return 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'
   return ''
 }
 

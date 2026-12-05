@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { POST as announcementCreateRoute } from '@/app/api/v1/announcements/route'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
 import { announcements } from '@/server/db/schema'
 import { announcementFeed, createAnnouncement, deleteAnnouncement, myAnnouncements } from '@/server/services/announcement-service'
 import { contextOf, staffAt } from '../support/packing'
 import { signedIn } from './flows'
-import { auditCount, createProducer, useTestDatabase } from './harness'
+import { auditCount, call, createProducer, errorCode, useTestDatabase } from './harness'
 
 useTestDatabase()
 
@@ -72,6 +73,7 @@ test('validasi: isi kosong, 301 karakter, tanggal kemarin, tanpa produsen, produ
     [s.superadmin, { text: ' \n ', until: UNTIL, producerIds: [s.cantigaId] }, 'Isi pengumuman wajib diisi.'],
     [s.superadmin, { text: 'a'.repeat(301), until: UNTIL, producerIds: [s.cantigaId] }, 'Isi pengumuman maksimal 300 karakter.'],
     [s.superadmin, { text: 'Isi', until: '2026-12-04', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'],
+    [s.superadmin, { text: 'Isi', until: '2027-02-31', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'],
     [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [] }, 'Pilih produsen tujuan.'],
     [s.superadmin, { text: 'Isi', until: UNTIL }, 'Pilih produsen tujuan.'],
     [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [s.cantigaId, inactiveId] }, 'Pilih produsen tujuan.'],
@@ -110,4 +112,17 @@ test('feed terbaru dulu dan memuat yang sudah lewat', async () => {
       ['Lama', '2026-12-05', 'Admin Cantiga'],
     ],
   )
+})
+
+test('API menolak tanggal yang tidak ada di kalender dengan 400, bukan galat server', async () => {
+  const cantigaId = await createProducer('CNTG', 'Cantiga')
+  const { cookie } = await signedIn('superadmin', 'Superadmin Satu')
+  for (const until of ['2099-02-31', '2099-13-01', '']) {
+    const response = await call(announcementCreateRoute, { method: 'POST', cookie, body: { text: 'Isi', until, producerIds: [cantigaId] } })
+    assert.equal(response.status, 400, until)
+    assert.equal(await errorCode(response), 'VALIDATION_FAILED')
+    const body = (await response.json()) as { error: { fields?: Record<string, string> } }
+    assert.equal(body.error.fields?.until, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.')
+  }
+  assert.equal(await db().$count(announcements), 0)
 })
