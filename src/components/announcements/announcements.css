@@ -14,7 +14,7 @@
 .ann-list li{color:#3c340f;background:#fff8d6;border:1px solid #e7c13e;border-radius:10px;padding:10px 12px;position:relative}
 .ann-list li.is-expired{color:#4d565e;background:#f4f5f6;border-color:#d1d3d5}
 .ann-list li p{white-space:pre-line;overflow-wrap:anywhere;margin:0 0 4px;font-size:14px;font-weight:600}
-.ann-list li small{color:#4d565e;font-size:13px}
+.ann-list li small{color:#4d565e;font-size:13px;display:block}
 .ann-delete{color:#a52236;cursor:pointer;background:#fff;border:1px solid #d0263f;border-radius:6px;align-items:center;gap:4px;min-height:32px;margin-top:6px;padding:3px 10px;font-size:13px;display:inline-flex}
 .ann-form textarea{border:1px solid var(--border);background:var(--card);width:100%;color:var(--foreground);resize:vertical;border-radius:8px;padding:12px;font:inherit;font-size:14px;font-weight:400}
 .op-form .ann-targets{border:1px solid var(--border,#d1d3d5);border-radius:8px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 16px;margin:0;padding:10px 12px;display:grid}
