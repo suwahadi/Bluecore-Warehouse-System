@@ -1,4 +1,4 @@
-import { Activity, Building2, Cable, FileText, LayoutDashboard, MonitorPlay, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, Cable, FileText, LayoutDashboard, MonitorPlay, Package, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { Permission } from '@/domain/permissions'
 import type { Role } from '@/domain/roles'
 
@@ -15,6 +15,7 @@ const CAPTIONS: Caption[] = ['WORKSPACE', 'PROCESSING', 'PENGELOLAAN']
 const NAV_ENTRIES: NavEntry[] = [
   { href: '/', caption: 'WORKSPACE', permission: 'home.view', icon: LayoutDashboard, label: { superadmin: 'Beranda', admin: 'Dashboard', staff: 'Beranda' } },
   { href: '/po', caption: 'WORKSPACE', permission: 'purchase.read', icon: FileText, label: { superadmin: 'Master PO', admin: 'PO', staff: 'PO' }, tone: 'po' },
+  { href: '/produsen', caption: 'WORKSPACE', permission: 'producer.read', icon: Package, label: { superadmin: 'Stok Produsen', admin: 'Stok Produsen', staff: 'Stok Produsen' } },
   { href: '/pengiriman', caption: 'WORKSPACE', permission: 'shipping.read', icon: Truck, label: { superadmin: 'Pengiriman', admin: 'Pengiriman', staff: 'Pengiriman' } },
   { href: '/monitor', caption: 'WORKSPACE', permission: 'monitor.view', icon: MonitorPlay, label: { superadmin: 'Monitor', admin: 'Monitor', staff: 'Monitor' } },
   { href: '/reports', caption: 'WORKSPACE', permission: 'report.read', icon: Activity, label: { superadmin: 'Laporan Tim', admin: 'Laporan Tim', staff: 'Laporan Tim' } },

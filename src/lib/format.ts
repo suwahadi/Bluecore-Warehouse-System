@@ -41,3 +41,7 @@ export const formatDeliveryTime = (iso: string): string => {
 const megabyteFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
 
 export const formatFileSize = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${megabyteFormat.format(bytes / (1024 * 1024))} MB`)
+
+const countFormat = new Intl.NumberFormat('id-ID')
+
+export const formatCount = (value: number): string => countFormat.format(value)
