@@ -1,5 +1,5 @@
 import { asc } from 'drizzle-orm'
-import { stockRowsOf, type StockCarton, type StockRow } from '@/domain/producer/stock'
+import { stockRowsOf, type StockCarton, type StockPo, type StockRow } from '@/domain/producer/stock'
 import { db } from '../db/client'
 import { cartons, producers, productionJobs, purchaseOrders } from '../db/schema'
 import { requirePermission } from '../guards'
@@ -9,8 +9,7 @@ export type ProducerStockPage = { rows: StockRow[]; producers: Array<{ id: strin
 
 const orderKey = (producerId: string, number: string): string => `${producerId}:${number}`
 
-export const producerStockPage = async (ctx: AuthContext): Promise<ProducerStockPage> => {
-  requirePermission(ctx, 'producer.read')
+export const loadStockPos = async (): Promise<StockPo[]> => {
   const [orders, jobs, cartonRows, producerRows] = await Promise.all([
     db()
       .select({ producerId: purchaseOrders.producerId, number: purchaseOrders.number, product: purchaseOrders.product, variant: purchaseOrders.variant, ean13: purchaseOrders.ean13, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox })
@@ -28,15 +27,15 @@ export const producerStockPage = async (ctx: AuthContext): Promise<ProducerStock
     ]),
   )
   const nameOf = new Map(producerRows.map(producer => [producer.id, producer.name]))
-  const rows = stockRowsOf(
-    orders.flatMap(order => {
-      const producer = nameOf.get(order.producerId)
-      return producer === undefined ? [] : [{ ...order, producer, cartons: cartonsOf.get(orderKey(order.producerId, order.number)) ?? [] }]
-    }),
-  )
-  const withOrders = new Set(rows.map(row => row.producerId))
-  return {
-    rows,
-    producers: producerRows.filter(producer => withOrders.has(producer.id)).sort((a, b) => a.name.localeCompare(b.name, 'id')),
-  }
+  return orders.flatMap(order => {
+    const producer = nameOf.get(order.producerId)
+    return producer === undefined ? [] : [{ ...order, producer, cartons: cartonsOf.get(orderKey(order.producerId, order.number)) ?? [] }]
+  })
+}
+
+export const producerStockPage = async (ctx: AuthContext): Promise<ProducerStockPage> => {
+  requirePermission(ctx, 'producer.read')
+  const rows = stockRowsOf(await loadStockPos())
+  const producerList = new Map(rows.map(row => [row.producerId, { id: row.producerId, name: row.producer }]))
+  return { rows, producers: [...producerList.values()].sort((a, b) => a.name.localeCompare(b.name, 'id')) }
 }

@@ -27,7 +27,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const countsBy = (rows: Array<{ producerId: string | null; total: number }>): Map<string | null, number> => new Map(rows.map(row => [row.producerId, row.total]))
 
-const producerRows = async (): Promise<ProducerRow[]> => {
+export const producerRows = async (): Promise<ProducerRow[]> => {
   const [views, orders, staff, contacts] = await Promise.all([
     listProducers(),
     db()
