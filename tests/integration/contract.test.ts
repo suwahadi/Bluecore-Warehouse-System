@@ -62,6 +62,7 @@ import { GET as listUsersRoute, POST as createUserRoute } from '@/app/api/v1/use
 import { errorResponse } from '@/server/api-responses'
 import type { RouteHandler } from '@/server/http'
 import { eq } from 'drizzle-orm'
+import { defaultUntil } from '@/domain/announcements'
 import { db } from '@/server/db/client'
 import { cartons, producers } from '@/server/db/schema'
 import { recordingFor } from '../support/packing'
@@ -107,7 +108,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   const producer = (await conforms(createProducerRoute, await call(createProducerRoute, { method: 'POST', cookie, body: { note: 'produsen baru', code: 'cntg', name: 'Cantiga' } }))).producer
   await conforms(producersRoute, await call(producersRoute, { cookie }))
   await conforms(patchProducerRoute, await call(patchProducerRoute, { method: 'PATCH', cookie, params: { id: producer.id }, body: { version: 1, name: 'CV. Cantiga' } }))
-  const announcement = (await conforms(announcementCreateRoute, await call(announcementCreateRoute, { method: 'POST', cookie, body: { text: 'Kardus XL datang Senin.\nCetak mulai Senin.', until: '2099-12-31', producerIds: [producer.id] } }))).announcement
+  const announcement = (await conforms(announcementCreateRoute, await call(announcementCreateRoute, { method: 'POST', cookie, body: { text: 'Kardus XL datang Senin.\nCetak mulai Senin.', until: defaultUntil(new Date()), producerIds: [producer.id] } }))).announcement
   await conforms(announcementDeleteRoute, await call(announcementDeleteRoute, { method: 'DELETE', cookie, params: { id: announcement.id } }))
 
   const created = (await conforms(createUserRoute, await call(createUserRoute, { method: 'POST', cookie, body: { name: 'Admin Kontrak', username: 'admin.kontrak', password: 'sementara-123', role: 'admin', producerId: producer.id, email: 'admin@bluecore.example' } }))).user

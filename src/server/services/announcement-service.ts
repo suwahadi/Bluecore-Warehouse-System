@@ -51,15 +51,16 @@ export const announcementFeed = async (ctx: AuthContext): Promise<AnnouncementVi
   return rows.map(row => viewOf(row))
 }
 
-export const myAnnouncements = async (ctx: AuthContext): Promise<AnnouncementView[]> => {
+export const deletableAnnouncements = async (ctx: AuthContext): Promise<AnnouncementView[]> => {
   requirePermission(ctx, 'announcement.write')
   const audience = audienceOf(ctx.role)
   if (!audience) return []
+  const scope = ctx.role === 'superadmin' ? isNull(announcements.deletedAt) : and(eq(announcements.createdBy, ctx.userId), eq(announcements.audience, audience), isNull(announcements.deletedAt))
   const rows = await db()
     .select(columns)
     .from(announcements)
     .innerJoin(users, eq(users.id, announcements.createdBy))
-    .where(and(eq(announcements.createdBy, ctx.userId), eq(announcements.audience, audience), isNull(announcements.deletedAt)))
+    .where(scope)
     .orderBy(desc(announcements.createdAt), desc(announcements.id))
     .limit(ANNOUNCEMENT_LIST_LIMIT)
   const targets = await targetsOf(rows.map(row => row.id))
@@ -107,16 +108,16 @@ export const deleteAnnouncement = async (ctx: AuthContext, id: string, meta: Req
   requirePermission(ctx, 'announcement.write')
   await db().transaction(async tx => {
     const [row] = await tx
-      .select({ text: announcements.text })
+      .select({ text: announcements.text, createdBy: announcements.createdBy })
       .from(announcements)
-      .where(and(eq(announcements.id, id), eq(announcements.createdBy, ctx.userId), isNull(announcements.deletedAt)))
+      .where(and(eq(announcements.id, id), isNull(announcements.deletedAt), ctx.role === 'superadmin' ? undefined : eq(announcements.createdBy, ctx.userId)))
       .for('update')
     if (!row) throw new AppError('NOT_FOUND', { message: 'Pengumuman tidak ditemukan.' })
     await tx.update(announcements).set({ deletedAt: now, deletedBy: ctx.userId }).where(eq(announcements.id, id))
     await recordAudit(
       tx,
       meta,
-      { action: 'announcement.deleted', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'announcement', targetId: id, before: { text: row.text } },
+      { action: 'announcement.deleted', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'announcement', targetId: id, before: { text: row.text, createdBy: row.createdBy } },
       now,
     )
   })

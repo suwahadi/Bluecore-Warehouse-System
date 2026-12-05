@@ -6,7 +6,7 @@ import { Megaphone, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/workspace/toast'
-import { ANNOUNCEMENT_MAX, announcementError, type AnnouncementView } from '@/domain/announcements'
+import { ANNOUNCEMENT_MAX, ANNOUNCEMENT_MAX_DAYS, announcementError, latestUntil, type AnnouncementView } from '@/domain/announcements'
 import { errorMessageOf } from '@/lib/api-client'
 import { removeAnnouncement, sendAnnouncement } from '@/lib/announcements'
 import { AnnouncementList } from './announcement-list'
@@ -15,7 +15,7 @@ type WriterProps = {
   role: 'superadmin' | 'admin'
   producers: ReadonlyArray<{ id: string; name: string }>
   producerName: string
-  mine: AnnouncementView[]
+  deletable: AnnouncementView[]
   today: string
   until: string
 }
@@ -35,7 +35,7 @@ export function AnnouncementWriter({ label, className, ...props }: AnnouncementW
   )
 }
 
-function WriterDialog({ role, producers, producerName, mine, today, until: initialUntil, onClose }: WriterProps & { onClose: () => void }) {
+function WriterDialog({ role, producers, producerName, deletable, today, until: initialUntil, onClose }: WriterProps & { onClose: () => void }) {
   const router = useRouter()
   const notify = useToast()
   const [text, setText] = useState('')
@@ -110,8 +110,8 @@ function WriterDialog({ role, producers, producerName, mine, today, until: initi
             />
           </label>
           <label>
-            Berlaku sampai <small>(bawaan 7 hari; hilang otomatis setelah lewat)</small>
-            <input type="date" min={today} value={until} onChange={event => setUntil(event.target.value)} aria-label="Berlaku sampai" />
+            Berlaku sampai <small>(bawaan 7 hari, paling lama {ANNOUNCEMENT_MAX_DAYS} hari; hilang otomatis setelah lewat)</small>
+            <input type="date" min={today} max={latestUntil(today)} value={until} onChange={event => setUntil(event.target.value)} aria-label="Berlaku sampai" />
           </label>
           {error && (
             <p role="alert" className="op-error-text">
@@ -128,10 +128,10 @@ function WriterDialog({ role, producers, producerName, mine, today, until: initi
             </Button>
           </div>
         </form>
-        {mine.length > 0 && (
+        {deletable.length > 0 && (
           <section className="ann-mine">
-            <h3>Pengumuman Anda</h3>
-            <AnnouncementList items={mine} today={today} onDelete={remove} {...(superadmin ? { totalProducers: producers.length } : {})} />
+            <h3>{superadmin ? 'Semua pengumuman' : 'Pengumuman Anda'}</h3>
+            <AnnouncementList items={deletable} today={today} onDelete={remove} {...(superadmin ? { totalProducers: producers.length } : {})} />
           </section>
         )}
       </DialogContent>

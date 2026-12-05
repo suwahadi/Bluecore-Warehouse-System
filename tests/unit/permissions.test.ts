@@ -71,5 +71,5 @@ test('menulis pengumuman: Superadmin dan Admin, bukan Staf', () => {
   assert.equal(roleHas('superadmin', 'announcement.write'), true)
   assert.equal(roleHas('admin', 'announcement.write'), true)
   assert.equal(roleHas('staff', 'announcement.write'), false)
-  assert.equal(PERMISSIONS['announcement.write'].label, 'Menulis pengumuman: Superadmin untuk Admin, Admin untuk Staf produsennya')
+  assert.equal(PERMISSIONS['announcement.write'].label, 'Menulis pengumuman: Superadmin untuk Admin dan boleh menghapus pengumuman siapa pun, Admin untuk Staf produsennya')
 })

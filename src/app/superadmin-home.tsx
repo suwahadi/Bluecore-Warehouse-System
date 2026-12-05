@@ -13,7 +13,7 @@ import type { HomeCard } from '@/server/services/superadmin-home-service'
 import { ProducerCard, ProducerVisibility } from './superadmin-home-parts'
 import { HIDDEN_KEY, hiddenProducersOf } from './superadmin-home-logic'
 
-type SuperadminHomeProps = { cards: HomeCard[]; requests: ReprintView[]; announcements: { mine: AnnouncementView[]; today: string; until: string } }
+type SuperadminHomeProps = { cards: HomeCard[]; requests: ReprintView[]; announcements: { deletable: AnnouncementView[]; today: string; until: string } }
 
 export function SuperadminHome({ cards, requests, announcements }: SuperadminHomeProps) {
   const [hidden, setHidden] = useState<string[]>([])
@@ -45,7 +45,7 @@ export function SuperadminHome({ cards, requests, announcements }: SuperadminHom
         actions={
           <>
             <AdminRequests items={requests} open={requestsOpen} onOpenChange={setRequestsOpen} producer={requestProducer} onProducer={setRequestProducer} />
-            <AnnouncementWriter role="superadmin" label="Buat pengumuman" className="po-action ann-create" producers={cards} producerName="" mine={announcements.mine} today={announcements.today} until={announcements.until} />
+            <AnnouncementWriter role="superadmin" label="Buat pengumuman" className="po-action ann-create" producers={cards} producerName="" deletable={announcements.deletable} today={announcements.today} until={announcements.until} />
             <ProducerVisibility producers={cards} hidden={hidden} onChange={changeHidden} />
             <Link href="/po?buat=1" className="po-action is-primary">
               <FilePlus2 size={17} aria-hidden="true" />

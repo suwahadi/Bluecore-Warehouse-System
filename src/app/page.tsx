@@ -15,7 +15,7 @@ import { SuperadminHome } from './superadmin-home'
 import { AnnouncementBox } from '@/components/announcements/announcement-box'
 import { AnnouncementWriter } from '@/components/announcements/announcement-writer'
 import { defaultUntil, jakartaDay } from '@/domain/announcements'
-import { announcementFeed, myAnnouncements } from '@/server/services/announcement-service'
+import { announcementFeed, deletableAnnouncements } from '@/server/services/announcement-service'
 import '@/components/workspace/data-sheet.css'
 import './data/data.css'
 import './po/po.css'
@@ -39,8 +39,8 @@ export default async function HomePage() {
   }
   const title = navFor(session.role, session.permissions)[0]?.items[0]?.label ?? 'Beranda'
   if (session.role === 'admin') {
-    const [data, feed, mine] = await Promise.all([adminDashboard(session), announcementFeed(session), myAnnouncements(session)])
-    const writer = <AnnouncementWriter role="admin" label="Tulis pengumuman staf" className="ann-write" producers={[]} producerName={session.producer?.name ?? ''} mine={mine} today={today} until={defaultUntil(now)} />
+    const [data, feed, deletable] = await Promise.all([adminDashboard(session), announcementFeed(session), deletableAnnouncements(session)])
+    const writer = <AnnouncementWriter role="admin" label="Tulis pengumuman staf" className="ann-write" producers={[]} producerName={session.producer?.name ?? ''} deletable={deletable} today={today} until={defaultUntil(now)} />
     return (
       <WorkspaceShell session={session} activeHref="/" title={title}>
         <PageHeading crumbs={[{ label: 'Home' }]} title="Dashboard" description="PO dan kardus." />
@@ -49,10 +49,10 @@ export default async function HomePage() {
       </WorkspaceShell>
     )
   }
-  const [cards, requests, mine] = await Promise.all([superadminHome(session), pendingReprints(session, 'menunggu'), myAnnouncements(session)])
+  const [cards, requests, deletable] = await Promise.all([superadminHome(session), pendingReprints(session, 'menunggu'), deletableAnnouncements(session)])
   return (
     <WorkspaceShell session={session} activeHref="/" title={title}>
-      <SuperadminHome cards={cards} requests={requests} announcements={{ mine, today, until: defaultUntil(now) }} />
+      <SuperadminHome cards={cards} requests={requests} announcements={{ deletable, today, until: defaultUntil(now) }} />
     </WorkspaceShell>
   )
 }

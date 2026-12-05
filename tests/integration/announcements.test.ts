@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { and, eq } from 'drizzle-orm'
 import { POST as announcementCreateRoute } from '@/app/api/v1/announcements/route'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
-import { announcements } from '@/server/db/schema'
-import { announcementFeed, createAnnouncement, deleteAnnouncement, myAnnouncements } from '@/server/services/announcement-service'
+import { announcements, auditEvents } from '@/server/db/schema'
+import { announcementFeed, createAnnouncement, deleteAnnouncement, deletableAnnouncements } from '@/server/services/announcement-service'
 import { contextOf, staffAt } from '../support/packing'
 import { signedIn } from './flows'
 import { auditCount, call, createProducer, errorCode, useTestDatabase } from './harness'
@@ -48,7 +49,7 @@ test('Superadmin menulis untuk Admin produsen terpilih; Admin lain dan Staf tida
   assert.deepEqual(await announcementFeed(s.superadmin), [])
   assert.deepEqual((await announcementFeed(s.adminCantiga))[0]?.producers, [])
   assert.deepEqual(
-    (await myAnnouncements(s.superadmin)).map(item => [item.text, item.until, item.producers.map(producer => producer.name)]),
+    (await deletableAnnouncements(s.superadmin)).map(item => [item.text, item.until, item.producers.map(producer => producer.name)]),
     [[created.text, UNTIL, ['Bina', 'Cantiga']]],
   )
   assert.equal(await auditCount('announcement.created'), 1)
@@ -62,8 +63,8 @@ test('Admin menulis untuk Staf produsennya; Staf produsen lain dan feed Admin ti
   assert.deepEqual(texts(await announcementFeed(s.staffCantiga)), ['Shift pagi mulai 07.00.'])
   assert.deepEqual(await announcementFeed(s.staffBina), [])
   assert.deepEqual(await announcementFeed(s.adminCantiga), [])
-  assert.deepEqual(texts(await myAnnouncements(s.adminCantiga)), ['Shift pagi mulai 07.00.'])
-  assert.deepEqual(await myAnnouncements(s.superadmin), [])
+  assert.deepEqual(texts(await deletableAnnouncements(s.adminCantiga)), ['Shift pagi mulai 07.00.'])
+  assert.deepEqual(texts(await deletableAnnouncements(s.superadmin)), ['Shift pagi mulai 07.00.'])
 })
 
 test('validasi: isi kosong, 301 karakter, tanggal kemarin, tanpa produsen, produsen nonaktif, Admin mengirim producerIds, Staf ditolak', async () => {
@@ -74,6 +75,7 @@ test('validasi: isi kosong, 301 karakter, tanggal kemarin, tanpa produsen, produ
     [s.superadmin, { text: 'a'.repeat(301), until: UNTIL, producerIds: [s.cantigaId] }, 'Isi pengumuman maksimal 300 karakter.'],
     [s.superadmin, { text: 'Isi', until: '2026-12-04', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'],
     [s.superadmin, { text: 'Isi', until: '2027-02-31', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" harus hari ini atau setelahnya.'],
+    [s.superadmin, { text: 'Isi', until: '2027-03-06', producerIds: [s.cantigaId] }, 'Tanggal "Berlaku sampai" paling lama 90 hari dari hari ini.'],
     [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [] }, 'Pilih produsen tujuan.'],
     [s.superadmin, { text: 'Isi', until: UNTIL }, 'Pilih produsen tujuan.'],
     [s.superadmin, { text: 'Isi', until: UNTIL, producerIds: [s.cantigaId, inactiveId] }, 'Pilih produsen tujuan.'],
@@ -85,19 +87,34 @@ test('validasi: isi kosong, 301 karakter, tanggal kemarin, tanpa produsen, produ
   assert.equal((await db().select({ id: announcements.id }).from(announcements)).length, 1)
 })
 
-test('hapus hanya oleh pembuat: Superadmin lain NOT_FOUND, pembuat berhasil, hapus ulang NOT_FOUND; hilang dari feed dan daftar milik', async () => {
+test('hapus: Admin hanya miliknya, Superadmin boleh semua pengumuman, hapus ulang NOT_FOUND, hilang dari feed', async () => {
   const s = await setup()
   const other = await ctxOf('superadmin', 'Superadmin Dua')
-  const created = await createAnnouncement(s.superadmin, { text: 'Libur Jumat.', until: UNTIL, producerIds: [s.cantigaId] }, meta, NOW)
-  await assert.rejects(deleteAnnouncement(other, created.id, meta, NOW), { code: 'NOT_FOUND' })
-  await assert.rejects(deleteAnnouncement(s.adminCantiga, created.id, meta, NOW), { code: 'NOT_FOUND' })
-  await assert.rejects(deleteAnnouncement(s.staffCantiga, created.id, meta, NOW), { code: 'FORBIDDEN' })
-  assert.equal((await announcementFeed(s.adminCantiga)).length, 1)
-  await deleteAnnouncement(s.superadmin, created.id, meta, NOW)
+  const adminCantigaDua = await ctxOf('admin', 'Admin Cantiga Dua', s.cantigaId)
+  const forAdmins = await createAnnouncement(s.superadmin, { text: 'Libur Jumat.', until: UNTIL, producerIds: [s.cantigaId] }, meta, NOW)
+  const forStaff = await createAnnouncement(s.adminCantiga, { text: 'Shift pagi.', until: UNTIL }, meta, NOW)
+  await assert.rejects(deleteAnnouncement(s.adminCantiga, forAdmins.id, meta, NOW), { code: 'NOT_FOUND' })
+  await assert.rejects(deleteAnnouncement(adminCantigaDua, forStaff.id, meta, NOW), { code: 'NOT_FOUND' })
+  await assert.rejects(deleteAnnouncement(s.adminBina, forStaff.id, meta, NOW), { code: 'NOT_FOUND' })
+  await assert.rejects(deleteAnnouncement(s.staffCantiga, forStaff.id, meta, NOW), { code: 'FORBIDDEN' })
+  assert.deepEqual(await deletableAnnouncements(adminCantigaDua), [])
+  assert.deepEqual(
+    (await deletableAnnouncements(other)).map(item => [item.text, item.audience, item.by, item.producers.map(producer => producer.name)]),
+    [
+      ['Shift pagi.', 'staff', 'Admin Cantiga', ['Cantiga']],
+      ['Libur Jumat.', 'admin', 'Superadmin Satu', ['Cantiga']],
+    ],
+  )
+  await deleteAnnouncement(other, forAdmins.id, meta, NOW)
+  await deleteAnnouncement(other, forStaff.id, meta, NOW)
   assert.deepEqual(await announcementFeed(s.adminCantiga), [])
-  assert.deepEqual(await myAnnouncements(s.superadmin), [])
-  await assert.rejects(deleteAnnouncement(s.superadmin, created.id, meta, NOW), { code: 'NOT_FOUND' })
-  assert.equal(await auditCount('announcement.deleted'), 1)
+  assert.deepEqual(await announcementFeed(s.staffCantiga), [])
+  assert.deepEqual(await deletableAnnouncements(s.superadmin), [])
+  assert.deepEqual(await deletableAnnouncements(s.adminCantiga), [])
+  await assert.rejects(deleteAnnouncement(s.superadmin, forAdmins.id, meta, NOW), { code: 'NOT_FOUND' })
+  const [audit] = await db().select({ before: auditEvents.before, actor: auditEvents.actorUserId }).from(auditEvents).where(and(eq(auditEvents.action, 'announcement.deleted'), eq(auditEvents.targetId, forStaff.id)))
+  assert.deepEqual(audit, { before: { text: 'Shift pagi.', createdBy: s.adminCantiga.userId }, actor: other.userId })
+  assert.equal(await auditCount('announcement.deleted'), 2)
 })
 
 test('feed terbaru dulu dan memuat yang sudah lewat', async () => {

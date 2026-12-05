@@ -48,19 +48,24 @@ test('kotak tanpa pengumuman berlaku: Belum ada pengumuman baru., Lihat semua te
   assert.equal(empty.includes('Lihat semua'), false)
 })
 
-test('daftar: sudah lewat abu-abu, untuk semua produsen / nama, tombol Hapus berlabel', () => {
+test('daftar: sudah lewat abu-abu, untuk Admin semua produsen / nama, untuk Staf produsennya, tombol Hapus berlabel', () => {
   const html = renderToStaticMarkup(
     createElement(AnnouncementList, {
-      items: [item({ audience: 'admin', producers: [BINA, CANTIGA], text: 'a'.repeat(50) }), item({ id: 'a2', audience: 'admin', producers: [CANTIGA], until: '2026-12-01' })],
+      items: [
+        item({ audience: 'admin', producers: [BINA, CANTIGA], text: 'a'.repeat(50) }),
+        item({ id: 'a2', audience: 'admin', producers: [CANTIGA], until: '2026-12-01' }),
+        item({ id: 'a3', audience: 'staff', producers: [CANTIGA], by: 'Admin Uji' }),
+      ],
       today: TODAY,
       totalProducers: 2,
       onDelete: () => undefined,
     }),
   )
   for (const text of [
-    'Admin Cantiga · 05 Des, 10.00 · berlaku sampai 12 Des 2026 · untuk semua produsen',
+    'Admin Cantiga · 05 Des, 10.00 · berlaku sampai 12 Des 2026 · untuk Admin semua produsen',
     'class="is-expired"',
-    'Admin Cantiga · 05 Des, 10.00 · sudah lewat (01 Des 2026) · untuk Cantiga',
+    'Admin Cantiga · 05 Des, 10.00 · sudah lewat (01 Des 2026) · untuk Admin Cantiga',
+    'Admin Uji · 05 Des, 10.00 · berlaku sampai 12 Des 2026 · untuk Staf Cantiga',
     `aria-label="Hapus pengumuman: ${'a'.repeat(40)}"`,
   ])
     assert.ok(html.includes(text), text)
@@ -71,7 +76,7 @@ test('daftar: sudah lewat abu-abu, untuk semua produsen / nama, tombol Hapus ber
 
 test('tombol tulis memakai label dan kelas', () => {
   const html = renderToStaticMarkup(
-    createElement(AnnouncementWriter, { role: 'admin', label: 'Tulis pengumuman staf', className: 'ann-write', producers: [], producerName: 'Cantiga', mine: [], today: TODAY, until: '2026-12-12' }),
+    createElement(AnnouncementWriter, { role: 'admin', label: 'Tulis pengumuman staf', className: 'ann-write', producers: [], producerName: 'Cantiga', deletable: [], today: TODAY, until: '2026-12-12' }),
   )
   assert.ok(html.includes('class="ann-write"'))
   assert.ok(html.includes('Tulis pengumuman staf'))
@@ -99,7 +104,7 @@ test('Beranda Staf memakai kotak pengumuman', () => {
 
 test('beranda memasang pengumuman untuk tiga peran', () => {
   const page = readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf8')
-  for (const text of ['announcementFeed(session)', 'myAnnouncements(session)', '<AnnouncementBox', '<AnnouncementWriter', 'Tulis pengumuman staf', "import '@/components/announcements/announcements.css'"]) assert.ok(page.includes(text), text)
+  for (const text of ['announcementFeed(session)', 'deletableAnnouncements(session)', '<AnnouncementBox', '<AnnouncementWriter', 'Tulis pengumuman staf', "import '@/components/announcements/announcements.css'"]) assert.ok(page.includes(text), text)
   const home = readFileSync(path.join(process.cwd(), 'src/app/superadmin-home.tsx'), 'utf8')
   for (const text of ['<AnnouncementWriter', 'Buat pengumuman', 'po-action ann-create']) assert.ok(home.includes(text), text)
 })

@@ -4,9 +4,14 @@ import { formatDay, formatShipmentTime } from '@/lib/format'
 
 type AnnouncementListProps = { items: AnnouncementView[]; today: string; totalProducers?: number; onDelete?: (item: AnnouncementView) => void }
 
+const AUDIENCE_LABEL = { admin: 'Admin', staff: 'Staf' } as const
+
+const targetLabel = (item: AnnouncementView, totalProducers: number): string =>
+  `untuk ${AUDIENCE_LABEL[item.audience]} ${item.audience === 'admin' ? targetsText(item.producers, totalProducers) : item.producers.map(producer => producer.name).join(', ')}`
+
 const metaOf = (item: AnnouncementView, today: string, totalProducers: number | undefined): string => {
   const validity = isCurrent(item, today) ? `berlaku sampai ${formatDay(item.until)}` : `sudah lewat (${formatDay(item.until)})`
-  const targets = totalProducers === undefined ? '' : ` · untuk ${targetsText(item.producers, totalProducers)}`
+  const targets = totalProducers === undefined ? '' : ` · ${targetLabel(item, totalProducers)}`
   return `${item.by} · ${formatShipmentTime(item.at)} · ${validity}${targets}`
 }
 

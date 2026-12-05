@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { announcementError, audienceOf, currentOf, defaultUntil, isCurrent, jakartaDay } from '@/domain/announcements'
+import { announcementError, audienceOf, currentOf, defaultUntil, isCurrent, jakartaDay, latestUntil } from '@/domain/announcements'
 
 const TODAY = '2026-12-05'
 const valid = { text: 'Kardus XL datang Senin.', until: TODAY, producerCount: 1 }
@@ -26,8 +26,16 @@ test('pesan galat sesuai prototipe', () => {
   assert.equal(announcementError({ ...valid, until: '5-12-2026' }, TODAY), late)
   assert.equal(announcementError({ ...valid, until: '2027-02-31' }, TODAY), late)
   assert.equal(announcementError({ ...valid, until: '2027-13-01' }, TODAY), late)
-  assert.equal(announcementError({ ...valid, until: '2028-02-29' }, TODAY), '')
+  assert.equal(announcementError({ ...valid, until: '2028-02-29' }, '2028-02-01'), '')
   assert.equal(announcementError(valid, TODAY), '')
+})
+
+test('berlaku sampai paling lama 90 hari dari hari ini (WIB)', () => {
+  assert.equal(latestUntil(TODAY), '2027-03-05')
+  assert.equal(latestUntil('2028-12-31'), '2029-03-31')
+  assert.equal(announcementError({ ...valid, until: '2027-03-05' }, TODAY), '')
+  assert.equal(announcementError({ ...valid, until: '2027-03-06' }, TODAY), 'Tanggal "Berlaku sampai" paling lama 90 hari dari hari ini.')
+  assert.equal(announcementError({ ...valid, until: '2062-12-12' }, TODAY), 'Tanggal "Berlaku sampai" paling lama 90 hari dari hari ini.')
 })
 
 test('berlaku sampai hari ini masih tampil, kemarin sudah lewat', () => {
