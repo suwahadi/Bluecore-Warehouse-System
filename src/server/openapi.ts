@@ -25,6 +25,7 @@ const TAGS: Array<{ name: RouteDoc['tag']; description: string }> = [
   { name: 'Packing', description: 'Stasiun packing: buka kardus dari NOMOR PO, pindah kardus fisik, Hold, batal, tutup, dan batalkan packing.' },
   { name: 'Pengiriman', description: 'Surat jalan: cetak, validasi dengan file bertanda tangan, batalkan, cetak ulang, serta data pengirim dan penerima.' },
   { name: 'Monitor', description: 'Angka Monitor kardus produsen sendiri untuk layar jauh.' },
+  { name: 'Pengumuman', description: 'Pengumuman Superadmin untuk Admin produsen terpilih, dan Admin untuk Staf produsennya.' },
   { name: 'Audit', description: 'Log audit yang tidak bisa diubah.' },
   { name: 'Sistem', description: 'Status aplikasi.' },
 ]

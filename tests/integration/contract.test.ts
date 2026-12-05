@@ -19,6 +19,8 @@ import { DELETE as poDeleteRoute, GET as poDetailRoute, PATCH as poPatchRoute } 
 import { POST as poCheckRoute } from '@/app/api/v1/purchase-orders/check/route'
 import { GET as poListRoute, POST as poCreateRoute } from '@/app/api/v1/purchase-orders/route'
 import { GET as auditRoute } from '@/app/api/v1/audit-events/route'
+import { POST as announcementCreateRoute } from '@/app/api/v1/announcements/route'
+import { DELETE as announcementDeleteRoute } from '@/app/api/v1/announcements/[id]/route'
 import { POST as packingCancelRoute } from '@/app/api/v1/packing/cartons/[id]/cancel/route'
 import { POST as packingCloseRoute } from '@/app/api/v1/packing/cartons/[id]/close/route'
 import { POST as unpackRoute } from '@/app/api/v1/packing/cartons/[id]/unpack/route'
@@ -105,6 +107,8 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   const producer = (await conforms(createProducerRoute, await call(createProducerRoute, { method: 'POST', cookie, body: { note: 'produsen baru', code: 'cntg', name: 'Cantiga' } }))).producer
   await conforms(producersRoute, await call(producersRoute, { cookie }))
   await conforms(patchProducerRoute, await call(patchProducerRoute, { method: 'PATCH', cookie, params: { id: producer.id }, body: { version: 1, name: 'CV. Cantiga' } }))
+  const announcement = (await conforms(announcementCreateRoute, await call(announcementCreateRoute, { method: 'POST', cookie, body: { text: 'Kardus XL datang Senin.\nCetak mulai Senin.', until: '2099-12-31', producerIds: [producer.id] } }))).announcement
+  await conforms(announcementDeleteRoute, await call(announcementDeleteRoute, { method: 'DELETE', cookie, params: { id: announcement.id } }))
 
   const created = (await conforms(createUserRoute, await call(createUserRoute, { method: 'POST', cookie, body: { name: 'Admin Kontrak', username: 'admin.kontrak', password: 'sementara-123', role: 'admin', producerId: producer.id, email: 'admin@bluecore.example' } }))).user
   await conforms(listUsersRoute, await call(listUsersRoute, { cookie, query: { q: 'kontrak' } }))
@@ -201,7 +205,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 67)
+  assert.equal(covered.size, 69)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {

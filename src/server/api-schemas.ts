@@ -209,6 +209,12 @@ export const reprintDecisionBody = z.strictObject({
   note: z.string().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
 })
 
+export const announcementBody = z.strictObject({
+  text: z.string().max(400, 'Isi pengumuman maksimal 300 karakter.').regex(NO_CONTROL_CHARS_EXCEPT_LINE_BREAKS, 'Isi pengumuman berisi karakter yang tidak diizinkan.'),
+  until: z.string().max(10),
+  producerIds: z.array(entityId).max(200).optional(),
+})
+
 export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).optional() })
 
 export const printBody = z.union([z.strictObject({ from: z.int(), to: z.int() }), z.strictObject({ index: z.int(), requestId: z.string().max(36) })])

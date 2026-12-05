@@ -294,6 +294,18 @@ export const reprintList = z.strictObject({ items: z.array(reprintView) })
 
 export const reprintEnvelope = z.strictObject({ request: reprintView })
 
+const announcementView = z.strictObject({
+  id: z.uuid(),
+  audience: z.enum(['admin', 'staff']),
+  text: z.string(),
+  until: z.iso.date(),
+  at: timestamp,
+  by: z.string(),
+  producers: z.array(z.strictObject({ id: z.uuid(), name: z.string() })),
+})
+
+export const announcementEnvelope = z.strictObject({ announcement: announcementView })
+
 const lot = z.strictObject({ id: z.string(), producedOn: z.string(), seq: z.int(), bn: z.string(), ed: z.string(), from: z.int(), to: z.int(), by: z.string(), at: z.string() })
 
 const cartonRow = z.strictObject({
