@@ -44,3 +44,5 @@ export const announcementError = (input: { text: string; until: string; producer
 export const isCurrent = (item: Pick<AnnouncementView, 'until'>, today: string): boolean => item.until >= today
 
 export const currentOf = <T extends Pick<AnnouncementView, 'until'>>(items: readonly T[], today: string): T[] => items.filter(item => isCurrent(item, today))
+
+export const targetsText = (producers: ReadonlyArray<{ name: string }>, total: number): string => (total > 0 && producers.length === total ? 'semua produsen' : producers.map(producer => producer.name).join(', '))

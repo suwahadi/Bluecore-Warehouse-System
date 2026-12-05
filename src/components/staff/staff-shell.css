@@ -69,17 +69,8 @@ html body .staff-home-main .page-heading p,html body [data-slot=button]{font-siz
 .staff-home-main .page-heading .eyebrow{margin-bottom:8px}
 .staff-home-main .page-heading p{margin-top:8px}
 .staff-home-date{border:1px solid var(--border);background:var(--card);max-width:100%;min-height:39px;color:var(--muted);text-align:center;border-radius:8px;justify-content:center;align-items:center;gap:8px;padding:0 12px;font-size:14px;display:flex}
-.staff-home-announcement{border:1px solid var(--border);background:var(--card);min-height:76px;color:var(--foreground);border-radius:12px;align-items:center;gap:16px;padding:16px 20px;display:flex}
-.staff-home-announcement-icon{background:color-mix(in srgb, var(--primary) 9%, var(--card));width:40px;height:40px;color:var(--primary);border-radius:8px;flex:none;padding:12px}
-.staff-home-announcement-copy{overflow-wrap:anywhere;min-width:0}
-.staff-home-announcement-title{font-size:14px;font-weight:600}
-.staff-home-announcement-text{color:var(--muted);margin:4px 0 0;font-size:14px}
 @media (max-width:900px){.staff-home-main{padding-inline:24px}.staff-home-main .page-heading{flex-wrap:wrap;align-items:flex-start;gap:16px}}
-@media (max-width:680px){.staff-home-main{padding:24px 20px 32px}.staff-home-main .page-heading{flex-direction:column}.staff-home-main .heading-actions{max-width:100%}.staff-home-date{min-width:0}.staff-home-announcement{padding:16px}}
-.staff-home-announcement{color:#3c340f;background:#ffdf59;border-color:#e7c13e;min-height:64px}
-.staff-home-announcement-icon{color:#584408;background:0 0;padding:8px}
-.staff-home-announcement-title{font-size:17px}
-.staff-home-announcement-text{color:#5f521e;font-size:14px}
+@media (max-width:680px){.staff-home-main{padding:24px 20px 32px}.staff-home-main .page-heading{flex-direction:column}.staff-home-main .heading-actions{max-width:100%}.staff-home-date{min-width:0}}
 :is(.page-content,.staff-content)>.ops{padding:20px 24px 24px}
 @media (max-width:760px){:is(.page-content,.staff-content)>.ops{padding:20px 12px}}
 :is(.page-content,.staff-content)>.ops{--pg-m:34px;--pg-g:13px;--pg-row:34px;--pg-rg:21px;padding:var(--pg-m)}

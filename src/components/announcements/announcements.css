@@ -1,0 +1,28 @@
+.staff-home-announcement{color:#3c340f;background:#ffdf59;border:1px solid #e7c13e;min-height:64px;border-radius:12px;flex-wrap:wrap;align-items:center;gap:16px;padding:16px 20px;display:flex}
+.staff-home-announcement-icon{color:#584408;background:0 0;border-radius:8px;flex:none;width:40px;height:40px;padding:8px}
+.staff-home-announcement-copy{overflow-wrap:anywhere;flex:320px;min-width:0}
+.staff-home-announcement-title{font-size:17px;font-weight:600}
+.staff-home-announcement-text{color:#5f521e;margin:4px 0 0;font-size:14px}
+.staff-home-announcement .ann-text{white-space:pre-line;color:#3c340f;font-size:clamp(15px,1.05vw,17px);font-weight:600}
+.ann-meta{color:#5f521e;margin:4px 0 0;font-size:13px}
+.ann-actions{flex-wrap:wrap;align-items:center;gap:8px 12px;margin-left:auto;display:flex}
+.ann-link{color:#3c340f;cursor:pointer;background:0 0;border:0;min-height:44px;padding:4px 0;font-size:14px;font-weight:700;text-decoration:underline}
+.ann-write,.po-action.ann-create{color:#3c340f;cursor:pointer;background:#fff;border:1px solid #c49b18;border-radius:8px;align-items:center;gap:8px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:700;display:inline-flex}
+.ann-link:focus-visible,.ann-write:focus-visible,.ann-create:focus-visible,.ann-delete:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+.ann-admin{margin:0 0 clamp(12px,1.2vw,20px)}
+.ann-list{flex-direction:column;gap:10px;max-height:min(55dvh,520px);margin:0;padding:0;list-style:none;display:flex;overflow:auto}
+.ann-list li{color:#3c340f;background:#fff8d6;border:1px solid #e7c13e;border-radius:10px;padding:10px 12px;position:relative}
+.ann-list li.is-expired{color:#4d565e;background:#f4f5f6;border-color:#d1d3d5}
+.ann-list li p{white-space:pre-line;overflow-wrap:anywhere;margin:0 0 4px;font-size:14px;font-weight:600}
+.ann-list li small{color:#4d565e;font-size:13px}
+.ann-delete{color:#a52236;cursor:pointer;background:#fff;border:1px solid #d0263f;border-radius:6px;align-items:center;gap:4px;min-height:32px;margin-top:6px;padding:3px 10px;font-size:13px;display:inline-flex}
+.ann-form textarea{border:1px solid var(--border);background:var(--card);width:100%;color:var(--foreground);resize:vertical;border-radius:8px;padding:12px;font:inherit;font-size:14px;font-weight:400}
+.op-form .ann-targets{border:1px solid var(--border,#d1d3d5);border-radius:8px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 16px;margin:0;padding:10px 12px;display:grid}
+.ann-targets legend{padding:0 4px;font-size:14px;font-weight:600}
+.op-form .ann-check{white-space:nowrap;flex-direction:row;align-items:center;gap:8px;min-height:32px;font-weight:500;display:inline-flex}
+.op-form .ann-targets .ann-check input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0}
+.ann-mine{border-top:1px solid var(--border,#d1d3d5);margin-top:16px;padding-top:12px}
+.ann-mine h3{margin:0 0 8px;font-size:15px}
+.ann-empty{color:#4d565e;margin:0;font-size:14px}
+:is([data-theme=dark],[data-theme=contrast]) .ann-empty{color:var(--muted)}
+@media (max-width:680px){.staff-home-announcement{padding:16px}}

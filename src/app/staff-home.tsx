@@ -1,11 +1,15 @@
 import Link from 'next/link'
-import { AlarmClock, ArrowRight, CalendarDays, PackageCheck } from 'lucide-react'
+import { ArrowRight, CalendarDays, PackageCheck } from 'lucide-react'
+import { AnnouncementBox } from '@/components/announcements/announcement-box'
+import type { AnnouncementView } from '@/domain/announcements'
 import type { AuthContext } from '@/server/sessions'
 
 const dateValue = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' })
 const dateLabel = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-export function StaffHome({ session, packable, now }: { session: AuthContext; packable: number; now: Date }) {
+type StaffHomeProps = { session: AuthContext; packable: number; now: Date; announcements: AnnouncementView[]; today: string }
+
+export function StaffHome({ session, packable, now, announcements, today }: StaffHomeProps) {
   const station = session.stationCode ? `Stasiun ${session.stationCode.replace(/^ST-/, '')}` : 'Akun ini belum punya stasiun packing aktif. Minta Admin mengatur stasiun di Akun & Stasiun, lalu masuk lagi.'
   return (
     <div className="staff-home-main">
@@ -22,13 +26,7 @@ export function StaffHome({ session, packable, now }: { session: AuthContext; pa
           </div>
         </div>
       </div>
-      <aside className="staff-home-announcement" aria-label="Pengumuman">
-        <AlarmClock className="staff-home-announcement-icon" aria-hidden="true" />
-        <div className="staff-home-announcement-copy">
-          <strong className="staff-home-announcement-title">Pengumuman</strong>
-          <p className="staff-home-announcement-text">Belum ada pengumuman baru.</p>
-        </div>
-      </aside>
+      <AnnouncementBox items={announcements} today={today} />
       <div className="staff-home-choices">
         <nav className="staff-bento is-single" aria-label="Pilih pekerjaan">
           <Link href="/packing" className="is-pack">

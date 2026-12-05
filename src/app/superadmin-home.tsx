@@ -3,17 +3,19 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { FilePlus2 } from 'lucide-react'
+import { AnnouncementWriter } from '@/components/announcements/announcement-writer'
 import { AdminRequests } from '@/components/workspace/admin-requests'
 import { readStored, writeStored } from '@/components/workspace/data-sheet-logic'
 import { PageHeading } from '@/components/workspace/page-heading'
+import type { AnnouncementView } from '@/domain/announcements'
 import { pendingByProducer, type ReprintView } from '@/domain/po/reprint'
 import type { HomeCard } from '@/server/services/superadmin-home-service'
 import { ProducerCard, ProducerVisibility } from './superadmin-home-parts'
 import { HIDDEN_KEY, hiddenProducersOf } from './superadmin-home-logic'
 
-type SuperadminHomeProps = { cards: HomeCard[]; requests: ReprintView[] }
+type SuperadminHomeProps = { cards: HomeCard[]; requests: ReprintView[]; announcements: { mine: AnnouncementView[]; today: string; until: string } }
 
-export function SuperadminHome({ cards, requests }: SuperadminHomeProps) {
+export function SuperadminHome({ cards, requests, announcements }: SuperadminHomeProps) {
   const [hidden, setHidden] = useState<string[]>([])
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [requestProducer, setRequestProducer] = useState('')
@@ -43,6 +45,7 @@ export function SuperadminHome({ cards, requests }: SuperadminHomeProps) {
         actions={
           <>
             <AdminRequests items={requests} open={requestsOpen} onOpenChange={setRequestsOpen} producer={requestProducer} onProducer={setRequestProducer} />
+            <AnnouncementWriter role="superadmin" label="Buat pengumuman" className="po-action ann-create" producers={cards} producerName="" mine={announcements.mine} today={announcements.today} until={announcements.until} />
             <ProducerVisibility producers={cards} hidden={hidden} onChange={changeHidden} />
             <Link href="/po?buat=1" className="po-action is-primary">
               <FilePlus2 size={17} aria-hidden="true" />
