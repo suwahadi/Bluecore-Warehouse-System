@@ -1,5 +1,5 @@
 import type { CartonStatusKey } from '../packing/next-carton'
-import { pcsInCarton } from '../po/cartons'
+import { cartonTotals, pcsInCarton } from '../po/cartons'
 
 export type StockCarton = { index: number; status: CartonStatusKey; closedAt: string | null }
 
@@ -58,4 +58,21 @@ export const stockRowsOf = (pos: readonly StockPo[]): StockRow[] => {
   return [...rows.values()]
     .map(row => ({ ...row, status: stockStatusOf(row.ordered, row.packed, row.shipped) }))
     .sort((a, b) => a.producer.localeCompare(b.producer, 'id') || a.product.localeCompare(b.product, 'id') || a.variant.localeCompare(b.variant, 'id'))
+}
+
+export type StockSummary = { products: number; ordered: number; cartonsDone: number; cartonsTotal: number; cartonsShipped: number; lastPacked: string | null }
+
+export const stockSummaryOf = (pos: readonly StockPo[]): StockSummary => {
+  const summary: StockSummary = { products: stockRowsOf(pos).length, ordered: 0, cartonsDone: 0, cartonsTotal: 0, cartonsShipped: 0, lastPacked: null }
+  for (const po of pos) {
+    summary.ordered += po.qty
+    summary.cartonsTotal += po.perBox ? cartonTotals(po.qty, po.perBox).total : 0
+    for (const carton of po.cartons) {
+      if (!isPacked(carton.status)) continue
+      summary.cartonsDone += 1
+      if (carton.status === 'terkirim') summary.cartonsShipped += 1
+      summary.lastPacked = later(summary.lastPacked, carton.closedAt)
+    }
+  }
+  return summary
 }

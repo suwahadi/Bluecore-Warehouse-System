@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CartonStatusKey } from '@/domain/packing/next-carton'
-import { stockRowsOf, stockStatusOf, stockTone, type StockCarton, type StockPo } from '@/domain/producer/stock'
+import { stockRowsOf, stockStatusOf, stockSummaryOf, stockTone, type StockCarton, type StockPo } from '@/domain/producer/stock'
 
 const po = (overrides: Partial<StockPo> = {}): StockPo => ({
   producerId: 'p1',
@@ -73,4 +73,17 @@ test('terakhir dipacking adalah waktu tutup kardus terbaru', () => {
   const [row] = stockRowsOf([po({ cartons: [carton(1, 'selesai', '2026-12-01T03:00:00.000Z'), carton(2, 'terkirim', '2026-12-02T03:00:00.000Z'), carton(3, 'packing')] })])
   assert.equal(row?.lastPacked, '2026-12-02T03:00:00.000Z')
   assert.equal(stockRowsOf([po()])[0]?.lastPacked, null)
+})
+
+test('ringkasan produsen: produk, dipesan, kardus selesai dari rencana, kardus terkirim, terakhir dipacking', () => {
+  const summary = stockSummaryOf([
+    po({ qty: 50, perBox: 24, cartons: [carton(1, 'terkirim', '2026-12-02T03:00:00.000Z'), carton(2, 'selesai', '2026-12-01T03:00:00.000Z'), carton(3, 'packing')] }),
+    po({ qty: 30, perBox: 24 }),
+    po({ ean13: '8990000000028', qty: 10, perBox: null }),
+  ])
+  assert.deepEqual(summary, { products: 2, ordered: 90, cartonsDone: 2, cartonsTotal: 5, cartonsShipped: 1, lastPacked: '2026-12-02T03:00:00.000Z' })
+})
+
+test('ringkasan tanpa PO', () => {
+  assert.deepEqual(stockSummaryOf([]), { products: 0, ordered: 0, cartonsDone: 0, cartonsTotal: 0, cartonsShipped: 0, lastPacked: null })
 })
