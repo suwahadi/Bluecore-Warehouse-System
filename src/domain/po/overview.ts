@@ -53,7 +53,7 @@ export const dashboardOf = (pos: OverviewPo[], today: string): DashboardData => 
   const open = pos.filter(unshipped)
   const approved = pos.filter(po => po.reprintOk).sort(byDeadline)
   const nearest = open.filter(po => po.deadline && !po.reprintOk).sort(byDeadline)
-  const producing = pos.filter(po => po.internal === 'Berjalan')
+  const producing = pos.filter(po => po.status === 'Sedang diproduksi')
   return {
     total: pos.length,
     lateCount: open.filter(po => po.deadline && po.deadline < today).length,
@@ -61,7 +61,7 @@ export const dashboardOf = (pos: OverviewPo[], today: string): DashboardData => 
     printedToday: pos.filter(po => po.cartons.some(carton => carton.printedOn.includes(today))).length,
     printedEver: pos.filter(po => po.cartons.some(carton => carton.printedOn.length > 0)).length,
     producing: producing.length,
-    fresh: pos.filter(po => po.internal === 'Baru').length,
+    fresh: pos.filter(po => po.status === 'Baru').length,
     deadlineRows: [...approved, ...nearest].slice(0, Math.max(DEADLINE_ROWS, approved.length)).map(deadlineRowOf),
     producingRows: producing.slice(0, PRODUCING_ROWS).map(po => ({
       id: po.id,

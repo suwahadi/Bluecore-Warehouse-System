@@ -51,9 +51,20 @@ test('PO Tercetak Hari Ini menghitung cetak pertama atau ulang hari ini, angka c
   assert.equal(d.total, 3)
 })
 
-test('Sedang Diproduksi dan PO Baru dihitung dari status internal', () => {
-  const d = dashboardOf([po({ internal: 'Berjalan' }), po({ internal: 'Berjalan' }), po({ internal: 'Baru' }), po({ internal: 'Perlu review' })], TODAY)
+test('Sedang Diproduksi dan PO Baru mengikuti status yang tampil di filter halaman PO, PO terlambat tidak ikut', () => {
+  const d = dashboardOf(
+    [
+      po({ internal: 'Berjalan', status: 'Sedang diproduksi' }),
+      po({ internal: 'Berjalan', status: 'Sedang diproduksi' }),
+      po({ internal: 'Berjalan', status: 'Terlambat', late: true, deadline: '2026-11-19' }),
+      po({ internal: 'Baru', status: 'Baru' }),
+      po({ internal: 'Baru', status: 'Terlambat', late: true, deadline: '2026-11-19' }),
+      po({ internal: 'Perlu review', status: 'Perlu review' }),
+    ],
+    TODAY,
+  )
   assert.equal(d.producing, 2)
+  assert.equal(d.producingRows.length, 2)
   assert.equal(d.fresh, 1)
 })
 
@@ -76,7 +87,7 @@ test('Deadline Terdekat paling banyak 8 baris, lebih bila PO pengajuan diterima 
 
 test('Sedang Diproduksi menampilkan paling banyak 12 PO dengan tanggal dan pencetak label batch', () => {
   const d = dashboardOf(
-    Array.from({ length: 14 }, () => po({ internal: 'Berjalan', batchLabel: { on: '2026-11-18', by: 'Admin Uji' } })),
+    Array.from({ length: 14 }, () => po({ internal: 'Berjalan', status: 'Sedang diproduksi', batchLabel: { on: '2026-11-18', by: 'Admin Uji' } })),
     TODAY,
   )
   assert.equal(d.producing, 14)
