@@ -46,3 +46,18 @@ export const wibDayBounds = (day: string): { start: Date; end: Date } => {
   const start = new Date(`${day}T00:00:00+07:00`)
   return { start, end: new Date(start.getTime() + DAY_MS) }
 }
+
+export type ByteRange = { start: number; end: number }
+
+const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
+
+export const parseByteRange = (header: string | null, total: number): ByteRange | 'unsatisfiable' | null => {
+  const match = RANGE_PATTERN.exec(header?.trim() ?? '')
+  if (!match || (match[1] === '' && match[2] === '')) return null
+  const first = match[1] === '' ? null : Number(match[1])
+  const last = match[2] === '' ? null : Number(match[2])
+  if (first === null) return last === 0 || total === 0 ? 'unsatisfiable' : { start: Math.max(0, total - (last ?? 0)), end: total - 1 }
+  if (last !== null && last < first) return null
+  if (first >= total) return 'unsatisfiable'
+  return { start: first, end: Math.min(last ?? total - 1, total - 1) }
+}

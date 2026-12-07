@@ -195,6 +195,15 @@ export const listRecordings = async (ctx: AuthContext, filter: RecordingFilter, 
   }
 }
 
+export const recordingInScope = async (ctx: AuthContext, id: string) => {
+  const [row] = await db()
+    .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, startedAt: recordings.startedAt, heldAt: recordings.heldAt, heldBy: recordings.heldBy, heldRole: recordings.heldRole })
+    .from(recordings)
+    .where(and(eq(recordings.id, id), scopeOf(ctx)))
+  if (!row) throw notFound()
+  return row
+}
+
 export const recordingDetail = async (ctx: AuthContext, id: string, now = new Date()): Promise<RecordingDetail> => {
   const [row] = await archiveRows().where(and(eq(recordings.id, id), scopeOf(ctx)))
   if (!row) throw notFound()

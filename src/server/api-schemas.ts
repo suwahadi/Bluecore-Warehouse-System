@@ -308,3 +308,5 @@ export const recordingListQuery = z.strictObject({
   produsen: entityId.optional(),
   halaman: z.coerce.number().int().min(1).max(10000).optional(),
 })
+
+export const recordingHoldBody = z.strictObject({ hold: z.boolean() })

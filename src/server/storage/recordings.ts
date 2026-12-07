@@ -5,12 +5,10 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { AppError } from '@/domain/errors'
-import { playExpiresAt } from '@/domain/recordings/rules'
+import { playExpiresAt, type ByteRange } from '@/domain/recordings/rules'
 import { config } from '../config'
 import { resolveInside } from './paths'
 import { s3RecordingStore } from './recordings-s3'
-
-export type ByteRange = { start: number; end: number }
 
 export type RecordingStore = {
   put(key: string, body: Readable, bytes: number): Promise<void>

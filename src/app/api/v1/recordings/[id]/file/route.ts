@@ -2,6 +2,7 @@ import { RECORDING_MAX_BYTES } from '@/domain/recordings/rules'
 import { recordingUploadResponse } from '@/server/api-responses'
 import { defineRoute, json } from '@/server/http'
 import { pathId } from '@/server/route-params'
+import { recordingFile } from '@/server/services/recording-play-service'
 import { uploadRecording } from '@/server/services/recording-upload-service'
 
 export const PUT = defineRoute({
@@ -15,4 +16,16 @@ export const PUT = defineRoute({
   },
   stream: { maxBytes: RECORDING_MAX_BYTES },
   handler: async ({ ctx, params, stream, meta }) => json(await uploadRecording(ctx, pathId(params), stream!, meta)),
+})
+
+export const GET = defineRoute({
+  access: { kind: 'permission', permission: 'video.read' },
+  doc: {
+    tag: 'Rekaman',
+    summary: 'Membuka isi video rekaman untuk diputar di browser',
+    description:
+      'Dipakai tautan putar pada storage disk. Mendukung satu rentang lewat header Range (206, atau 416 bila di luar ukuran file) agar pemutar bisa lompat waktu. Tidak dicatat di audit; permintaan tautan putar yang dicatat. Rekaman produsen lain dijawab tidak ditemukan.',
+    success: { status: 200, contentType: 'video/webm' },
+  },
+  handler: async ({ ctx, params, request }) => recordingFile(ctx, pathId(params), request.headers.get('range')),
 })

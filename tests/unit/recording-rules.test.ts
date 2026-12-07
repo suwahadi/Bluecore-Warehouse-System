@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canUpload, RECORDING_MAX_BYTES, recordingKey, recordingStatus, retentionExpired, wibDayBounds, type RecordingState } from '@/domain/recordings/rules'
+import { canUpload, parseByteRange, RECORDING_MAX_BYTES, recordingKey, recordingStatus, retentionExpired, wibDayBounds, type RecordingState } from '@/domain/recordings/rules'
 
 const NOW = new Date('2026-12-05T00:00:00Z')
 const RECENT = new Date('2026-12-01T00:00:00Z')
@@ -44,4 +44,19 @@ test('rekaman yang belum diunggah tetapi lewat masa simpan tanpa hold tidak bisa
 
 test('batas hari WIB', () => {
   assert.deepEqual(wibDayBounds('2026-11-19'), { start: new Date('2026-11-18T17:00:00.000Z'), end: new Date('2026-11-19T17:00:00.000Z') })
+})
+
+test('rentang byte untuk lompat waktu video', () => {
+  assert.equal(parseByteRange(null, 2048), null)
+  assert.deepEqual(parseByteRange('bytes=0-', 2048), { start: 0, end: 2047 })
+  assert.deepEqual(parseByteRange('bytes=100-199', 2048), { start: 100, end: 199 })
+  assert.deepEqual(parseByteRange('bytes=2000-9999', 2048), { start: 2000, end: 2047 })
+  assert.deepEqual(parseByteRange('bytes=-100', 2048), { start: 1948, end: 2047 })
+  assert.deepEqual(parseByteRange('bytes=-5000', 2048), { start: 0, end: 2047 })
+  assert.equal(parseByteRange('bytes=5-2', 2048), null)
+  assert.equal(parseByteRange('bytes=0-1,5-6', 2048), null)
+  assert.equal(parseByteRange('items=0-1', 2048), null)
+  assert.equal(parseByteRange('bytes=-', 2048), null)
+  assert.equal(parseByteRange('bytes=2048-', 2048), 'unsatisfiable')
+  assert.equal(parseByteRange('bytes=-0', 2048), 'unsatisfiable')
 })

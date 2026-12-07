@@ -16,13 +16,13 @@ test('docs/api-v1.yaml sama dengan kontrak yang dibuat dari kode (jalankan npm r
 
 test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', async () => {
   const routes = await loadApiRoutes(APP_DIR)
-  assert.equal(routes.length, 73)
+  assert.equal(routes.length, 76)
   for (const route of routes) {
     const label = `${route.method} ${route.path}`
     assert.ok(route.handler.doc.summary.length > 5, label)
     assert.ok(route.handler.access.kind, label)
     const { success } = route.handler.doc
-    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file') assert.ok(success.schema, `${label} tanpa skema respons`)
+    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file' && success.contentType !== 'video/webm') assert.ok(success.schema, `${label} tanpa skema respons`)
   }
   const document = buildOpenApi(routes) as { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> }
   for (const route of routes.filter(item => item.handler.doc.success.contentType === 'file'))
@@ -38,6 +38,9 @@ test('unggah rekaman didokumentasikan sebagai isi biner dengan Content-Length', 
   assert.ok(upload?.parameters?.some(parameter => parameter.name === 'content-length' && parameter.in === 'header' && parameter.required))
   for (const status of ['400', '413', '415']) assert.ok(upload?.responses[status], status)
   assert.deepEqual(upload?.tags, ['Rekaman'])
+  const file = document.paths['/api/v1/recordings/{id}/file']?.get
+  assert.deepEqual(Object.keys(file?.responses ?? {}).filter(status => status.startsWith('2') || status === '416'), ['200', '206', '416'])
+  assert.ok(file?.parameters?.some(parameter => parameter.name === 'range' && parameter.in === 'header' && !parameter.required))
 })
 
 test('kontrak cetak surat jalan menerima catatan multibaris seperti server', async () => {

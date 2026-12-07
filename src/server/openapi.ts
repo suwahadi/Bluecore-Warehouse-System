@@ -131,6 +131,7 @@ const parameters = (route: ApiRoute): unknown[] => {
   const headerParams = [
     ...(route.handler.upload ? [{ name: 'x-file-name', in: 'header', required: true, description: 'Nama file asli, di-encode dengan encodeURIComponent.', schema: { type: 'string' } }] : []),
     ...(route.handler.stream ? [{ name: 'content-length', in: 'header', required: true, description: 'Ukuran file dalam byte. Isi yang lebih panjang ditolak saat dibaca.', schema: { type: 'integer', minimum: 1 } }] : []),
+    ...(route.handler.doc.success.contentType === 'video/webm' ? [{ name: 'range', in: 'header', required: false, description: 'Satu rentang byte, misalnya bytes=0- atau bytes=-1000, untuk lompat waktu video.', schema: { type: 'string' } }] : []),
   ]
   if (!route.handler.query) return [...pathParams, ...headerParams]
   const query = jsonSchema(route.handler.query, 'input') as { properties?: Record<string, unknown>; required?: string[] }
@@ -150,6 +151,12 @@ const responses = (route: ApiRoute): Record<string, unknown> => {
   else if (success.contentType === 'text/csv') result[String(success.status)] = { description: 'Berhasil.', content: { 'text/csv': { schema: { type: 'string' } } } }
   else if (success.contentType === 'file')
     result[String(success.status)] = { description: 'Berhasil.', content: Object.fromEntries(['application/pdf', 'image/jpeg', 'image/png'].map(type => [type, { schema: { type: 'string', format: 'binary' } }])) }
+  else if (success.contentType === 'video/webm') {
+    const video = { 'video/webm': { schema: { type: 'string', format: 'binary' } } }
+    result['200'] = { description: 'Berhasil, seluruh isi file.', content: video }
+    result['206'] = { description: 'Sebagian isi sesuai header Range, dengan Content-Range.', content: video }
+    result['416'] = { description: 'Rentang di luar ukuran file; Content-Range berisi bytes */ukuran.' }
+  }
   else result[String(success.status)] = { description: 'Berhasil.', content: { 'application/json': { schema: success.schema ? jsonSchema(success.schema, 'output') : {} } } }
   const byStatus = new Map<number, ErrorCode[]>()
   for (const code of routeErrors(route)) byStatus.set(ERROR_STATUS[code], [...(byStatus.get(ERROR_STATUS[code]) ?? []), code])

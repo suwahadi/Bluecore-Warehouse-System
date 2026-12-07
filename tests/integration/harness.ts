@@ -96,6 +96,7 @@ type CallOptions = {
   rawBody?: string
   upload?: { name: string; bytes: Uint8Array }
   stream?: { bytes: Uint8Array; declared?: number; breakAfter?: number }
+  headers?: Record<string, string>
   form?: FormData
   cookie?: string
   origin?: string | null
@@ -127,6 +128,7 @@ export const call = async (handler: RouteHandler, options: CallOptions = {}): Pr
   const headers = new Headers({ 'user-agent': 'integration-test', 'x-forwarded-for': options.forwardedFor ?? '10.0.0.5' })
   if (options.origin !== null) headers.set('origin', options.origin ?? config().appOrigin)
   if (options.cookie) headers.set('cookie', `${SESSION_COOKIE}=${options.cookie}`)
+  for (const [name, value] of Object.entries(options.headers ?? {})) headers.set(name, value)
   if (options.upload) {
     headers.set('content-type', options.contentType ?? 'application/octet-stream')
     headers.set('x-file-name', encodeURIComponent(options.upload.name))

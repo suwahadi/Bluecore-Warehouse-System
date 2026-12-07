@@ -34,7 +34,7 @@ export type RouteDoc = {
   tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Rekaman' | 'Pengiriman' | 'Monitor' | 'Pengumuman' | 'Audit' | 'Sistem'
   summary: string
   description?: string
-  success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' | 'file' }
+  success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' | 'file' | 'video/webm' }
   errors?: ErrorCode[]
   stepUp?: 'always' | 'target-superadmin'
 }

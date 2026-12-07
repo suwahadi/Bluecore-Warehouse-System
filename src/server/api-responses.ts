@@ -559,3 +559,5 @@ export const recordingDetailResponse = recordingListItem.extend({
   purgedAt: timestamp.nullable(),
   canReleaseHold: z.boolean(),
 })
+
+export const playLinkResponse = z.strictObject({ url: z.string(), expiresAt: timestamp })
