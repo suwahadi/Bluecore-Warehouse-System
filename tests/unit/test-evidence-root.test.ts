@@ -10,3 +10,9 @@ test('folder bukti untuk tes harus berakhiran -test supaya folder asli tidak ter
   assert.throws(() => testEvidenceRoot(path.join('D:', 'bukti', 'surat-jalan')), /SURAT_JALAN_DIR untuk tes harus berakhiran -test/)
   assert.throws(() => testEvidenceRoot(path.join('D:', 'bukti-test', 'surat-jalan')), /SURAT_JALAN_DIR untuk tes harus berakhiran -test/)
 })
+
+test('folder rekaman untuk tes juga harus berakhiran -test', () => {
+  const testFolder = path.join('D:', 'app', 'storage', 'rekaman-test')
+  assert.equal(testEvidenceRoot(testFolder, 'RECORDING_DIR'), testFolder)
+  assert.throws(() => testEvidenceRoot(path.join('D:', 'app', 'storage', 'rekaman'), 'RECORDING_DIR'), /RECORDING_DIR untuk tes harus berakhiran -test/)
+})

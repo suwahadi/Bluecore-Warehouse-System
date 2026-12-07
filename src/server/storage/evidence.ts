@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AppError } from '@/domain/errors'
 import { config } from '../config'
+import { resolveInside } from './paths'
 
 export type EvidenceStore = {
   write(relativePath: string, bytes: Uint8Array): Promise<void>
@@ -10,9 +11,8 @@ export type EvidenceStore = {
 }
 
 const insideRoot = (root: string, relativePath: string): string => {
-  const resolved = path.resolve(root, relativePath)
-  const relative = path.relative(root, resolved)
-  if (relative === '' || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) throw new AppError('INTERNAL', { message: 'Path file surat jalan tidak valid.' })
+  const resolved = resolveInside(root, relativePath)
+  if (!resolved) throw new AppError('INTERNAL', { message: 'Path file surat jalan tidak valid.' })
   return resolved
 }
 

@@ -23,14 +23,16 @@ const adminUrl = () => {
 let testPasswordHash: Promise<string> | undefined
 
 const clearEvidenceFolder = async (): Promise<void> => {
-  const folder = testEvidenceRoot(config().suratJalanDir)
-  if (folder) await rm(folder, { recursive: true, force: true })
+  for (const folder of [testEvidenceRoot(config().suratJalanDir), testEvidenceRoot(config().recordingDir, 'RECORDING_DIR')]) {
+    if (folder) await rm(folder, { recursive: true, force: true })
+  }
 }
 
 export const useTestDatabase = (): void => {
   before(async () => {
     if (!config().databaseUrl.includes('_test')) throw new Error('Tes integrasi hanya boleh memakai database berakhiran _test.')
     testEvidenceRoot(config().suratJalanDir)
+    testEvidenceRoot(config().recordingDir, 'RECORDING_DIR')
     await setupDatabase(adminUrl(), config().databaseUrl)
     await migrateDatabase(adminUrl(), config().databaseUrl)
   })
