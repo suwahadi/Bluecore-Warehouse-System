@@ -1,0 +1,42 @@
+.sop-layout{grid-template-columns:minmax(200px,264px) minmax(0,1fr);align-items:start;gap:24px;display:grid}
+.sop-picker{flex-direction:column;gap:8px;display:flex}
+.sop-picker button{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:48px;color:inherit;text-align:left;border-radius:8px;justify-content:space-between;align-items:center;gap:8px;padding:8px 16px;font-size:14px;font-weight:600;line-height:20px;display:flex}
+.sop-picker button:hover{border-color:#024c90}
+.sop-picker button[aria-pressed=true]{color:#093c6b;background:#e6edf4;border-color:#024c90}
+.sop-picker small{color:#6d4a00;white-space:nowrap;font-size:12px;font-weight:600}
+.sop-article{flex-direction:column;gap:24px;min-width:0;display:flex}
+.sop-article>header{flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px;display:flex}
+.sop-article :is(h2,h3){margin:0 0 8px;font-size:20px;font-weight:700;line-height:28px}
+.sop-article h4{margin:0 0 8px;font-size:16px;font-weight:700;line-height:24px}
+.sop-article p,.sop-article li,.sop-article td,.sop-article th{font-size:14px;line-height:1.6}
+.sop-article p{margin:0}
+.sop-article ul{gap:8px;margin:0;padding-left:24px;list-style:outside;display:grid}
+.sop-article footer{color:var(--muted-foreground,#5e656b);font-size:14px;line-height:20px}
+.sop-actions{flex-wrap:wrap;gap:8px;display:flex}
+:is(.sop-actions a,.sop-manage,.sop-button){border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:44px;color:inherit;white-space:nowrap;border-radius:8px;justify-content:center;align-items:center;gap:8px;padding:8px 16px;font-size:14px;font-weight:600;display:inline-flex}
+:is(.sop-actions a,.sop-manage,.sop-button):hover{border-color:#024c90}
+.sop-button{color:#024c90}
+:is(.sop-picker button,.sop-actions a,.sop-manage,.sop-button,.sop-close,.sop-inline summary):focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+.sop-scroll{border:1px solid var(--border,#d1d3d5);border-radius:8px;overflow:auto}
+.sop-scroll>p{padding:8px 16px}
+.sop-scroll table{border-collapse:collapse;width:100%;min-width:520px}
+.sop-scroll :is(th,td){border-bottom:1px solid var(--border,#d1d3d5);text-align:left;vertical-align:top;padding:8px 16px}
+.sop-scroll tbody tr:last-child>*{border-bottom:0}
+.sop-scroll thead th{color:#173753;background:#f3f6f9;font-weight:700}
+.sop-scroll td:nth-child(2){white-space:nowrap}
+.sop-differs{color:#6d4a00;background:#fff4d1;border-radius:8px;width:fit-content;padding:0 8px;font-size:12px;font-weight:600;line-height:20px;display:block}
+[data-slot=dialog-content].sop-dialog{border-radius:12px;flex-direction:column;gap:0;width:820px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 48px);padding:0;display:flex;overflow:hidden}
+.sop-dialog-head{border-bottom:1px solid var(--border,#d1d3d5);text-align:left;padding:24px 72px 16px 24px;position:relative}
+.sop-dialog-body{flex-direction:column;gap:24px;min-height:0;padding:24px;display:flex;overflow:auto}
+.sop-dialog-body .sop-picker{flex-flow:wrap}
+.sop-close{border:1px solid var(--border,#b6bcc1);border-radius:8px;place-items:center;width:44px;height:44px;display:grid;position:absolute;top:16px;right:16px}
+.sop-inline{gap:8px;margin-bottom:24px;display:grid}
+.sop-inline details{border:1px solid var(--border,#b6bcc1);border-radius:8px}
+.sop-inline summary{cursor:pointer;align-items:center;min-height:48px;padding:8px 16px;font-size:14px;font-weight:700;display:flex}
+.sop-inline .sop-article{border-top:1px solid var(--border,#b6bcc1);padding:16px}
+:is([data-theme=dark],[data-theme=contrast]) :is(.sop-picker button[aria-pressed=true],.sop-scroll thead th){color:#f2f6fa;background:#22303c}
+:is([data-theme=dark],[data-theme=contrast]) .sop-button{color:#8fc3f3}
+:is([data-theme=dark],[data-theme=contrast]) .sop-picker small{color:#ffe29a}
+:is([data-theme=dark],[data-theme=contrast]) .sop-differs{color:#ffe29a;background:#463812}
+@media (max-width:1000px){.sop-layout{grid-template-columns:minmax(0,1fr)}.sop-layout .sop-picker{flex-flow:wrap}}
+@media (max-width:760px){.app-topbar .sop-button{padding:8px;font-size:14px}}
