@@ -18,6 +18,7 @@
     "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
     "bootstrap:superadmin": "tsx --env-file=.env.local scripts/bootstrap-superadmin.ts",
     "recordings:purge": "tsx --env-file=.env.local scripts/recordings-purge.ts",
+    "test:storage": "tsx --env-file=.env.storage-test --test --test-concurrency=1 --test-reporter=spec \"tests/storage/**/*.test.ts\"",
     "storage:check": "tsx --env-file=.env.local scripts/storage-check.ts",
     "storage:copy-to-s3": "tsx --env-file=.env.local scripts/storage-copy-to-s3.ts"
   },

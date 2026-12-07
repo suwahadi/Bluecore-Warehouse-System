@@ -8,3 +8,5 @@ next-env.d.ts
 .env.test
 /MEMORY.md
 /storage/
+.env.storage-test
+deploy/storage/.env.storage
