@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RECORDING_MAX_BYTES } from '@/domain/recordings/rules'
-import { MISSING_FILE, processQueue, shouldQueue, uploadOutcome, uploadStatusText, type QueuedUpload, type UploadQueueStore } from '@/app/packing/upload-queue'
+import { MISSING_FILE, processQueue, shouldQueue, uploadOutcome, uploadStatusText, type QueuedUpload, type UploadQueueStore, recentVideos } from '@/app/packing/upload-queue'
 import { NETWORK_ERROR, type ApiResult } from '@/lib/api-client'
 
 const memoryQueue = (items: QueuedUpload[]): UploadQueueStore & { ids(): string[] } => {
@@ -107,4 +107,18 @@ test('baris status unggahan di kios', () => {
   assert.equal(uploadStatusText(3, null), 'Unggahan rekaman: 3 tertunda')
   assert.equal(uploadStatusText(2, NETWORK_ERROR), `Unggahan rekaman: 2 tertunda. ${NETWORK_ERROR}`)
   assert.equal(uploadStatusText(0, MISSING_FILE), `Unggahan rekaman: ${MISSING_FILE}`)
+})
+
+test('kios hanya menyimpan dua video terakhir di memori, sisanya dibaca ulang dari folder', () => {
+  const videos = recentVideos()
+  const [first, second, third] = ['r1', 'r2', 'r3'].map(id => new Blob([id]))
+  videos.keep('r1', first!)
+  videos.keep('r2', second!)
+  videos.keep('r3', third!)
+  assert.equal(videos.get('r1'), undefined)
+  assert.equal(videos.get('r2'), second)
+  assert.equal(videos.get('r3'), third)
+  videos.retain(new Set(['r3']))
+  assert.equal(videos.get('r2'), undefined)
+  assert.equal(videos.get('r3'), third)
 })

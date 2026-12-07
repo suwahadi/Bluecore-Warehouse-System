@@ -89,16 +89,18 @@ test('batalkan packing menautkan rekaman ke pembatalan dan kardus bisa dipacking
   )
 })
 
-test('penanda terlalu banyak ditolak', async () => {
+test('penanda terlalu banyak, terlalu panjang, atau negatif tetap menutup kardus', async () => {
   const { staff, staffCookie, printed } = await packingSetup()
   const opened = await openCarton(staff, { text: printed[0]!.barcode ?? '' }, meta, PACKING_NOW)
-  const markers = Array.from({ length: 501 }, (_, index) => ({ at: index, text: 'Scan' }))
+  const markers = [{ at: -40, text: `Barang salah: ${'Q'.repeat(300)}` }, ...Array.from({ length: 600 }, (_, index) => ({ at: index, text: 'Scan' }))]
   const response = await call(closeRoute, {
     method: 'POST',
     cookie: staffCookie,
     params: { id: opened.carton.id },
     body: { openId: opened.openId, scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null, markers },
   })
-  assert.equal(response.status, 400)
-  assert.equal((await db().select({ id: recordings.id }).from(recordings)).length, 0)
+  assert.equal(response.status, 200, await response.clone().text())
+  const [row] = await db().select({ markers: recordings.markers }).from(recordings)
+  assert.equal(row?.markers.length, 500)
+  assert.deepEqual(row?.markers[0], { at: 0, text: `Barang salah: ${'Q'.repeat(146)}` })
 })

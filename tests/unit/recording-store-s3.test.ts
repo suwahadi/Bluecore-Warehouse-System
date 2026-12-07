@@ -26,6 +26,24 @@ test('simpan, ukuran, baca sebagian, dan hapus lewat API S3', async () => {
   assert.deepEqual(fake.requests, [`PUT /bucket/${KEY}`, `HEAD /bucket/${KEY}`, `GET /bucket/${KEY}`, `GET /bucket/${KEY}`, `DELETE /bucket/${KEY}`, `HEAD /bucket/${KEY}`])
 })
 
+test('isi yang putus di tengah membatalkan permintaan S3 tanpa menyimpan objek', async () => {
+  const fake = fakeS3()
+  const store = s3RecordingStore(SETTINGS, { requestHandler: fake.handler })
+  const body = new Readable({ read: () => undefined })
+  const put = store.put(KEY, body, TEN.byteLength)
+  body.push(TEN.subarray(0, 4))
+  setImmediate(() => body.destroy(new Error('Koneksi kios putus.')))
+  const outcome = await Promise.race([
+    put.then(
+      () => 'tersimpan',
+      () => 'dibatalkan',
+    ),
+    new Promise(resolve => setTimeout(resolve, 2000, 'menggantung')),
+  ])
+  assert.equal(outcome, 'dibatalkan')
+  assert.equal(fake.objects.has(`bucket/${KEY}`), false)
+})
+
 test('objek yang tidak ada dibaca sebagai null', async () => {
   const store = s3RecordingStore(SETTINGS, { requestHandler: fakeS3().handler })
   assert.equal(await store.open(KEY), null)

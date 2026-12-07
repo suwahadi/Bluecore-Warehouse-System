@@ -29,7 +29,9 @@ export const s3RecordingStore = (settings: RecordingS3Settings, options: { reque
   const Bucket = settings.bucket
   return {
     put: async (key, body, bytes) => {
-      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentLength: bytes, ContentType: 'video/webm' }))
+      const upload = new AbortController()
+      body.once('error', () => upload.abort())
+      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentLength: bytes, ContentType: 'video/webm' }), { abortSignal: upload.signal })
     },
     open: (key, range) =>
       orNull(async () => {

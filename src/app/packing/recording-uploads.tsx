@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RecordingData } from '@/domain/packing/recording'
 import { apiGet, apiPutFile, errorMessageOf } from '@/lib/api-client'
 import { readRecording, uploadQueue, type RecordingFolder } from './folder'
-import { processQueue, shouldQueue, type QueuedUpload } from './upload-queue'
+import { processQueue, recentVideos, shouldQueue, type QueuedUpload } from './upload-queue'
 
 const INTERVAL_MS = 60_000
 const UNREADABLE = 'Folder rekaman belum bisa dibaca. Izinkan folder rekaman.'
@@ -17,7 +17,7 @@ const queued = (item: PendingRecording): QueuedUpload => ({ id: item.id, path: i
 export const useRecordingUploads = (folder: RecordingFolder | null) => {
   const [pending, setPending] = useState(0)
   const [lastError, setLastError] = useState<string | null>(null)
-  const cache = useRef(new Map<string, Blob>())
+  const cache = useRef(recentVideos())
   const running = useRef<Promise<void> | null>(null)
   const again = useRef(false)
 
@@ -29,8 +29,7 @@ export const useRecordingUploads = (folder: RecordingFolder | null) => {
         send: (id, file) => apiPutFile(`/api/v1/recordings/${id}/file`, file),
         cached: id => cache.current.get(id),
       })
-      const left = new Set((await uploadQueue.list()).map(item => item.id))
-      for (const id of cache.current.keys()) if (!left.has(id)) cache.current.delete(id)
+      cache.current.retain(new Set((await uploadQueue.list()).map(item => item.id)))
       setPending(result.pending)
       setLastError(result.lastError)
     } catch {
@@ -63,7 +62,7 @@ export const useRecordingUploads = (folder: RecordingFolder | null) => {
   const enqueue = useCallback(
     (recording: RecordingData, blob: Blob) => {
       if (!shouldQueue(recording.bytes)) return
-      cache.current.set(recording.id, blob)
+      cache.current.keep(recording.id, blob)
       void uploadQueue
         .put(queued(recording))
         .then(process)

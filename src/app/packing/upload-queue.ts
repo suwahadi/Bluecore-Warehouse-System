@@ -37,6 +37,26 @@ export const processQueue = async (store: UploadQueueStore, deps: UploadDeps): P
   return { pending: 0, lastError }
 }
 
+export const RECENT_VIDEO_LIMIT = 2
+
+export const recentVideos = (limit = RECENT_VIDEO_LIMIT) => {
+  const blobs = new Map<string, Blob>()
+  return {
+    keep(id: string, blob: Blob): void {
+      blobs.delete(id)
+      blobs.set(id, blob)
+      for (const oldest of blobs.keys()) {
+        if (blobs.size <= limit) break
+        blobs.delete(oldest)
+      }
+    },
+    get: (id: string): Blob | undefined => blobs.get(id),
+    retain(ids: Set<string>): void {
+      for (const id of blobs.keys()) if (!ids.has(id)) blobs.delete(id)
+    },
+  }
+}
+
 export const uploadStatusText = (pending: number, lastError: string | null): string | null => {
   if (pending === 0) return lastError ? `Unggahan rekaman: ${lastError}` : null
   return `Unggahan rekaman: ${pending} tertunda${lastError ? `. ${lastError}` : ''}`

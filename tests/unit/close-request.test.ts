@@ -27,3 +27,16 @@ test('permintaan tutup kardus membawa penanda waktu', () => {
   assert.deepEqual(closeRequest(save).markers, [{ at: 1200, text: 'Scan produk' }])
   assert.deepEqual(closeCartonBody.parse(closeRequest(save)).markers, [{ at: 1200, text: 'Scan produk' }])
 })
+
+test('penanda waktu yang terlalu banyak, terlalu panjang, atau negatif tidak menggagalkan tutup kardus', () => {
+  const pieces = Array.from({ length: 600 }, (_, index) => ({ at: 1000 + index * 10, text: `Pcs ${index + 1} dari 600` }))
+  const markers = [{ at: -250, text: `Barang salah: ${'Q'.repeat(300)}` }, ...pieces]
+  const parsed = closeCartonBody.safeParse({ ...closeRequest(save), markers })
+  assert.ok(parsed.success, parsed.error?.message)
+  const kept = parsed.data.markers ?? []
+  assert.equal(kept.length, 500)
+  assert.deepEqual(kept[0], { at: 0, text: `Barang salah: ${'Q'.repeat(146)}` })
+  assert.deepEqual(kept.slice(1, 250), pieces.slice(0, 249))
+  assert.deepEqual(kept.slice(250), pieces.slice(350))
+  assert.deepEqual(closeCartonBody.parse({ ...closeRequest(save), markers: [{ at: 12.7, text: 'Berat kardus 12,7 kg' }] }).markers, [{ at: 13, text: 'Berat kardus 12,7 kg' }])
+})

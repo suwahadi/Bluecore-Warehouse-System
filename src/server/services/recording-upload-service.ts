@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
-import { and, asc, eq, gte, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { recordingPath } from '@/domain/packing/recording'
 import { canUpload, PENDING_UPLOAD_LIMIT, RECORDING_MAX_BYTES, recordingKey, recordingStatus, retentionCutoff } from '@/domain/recordings/rules'
@@ -22,14 +22,19 @@ const discard = (body: ReadableStream<Uint8Array>): Promise<void> => body.pipeTo
 const verifying = (expected: { bytes: number; sha256: string }, onMismatch: () => void): TransformStream<Uint8Array, Uint8Array> => {
   const hash = createHash('sha256')
   let seen = 0
+  let held: Uint8Array | null = null
   return new TransformStream({
     transform(chunk, controller) {
       seen += chunk.byteLength
       hash.update(chunk)
-      controller.enqueue(chunk)
+      if (held) controller.enqueue(held)
+      held = chunk
     },
     flush(controller) {
-      if (seen === expected.bytes && hash.digest('hex') === expected.sha256) return
+      if (seen === expected.bytes && hash.digest('hex') === expected.sha256) {
+        if (held) controller.enqueue(held)
+        return
+      }
       onMismatch()
       controller.error(mismatch())
     },
@@ -66,6 +71,7 @@ export const uploadRecording = async (ctx: AuthContext, id: string, stream: Stre
   } catch (error) {
     throw contentDiffers ? mismatch() : error
   }
+  if (contentDiffers) throw mismatch()
   await db().transaction(async tx => {
     const [result] = await tx.update(recordings).set({ storageKey: key, uploadedAt: now, uploadedBy: ctx.userId }).where(and(eq(recordings.id, row.id), isNull(recordings.storageKey)))
     if (result.affectedRows === 0) return
@@ -73,6 +79,8 @@ export const uploadRecording = async (ctx: AuthContext, id: string, stream: Stre
   })
   return { uploaded: true }
 }
+
+const stationFirst = (stationCode: string | null) => sql`case when ${recordings.station} = ${stationCode ?? ''} then 0 when ${recordings.station} is null then 1 else 2 end`
 
 export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promise<Array<{ id: string; path: string; bytes: number }>> => {
   if (!ctx.producer) return []
@@ -89,7 +97,7 @@ export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promis
         or(gte(recordings.startedAt, retentionCutoff(now)), isNotNull(recordings.heldAt)),
       ),
     )
-    .orderBy(asc(recordings.startedAt), asc(recordings.id))
+    .orderBy(stationFirst(ctx.stationCode), asc(recordings.startedAt), asc(recordings.id))
     .limit(PENDING_UPLOAD_LIMIT)
   return rows.map(row => ({ id: row.id, path: recordingPath(row.code, row.id, row.startedAt), bytes: row.bytes }))
 }

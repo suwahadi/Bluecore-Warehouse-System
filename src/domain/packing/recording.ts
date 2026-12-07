@@ -4,6 +4,15 @@ export type RecordingWeight = { check: WeightCheckKind; labelGrams: number | nul
 
 export type RecordingMarker = { at: number; text: string }
 
+export const MARKER_LIMIT = 500
+export const MARKER_TEXT_MAX = 160
+
+export const normalizeMarkers = (markers: RecordingMarker[]): RecordingMarker[] => {
+  const cleaned = markers.map(marker => ({ at: Math.max(0, Math.round(marker.at)), text: marker.text.slice(0, MARKER_TEXT_MAX) }))
+  if (cleaned.length <= MARKER_LIMIT) return cleaned
+  return [...cleaned.slice(0, MARKER_LIMIT / 2), ...cleaned.slice(-MARKER_LIMIT / 2)]
+}
+
 export type RecordingData = {
   id: string
   path: string

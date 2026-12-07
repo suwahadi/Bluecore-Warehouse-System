@@ -4,13 +4,18 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
+import { AppError } from '@/domain/errors'
 import { recordingPath } from '@/domain/packing/recording'
 import { RECORDING_MAX_BYTES, recordingKey } from '@/domain/recordings/rules'
-import { config } from '@/server/config'
+import type { RequestMeta } from '@/server/audit'
+import { config, type RecordingS3Settings } from '@/server/config'
 import { db } from '@/server/db/client'
 import { recordings } from '@/server/db/schema'
 import { PUT as uploadRoute } from '@/app/api/v1/recordings/[id]/file/route'
 import { GET as pendingRoute } from '@/app/api/v1/recordings/pending/route'
+import { uploadRecording } from '@/server/services/recording-upload-service'
+import { s3RecordingStore } from '@/server/storage/recordings-s3'
+import { fakeS3 } from '../support/fake-s3'
 import { packOne, packingSetup, staffAt } from '../support/packing'
 import { signedIn } from './flows'
 import { auditCount, call, createProducer, errorCode, errorMessage, useTestDatabase } from './harness'
@@ -155,4 +160,46 @@ test('daftar tunggu hanya rekaman produsen sendiri yang masih bisa diunggah, ter
   assert.equal(items[0]!.bytes, 2048)
   const elsewhere = await call(pendingRoute, { cookie: binaStaff.cookie })
   assert.deepEqual(await elsewhere.json(), { items: [] })
+})
+
+const S3_SETTINGS: RecordingS3Settings = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true }
+const meta: RequestMeta = { requestId: '00000000-0000-4000-8000-000000000071', ip: '10.0.0.7', userAgent: 'integration-test' }
+
+const streamOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
+  new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.byteLength; offset += 512) controller.enqueue(bytes.slice(offset, offset + 512))
+      controller.close()
+    },
+  })
+
+test('dengan S3, isi rusak berukuran sama ditolak, tidak tersimpan, dan bisa diulang dengan isi benar', async () => {
+  const { staff, recordingId } = await packedWithVideo()
+  const fake = fakeS3()
+  const store = s3RecordingStore(S3_SETTINGS, { requestHandler: fake.handler })
+  const corrupt = new Uint8Array(2048).fill(8)
+  await assert.rejects(uploadRecording(staff, recordingId, { body: streamOf(corrupt), bytes: 2048 }, meta, new Date(), store), (error: unknown) => error instanceof AppError && error.message === MISMATCH)
+  assert.equal((await storedRow(recordingId))?.storageKey, null)
+  assert.equal(fake.objects.size, 0)
+  assert.equal(await auditCount('recording.uploaded'), 0)
+  assert.deepEqual(await uploadRecording(staff, recordingId, { body: streamOf(VIDEO), bytes: 2048 }, meta, new Date(), store), { uploaded: true })
+  assert.deepEqual(fake.objects.get(`bucket/${keyOf(recordingId)}`), VIDEO)
+})
+
+test('daftar tunggu mendahulukan rekaman stasiun sendiri supaya PC lain tidak terhalang', async () => {
+  const { cantigaId, printed, recordingId } = await packedWithVideo({ printTo: 2 })
+  const second = await staffAt(cantigaId, 'Staf Dua', 'ST-02')
+  const own = await packOne(second.ctx, printed[1]!, new Date(RECENT.getTime() + 60_000))
+  const [ownRow] = await db().select({ id: recordings.id }).from(recordings).where(eq(recordings.cartonId, own.id))
+  const firstStation = (await (await call(pendingRoute, { cookie: (await signedIn('staff', 'Staf Tiga', cantigaId)).cookie })).json()) as { items: Array<{ id: string }> }
+  assert.deepEqual(
+    firstStation.items.map(item => item.id),
+    [recordingId, ownRow!.id],
+  )
+  const response = await call(pendingRoute, { cookie: second.cookie })
+  const { items } = (await response.json()) as { items: Array<{ id: string }> }
+  assert.deepEqual(
+    items.map(item => item.id),
+    [ownRow!.id, recordingId],
+  )
 })

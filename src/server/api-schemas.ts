@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ACCOUNT_STATUSES } from '@/domain/account'
 import { USERNAME_PATTERN, USERNAME_RULE } from '@/domain/credentials'
+import { normalizeMarkers } from '@/domain/packing/recording'
 import { normalizePhone, PHONE_RULE } from '@/domain/phone'
 import { RECORDING_KINDS } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
@@ -249,7 +250,10 @@ export const closeCartonBody = z.strictObject({
   weightConfirmation: z.strictObject({ check: z.enum(['menyimpang', 'manual']), labelGrams: z.int().nullable() }).nullable(),
   wrongScans: z.int().min(0).max(10_000).optional(),
   typedInputs: z.int().min(0).max(10_000).optional(),
-  markers: z.array(z.strictObject({ at: z.int().min(0), text: z.string().max(160) })).max(500).optional(),
+  markers: z
+    .array(z.strictObject({ at: z.number(), text: z.string() }))
+    .transform(normalizeMarkers)
+    .optional(),
 })
 
 export const retargetBody = z.strictObject({ openId: z.string().max(36), labelText: z.string().max(40) })

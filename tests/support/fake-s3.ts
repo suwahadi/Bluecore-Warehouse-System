@@ -22,15 +22,31 @@ const bodyBytes = async (body: unknown): Promise<Uint8Array> => {
 
 const header = (headers: Record<string, string>, name: string): string | undefined => Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1]
 
+const aborted = (): Error => Object.assign(new Error('Permintaan S3 dibatalkan.'), { name: 'AbortError' })
+
+const receivedUntilLength = (body: unknown, length: number, abortSignal: AbortSignal | undefined): Promise<Uint8Array> => {
+  if (!(body instanceof Readable)) return bodyBytes(body)
+  return new Promise((resolve, reject) => {
+    abortSignal?.addEventListener('abort', () => reject(aborted()), { once: true })
+    const chunks: Buffer[] = []
+    let total = 0
+    body.on('data', (chunk: Buffer) => {
+      chunks.push(chunk)
+      total += chunk.byteLength
+      if (total >= length) resolve(new Uint8Array(Buffer.concat(chunks).subarray(0, length)))
+    })
+  })
+}
+
 export const fakeS3 = () => {
   const objects = new Map<string, Uint8Array>()
   const requests: string[] = []
-  const handle = async (request: FakeRequest): Promise<{ response: FakeResponse }> => {
+  const handle = async (request: FakeRequest, options: { abortSignal?: AbortSignal } = {}): Promise<{ response: FakeResponse }> => {
     requests.push(`${request.method} ${request.path}`)
     const key = decodeURIComponent(request.path.replace(/^\//, ''))
     const stored = objects.get(key)
     if (request.method === 'PUT') {
-      objects.set(key, await bodyBytes(request.body))
+      objects.set(key, await receivedUntilLength(request.body, Number(header(request.headers, 'content-length') ?? 0), options.abortSignal))
       return reply(200, '', { etag: '"uji"' })
     }
     if (request.method === 'DELETE') {
