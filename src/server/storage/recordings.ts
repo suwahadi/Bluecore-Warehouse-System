@@ -5,9 +5,10 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { AppError } from '@/domain/errors'
-import { PLAY_URL_SECONDS } from '@/domain/recordings/rules'
+import { playExpiresAt } from '@/domain/recordings/rules'
 import { config } from '../config'
 import { resolveInside } from './paths'
+import { s3RecordingStore } from './recordings-s3'
 
 export type ByteRange = { start: number; end: number }
 
@@ -27,8 +28,6 @@ const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const RENAME_ATTEMPTS = 5
 
 const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
-
-export const playExpiry = (now: Date): string => new Date(now.getTime() + PLAY_URL_SECONDS * 1000).toISOString()
 
 const moveIntoPlace = async (part: string, destination: string, bytes: number, currentSize: () => Promise<number | null>): Promise<void> => {
   for (let attempt = 1; ; attempt++) {
@@ -82,13 +81,16 @@ export const diskRecordingStore = (root: string): RecordingStore => {
     remove: async key => {
       await rm(target(key), { force: true })
     },
-    playUrl: async (recordingId, _key, now) => ({ url: `/api/v1/recordings/${recordingId}/file`, expiresAt: playExpiry(now) }),
+    playUrl: async (recordingId, _key, now) => ({ url: `/api/v1/recordings/${recordingId}/file`, expiresAt: playExpiresAt(now) }),
   }
 }
 
 export const recordingStore = (): RecordingStore => {
   const settings = config()
-  if (settings.recordingStorage === 's3') throw new AppError('INTERNAL', { message: 'Driver S3 belum tersedia.' })
+  if (settings.recordingStorage === 's3') {
+    if (!settings.recordingS3) throw new AppError('INTERNAL', { message: 'Isian RECORDING_S3_* belum lengkap.' })
+    return s3RecordingStore(settings.recordingS3)
+  }
   if (!settings.recordingDir) throw new AppError('INTERNAL', { message: 'Folder rekaman belum diatur. Isi RECORDING_DIR di .env.' })
   return diskRecordingStore(settings.recordingDir)
 }

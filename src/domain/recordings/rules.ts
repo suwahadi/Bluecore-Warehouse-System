@@ -32,6 +32,8 @@ export const recordingStatus = (state: RecordingState, now: Date): RecordingStat
 
 export const canUpload = (state: RecordingState, now: Date): boolean => !state.purgedAt && recordingStatus(state, now) === 'menunggu'
 
+export const playExpiresAt = (now: Date): string => new Date(now.getTime() + PLAY_URL_SECONDS * 1000).toISOString()
+
 export const wibDayBounds = (day: string): { start: Date; end: Date } => {
   const start = new Date(`${day}T00:00:00+07:00`)
   return { start, end: new Date(start.getTime() + DAY_MS) }
