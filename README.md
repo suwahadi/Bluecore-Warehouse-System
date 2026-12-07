@@ -104,7 +104,7 @@ Staf memacking di **`/packing`** di stasiun akunnya. Admin memacking di **`/stat
 - **Pindah kardus fisik:** saat menutup, stiker kardus Siap packing lain dari PO yang sama memindahkan isi ke kardus itu (`POST /packing/cartons/{id}/retarget`), lalu kardus itu yang ditutup dan rekamannya memakai kodenya. Stiker PO lain, kardus yang sudah dikerjakan, dan isi yang berbeda ditolak dengan pesan prototipe.
 - **Tanpa QA label.** Hold barang tetap ada.
 - **Kunci:** kardus terkunci untuk akun yang membukanya. Layar mengirim tanda hidup bila ada aktivitas. Kunci habis 20 menit setelah tanda terakhir, lalu packer lain boleh mengambil alih dengan hitungan dari nol.
-- **Rekaman:** kamera wajib, sedangkan mikrofon dipakai bila ada. Video ditulis ke folder PC stasiun lewat izin "pilih folder" Chrome/Edge, sebagai `<tanggal>/Packing_<kode kardus>_<id>.webm` + `.json`. Server hanya menyimpan data rekamannya (path, ukuran, durasi, SHA-256, nama PC). Kardus baru bisa ditutup setelah berkas tersimpan.
+- **Rekaman:** kamera wajib, sedangkan mikrofon dipakai bila ada. Video ditulis ke folder PC stasiun lewat izin "pilih folder" Chrome/Edge, sebagai `<tanggal>/Packing_<kode kardus>_<id>.webm` + `.json`. Server mencatat data rekamannya (path, ukuran, durasi, SHA-256, nama PC), lalu kios mengunggah videonya ke server untuk Arsip Video (lihat "Penyimpanan file"). Kardus baru bisa ditutup setelah berkas tersimpan.
 - **Syarat stasiun:** Chrome atau Edge, kamera, dan alamat https (atau localhost). Folder rekaman dan "Nama PC" diatur sekali per PC.
 - **Hitungan pcs** ada di peramban dan diperiksa server saat tutup. Kardus yang dibuka ulang dihitung dari nol.
 - **Cek berat:** berat timbang (gram) dibandingkan dengan berat di label kardus. Selisih sampai 200 g langsung lanjut. Selisih lebih dari 200 g memunculkan kotak merah "BERAT TIDAK SESUAI": tunjukkan isi kardus ke kamera, lalu tekan Enter (input kosong) untuk mengonfirmasi. Label tanpa berat memakai jalur manual: kotak biru, tulis berat di label, ketik berat, lalu Enter sekali lagi di kotak kuning. Kardus tetap ditutup dan dicatat. Server menghitung ulang berat label dari rekaman cetak terakhir dan menolak tutup tanpa konfirmasi yang cocok (`weightConfirmation`). Hasilnya (`weight_check`, `weight_label_grams`, `weight_confirmed_at`) tampil di detail PO sebagai "Berat menyimpang +… g" atau "Berat ditulis manual". Pindah kardus fisik mengecek ulang berat terhadap label kardus baru.
@@ -121,9 +121,69 @@ Halaman **`/pengiriman`** (Superadmin dan Admin) mengikuti prototipe v5 (1 Des 2
 - **Cetak ulang:** Admin mengajukan dengan alasan, Superadmin memutuskan di beranda atau di `/pengiriman`, lalu Admin mencetak sekali lembar yang sama ("Cetak ulang" di Riwayat atau "Cetak sekarang").
 - **Riwayat** menampilkan 200 surat jalan terbaru dengan file bukti ("Buka file"). Superadmin hanya melihat.
 
-**Folder file surat jalan.** File bukti disimpan di disk, bukan di database, dengan nama buatan server `{kode produsen}/{YYYY-MM}/{id}.{pdf|jpg|png}`.
+**File surat jalan.** File bukti tidak disimpan di database. Nama filenya buatan server: `{kode produsen}/{YYYY-MM}/{id}.{pdf|jpg|png}`. Lokasinya mengikuti `STORAGE_DRIVER`, yaitu folder disk atau bucket S3 (lihat "Penyimpanan file"). Ketentuan untuk folder disk:
 
 - `SURAT_JALAN_DIR` di `.env` berisi path absolut. Bila kosong, development memakai `web/storage/surat-jalan` dan tes memakai `web/storage/surat-jalan-test` (dibersihkan tes integrasi). Di produksi variabel ini wajib diisi; bila kosong, validasi ditolak dengan pesan "Folder file surat jalan belum diatur."
 - `web/storage/` tidak masuk git.
 - Validasi mengirim sampai 51 MB per permintaan. Atur batas body reverse proxy seperti di bagian "Menjalankan".
-- **Folder ini wajib ikut dicadangkan bersama database.** Database hanya menyimpan nama, ukuran, dan SHA-256 file. Bila folder hilang atau tidak ikut dipulihkan, "Buka file" menjawab 404 "File surat jalan tidak ditemukan di server.".
+- **Folder atau bucket ini wajib ikut dicadangkan bersama database.** Database hanya menyimpan nama, ukuran, dan SHA-256 file. Bila file hilang atau tidak ikut dipulihkan, "Buka file" menjawab 404 "File surat jalan tidak ditemukan di server.".
+
+## Penyimpanan file
+
+Video rekaman (Arsip Video) dan file surat jalan disimpan di tempat yang sama, dipilih dengan `STORAGE_DRIVER`:
+
+- **`disk` (bawaan):** video di `RECORDING_DIR`, surat jalan di `SURAT_JALAN_DIR`. Bila kosong, development memakai `web/storage/rekaman` dan `web/storage/surat-jalan`. Di produksi keduanya wajib diisi.
+- **`s3`:** satu bucket S3-compatible mana pun. Video disimpan di `rekaman/{kunci}` dan surat jalan di `surat-jalan/{nama file}`. Kunci di database tidak berubah, jadi data bisa dipindah tanpa migrasi database.
+
+| Variabel | Isi |
+|---|---|
+| `STORAGE_DRIVER` | `disk` atau `s3` |
+| `S3_ENDPOINT` | URL lengkap penyedia, misalnya `https://s3.ap-southeast-3.amazonaws.com` |
+| `S3_REGION` | region penyedia |
+| `S3_BUCKET` | nama bucket |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | kunci akses khusus bucket ini |
+| `S3_FORCE_PATH_STYLE` | `true` untuk alamat `endpoint/bucket/kunci`, `false` (bawaan) untuk `bucket.endpoint/kunci` |
+| `S3_PLAYBACK` | `app` (bawaan): video diputar lewat aplikasi. `direct`: browser mengambil video langsung dari penyedia dengan tautan bertanda tangan 15 menit. |
+
+Nama lama `RECORDING_STORAGE` dan `RECORDING_S3_*` ditolak saat start dengan pesan yang menyebut nama barunya. `STORAGE_DRIVER=s3` dengan isian `S3_*` yang belum lengkap juga ditolak.
+
+`S3_PLAYBACK=direct` mengurangi beban aplikasi, tetapi penyedianya harus bisa dijangkau browser lewat https. Aplikasi https menolak start bila `direct` dipakai dengan endpoint `http`. S3 internal (Garage) selalu memakai `app`.
+
+**Penyedia.** Perbedaan antarpenyedia hanya nilai env. Garage diuji langsung di proyek ini. Penyedia lain belum diuji: buktikan dulu dengan `npm run storage:check` memakai kunci Anda sendiri.
+
+| Penyedia | `S3_ENDPOINT` | `S3_REGION` | `S3_FORCE_PATH_STYLE` | Catatan |
+|---|---|---|---|---|
+| Garage internal | `http://garage:3900` | `garage` | `true` | Diuji. Lihat `deploy/storage/README.md`. |
+| AWS Jakarta | `https://s3.ap-southeast-3.amazonaws.com` | `ap-southeast-3` | `false` | Region opt-in, aktifkan dulu di akun. Buktikan dengan `storage:check`. |
+| Alibaba OSS Jakarta | `https://s3.oss-ap-southeast-5.aliyuncs.com` | `oss-ap-southeast-5` | `false` | Hanya virtual-hosted. Endpoint `-internal` hanya bisa dari ECS Alibaba. Buktikan dengan `storage:check`. |
+| Tencent COS Jakarta | `https://cos.ap-jakarta.myqcloud.com` | `ap-jakarta` | `false` | Nama bucket berbentuk `nama-APPID`. Buktikan dengan `storage:check`. |
+| IDCloudHost | dari panel IDCloudHost | dari panel | coba `true` | Dokumentasi belum ditemukan. Buktikan dengan `storage:check -- --ukuran-penuh`. |
+
+`storage:check` tanpa opsi menguji simpan, ukuran, baca sebagian, baca utuh, tautan bertanda tangan, bucket privat, dan hapus dengan objek uji 4 MiB yang selalu dihapus. Batas video 2 GiB baru terbukti dengan `npm run storage:check -- --ukuran-penuh`, yang mengunggah satu objek 2 GiB buatan lalu menghapusnya (butuh waktu dan kuota lalu lintas). Pilih penyedia di region yang sama dengan VPS.
+
+**Bucket dan kunci.**
+
+- Bucket harus privat. `storage:check` gagal bila objek bisa dibaca tanpa tanda tangan.
+- Kunci akses hanya untuk bucket ini, dengan hak baca, tulis, dan hapus.
+- CORS tidak perlu, karena `<video>` diputar tanpa atribut `crossorigin`.
+
+**Pindah dari disk ke S3.**
+
+1. Isi `S3_*` (biarkan `STORAGE_DRIVER=disk`), lalu jalankan `npm run storage:check`.
+2. Jalankan `npm run storage:copy-to-s3`. Perintah ini menyalin video dan surat jalan, mencocokkan ukuran dan SHA-256 dengan database, melewati yang sudah ada dengan ukuran sama, dan melaporkan file yang tidak cocok atau hilang di disk. Aman diulang.
+3. Ganti `STORAGE_DRIVER=s3`, lalu restart aplikasi.
+4. Jalankan `npm run storage:copy-to-s3` sekali lagi untuk file yang masuk di antara langkah 2 dan 3.
+
+**Pindah antarpenyedia S3** (misalnya Garage ke Alibaba) tidak memakai kode aplikasi, karena kunci objeknya sama persis:
+
+1. `rclone copy lama:bucket baru:bucket --checksum` (atau `--size-only` bila kedua penyedia tidak berbagi jenis checksum).
+2. `npm run storage:check` dengan env penyedia baru.
+3. Ganti `S3_*` ke penyedia baru, lalu restart aplikasi.
+4. Jalankan `rclone copy` yang sama sekali lagi.
+
+**Catatan deploy.**
+
+- Garage satu node bukan cadangan. Volume Garage atau bucket penyedia wajib ikut dicadangkan bersama database.
+- Kios mengunggah video sampai 2 GiB lewat aplikasi. Reverse proxy harus menerima body sebesar itu untuk `PUT /api/v1/recordings/{id}/file`, misalnya `client_max_body_size 2g;` di location tersebut.
+
+**Tes.** `npm test` dan `npm run test:integration` memakai S3 tiruan. `npm run test:storage` menguji driver terhadap S3 sungguhan dari `.env.storage-test` (contoh: `.env.storage-test.example`).
