@@ -80,3 +80,7 @@ test('arsip video: Superadmin dan Admin melihat dan menandai, Staf tidak', () =>
   assert.equal(roleHas('staff', 'video.read'), false)
   assert.equal(roleHas('staff', 'video.hold'), false)
 })
+
+test('sop.read tahap 1 untuk Superadmin dan Admin, tanpa Staf', () => {
+  assert.deepEqual([PERMISSIONS['sop.read'].phase, [...PERMISSIONS['sop.read'].roles]], [1, ['superadmin', 'admin']])
+})

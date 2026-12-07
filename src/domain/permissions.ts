@@ -37,7 +37,7 @@ export const PERMISSIONS = {
   'video.read': { label: 'Mencari dan memutar arsip video', phase: 1, roles: MANAGERS, stepUp: false },
   'video.hold': { label: 'Menandai rekaman dengan Legal hold. Tanda Superadmin hanya dilepas Superadmin', phase: 1, roles: MANAGERS, stepUp: false },
   'report.read': { label: 'Laporan tim dan ekspor', phase: 2, roles: ADMIN, stepUp: false },
-  'sop.read': { label: 'Panduan SOP', phase: 2, roles: MANAGERS, stepUp: false },
+  'sop.read': { label: 'Panduan SOP', phase: 1, roles: MANAGERS, stepUp: false },
   'approval.manage': { label: 'Menyetujui perubahan dan override kiosk dengan PIN override', phase: 2, roles: ADMIN, stepUp: false },
   'data.manage': { label: 'Menghubungkan sumber data sistem', phase: 1, roles: SUPERADMIN, stepUp: false },
   'reprint.decide': { label: 'Menyetujui atau menolak cetak ulang label dan surat jalan dari Admin produsen', phase: 1, roles: SUPERADMIN, stepUp: false },
