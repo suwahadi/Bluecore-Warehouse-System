@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime'
 import { GuideBody } from '@/app/packing/packing-guide'
 import { SopLibrary } from '@/app/sop/sop-library'
 import { SopArticle } from '@/components/sop/sop-article'
@@ -92,4 +93,12 @@ test('kerangka dan kios menghitung SOP dari peran dan path', () => {
   assert.ok(shell.indexOf('<SopPageButton') < shell.indexOf('<ThemeToggle'))
   const kiosk = readFileSync(path.join(process.cwd(), 'src/app/packing/station-page.tsx'), 'utf8')
   assert.ok(kiosk.includes("sopsForPage(session.role, '/packing')"))
+})
+
+test('pustaka SOP mengikuti ?sop= di URL, termasuk sesudah navigasi kembali ke /sop', () => {
+  const library = { sopIds: ['sop-karton', 'sop-bn'] as SopId[], cartons: [], showDiffers: false }
+  const at = (search: string) => html(createElement(SearchParamsContext.Provider, { value: new URLSearchParams(search) }, createElement(SopLibrary, { bundle: library, initialId: 'sop-karton', manage: false })))
+  assert.ok(at('sop=sop-bn').includes('<h2>SOP Stiker BN dan ED</h2>'))
+  assert.ok(at('').includes('<h2>SOP Packing Kardus</h2>'))
+  assert.ok(at('sop=sop-distribusi').includes('<h2>SOP Packing Kardus</h2>'))
 })

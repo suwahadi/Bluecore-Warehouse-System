@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { SopArticle } from '@/components/sop/sop-article'
 import { SopPicker } from '@/components/sop/sop-picker'
 import { PageHeading } from '@/components/workspace/page-heading'
@@ -10,11 +10,9 @@ import { sopOf, type SopBundle, type SopId } from '@/domain/sop/catalog'
 type SopLibraryProps = { bundle: SopBundle; initialId: SopId; manage: boolean }
 
 export function SopLibrary({ bundle, initialId, manage }: SopLibraryProps) {
-  const [selected, setSelected] = useState(initialId)
-  const choose = (id: SopId) => {
-    setSelected(id)
-    window.history.replaceState(null, '', `?sop=${id}`)
-  }
+  const requested = useSearchParams()?.get('sop')
+  const selected = bundle.sopIds.find(id => id === requested) ?? initialId
+  const choose = (id: SopId) => window.history.replaceState(null, '', `?sop=${id}`)
   return (
     <>
       <PageHeading
