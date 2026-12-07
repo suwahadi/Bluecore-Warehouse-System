@@ -8,7 +8,7 @@ import { AppError } from '@/domain/errors'
 import { recordingPath } from '@/domain/packing/recording'
 import { RECORDING_MAX_BYTES, recordingKey } from '@/domain/recordings/rules'
 import type { RequestMeta } from '@/server/audit'
-import { config, type RecordingS3Settings } from '@/server/config'
+import { config, type S3Settings } from '@/server/config'
 import { db } from '@/server/db/client'
 import { recordings } from '@/server/db/schema'
 import { PUT as uploadRoute } from '@/app/api/v1/recordings/[id]/file/route'
@@ -162,7 +162,7 @@ test('daftar tunggu hanya rekaman produsen sendiri yang masih bisa diunggah, ter
   assert.deepEqual(await elsewhere.json(), { items: [] })
 })
 
-const S3_SETTINGS: RecordingS3Settings = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true }
+const S3_SETTINGS: S3Settings = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'direct' }
 const meta: RequestMeta = { requestId: '00000000-0000-4000-8000-000000000071', ip: '10.0.0.7', userAgent: 'integration-test' }
 
 const streamOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>

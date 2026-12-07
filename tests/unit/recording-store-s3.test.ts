@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
-import type { RecordingS3Settings } from '@/server/config'
+import type { S3Settings } from '@/server/config'
 import { recordingMediaOrigin } from '@/server/storage/media-origin'
 import { s3RecordingStore } from '@/server/storage/recordings-s3'
 import { fakeS3 } from '../support/fake-s3'
@@ -10,7 +10,7 @@ import { fakeS3 } from '../support/fake-s3'
 const KEY = 'CNTG/2026-12/r1.webm'
 const TEN = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
 
-const SETTINGS: RecordingS3Settings = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true }
+const SETTINGS: S3Settings = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'direct' }
 
 test('simpan, ukuran, baca sebagian, dan hapus lewat API S3', async () => {
   const fake = fakeS3()

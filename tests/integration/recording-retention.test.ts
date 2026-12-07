@@ -98,7 +98,7 @@ test('pembersihan diulang tidak menghapus dua kali dan objek yang hilang tetap d
 test('salin ke store lain: disalin, dilewati bila sudah ada, dan yang tidak cocok dilaporkan', async () => {
   const { store: from, root } = await tempStore()
   const fake = fakeS3()
-  const to = s3RecordingStore({ endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true }, { requestHandler: fake.handler })
+  const to = s3RecordingStore({ endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'direct' }, { requestHandler: fake.handler })
   const { add } = await recordingRows()
   const fresh = await add(from, { startedAt: daysAgo(3) })
   const present = await add(from, { startedAt: daysAgo(4) })

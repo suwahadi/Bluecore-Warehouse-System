@@ -85,9 +85,9 @@ export const diskRecordingStore = (root: string): RecordingStore => {
 
 export const recordingStore = (): RecordingStore => {
   const settings = config()
-  if (settings.recordingStorage === 's3') {
-    if (!settings.recordingS3) throw new AppError('INTERNAL', { message: 'Isian RECORDING_S3_* belum lengkap.' })
-    return s3RecordingStore(settings.recordingS3)
+  if (settings.storageDriver === 's3') {
+    if (!settings.s3) throw new AppError('INTERNAL', { message: 'Isian S3_* belum lengkap.' })
+    return s3RecordingStore(settings.s3)
   }
   if (!settings.recordingDir) throw new AppError('INTERNAL', { message: 'Folder rekaman belum diatur. Isi RECORDING_DIR di .env.' })
   return diskRecordingStore(settings.recordingDir)

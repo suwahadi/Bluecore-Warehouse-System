@@ -7,9 +7,9 @@ const PUBLIC_PAGES = new Set(['/login'])
 type PolicyEnv = Record<string, string | undefined>
 
 const mediaSources = (env: PolicyEnv): string => {
-  const endpoint = env.RECORDING_S3_ENDPOINT ?? ''
-  if (env.RECORDING_STORAGE !== 's3' || !env.RECORDING_S3_BUCKET || !URL.canParse(endpoint)) return "media-src 'self'"
-  return `media-src 'self' ${recordingMediaOrigin({ endpoint, bucket: env.RECORDING_S3_BUCKET, forcePathStyle: env.RECORDING_S3_FORCE_PATH_STYLE === 'true' })}`
+  const endpoint = env.S3_ENDPOINT ?? ''
+  if (env.STORAGE_DRIVER !== 's3' || env.S3_PLAYBACK !== 'direct' || !env.S3_BUCKET || !URL.canParse(endpoint)) return "media-src 'self'"
+  return `media-src 'self' ${recordingMediaOrigin({ endpoint, bucket: env.S3_BUCKET, forcePathStyle: env.S3_FORCE_PATH_STYLE === 'true' })}`
 }
 
 export const contentSecurityPolicy = (nonce: string, env: PolicyEnv = process.env): string => {
