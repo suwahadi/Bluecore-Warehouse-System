@@ -1,0 +1,38 @@
+export const RECORDING_RETENTION_DAYS = 90
+export const RECORDING_MAX_BYTES = 2 * 1024 ** 3
+export const PLAY_URL_SECONDS = 900
+export const RECORDING_PAGE_SIZE = 25
+export const PENDING_UPLOAD_LIMIT = 200
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export type RecordingStatus = 'tersimpan' | 'menunggu' | 'terlalu-besar' | 'tidak-diunggah' | 'terhapus'
+
+export type RecordingState = { storageKey: string | null; purgedAt: Date | null; bytes: number; startedAt: Date; heldAt: Date | null }
+
+export const RECORDING_STATUS_LABEL: Record<RecordingStatus, string> = {
+  tersimpan: 'Tersimpan',
+  menunggu: 'Menunggu unggahan',
+  'terlalu-besar': 'Terlalu besar',
+  'tidak-diunggah': 'Tidak diunggah',
+  terhapus: 'Terhapus (masa simpan)',
+}
+
+const jakartaMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' })
+
+export const recordingKey = (producerCode: string, id: string, startedAt: Date): string => `${producerCode}/${jakartaMonth.format(startedAt)}/${id}.webm`
+
+export const retentionExpired = (startedAt: Date, now: Date): boolean => now.getTime() - startedAt.getTime() > RECORDING_RETENTION_DAYS * DAY_MS
+
+export const recordingStatus = (state: RecordingState, now: Date): RecordingStatus => {
+  if (state.storageKey) return state.purgedAt ? 'terhapus' : 'tersimpan'
+  if (state.bytes > RECORDING_MAX_BYTES) return 'terlalu-besar'
+  return retentionExpired(state.startedAt, now) && !state.heldAt ? 'tidak-diunggah' : 'menunggu'
+}
+
+export const canUpload = (state: RecordingState, now: Date): boolean => !state.purgedAt && recordingStatus(state, now) === 'menunggu'
+
+export const wibDayBounds = (day: string): { start: Date; end: Date } => {
+  const start = new Date(`${day}T00:00:00+07:00`)
+  return { start, end: new Date(start.getTime() + DAY_MS) }
+}
