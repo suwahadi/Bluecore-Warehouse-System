@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { SopLibrary } from '@/app/sop/sop-library'
 import { SopArticle } from '@/components/sop/sop-article'
 import { SopInline } from '@/components/sop/sop-inline'
 import { SopPageButton } from '@/components/sop/sop-page-button'
 import { SopPicker } from '@/components/sop/sop-picker'
-import { sopOf, sopsForRole, type SopBundle, type SopId } from '@/domain/sop/catalog'
+import { initialSopId, sopOf, sopsForRole, type SopBundle, type SopId } from '@/domain/sop/catalog'
 import type { SopCartonRow } from '@/domain/sop/sop-table'
 
 const html = (node: ReactElement) => renderToStaticMarkup(node)
@@ -52,4 +55,23 @@ test('SOP di panduan kios terlipat per judul dengan heading h3', () => {
   assert.ok(page.startsWith('<div class="sop-inline"><details><summary>SOP Cetak Label Bluecore</summary>'))
   assert.ok(page.includes('<h3>SOP Cetak Label Bluecore</h3>'))
   assert.equal(html(createElement(SopInline, { bundle: bundle([]) })), '')
+})
+
+test('?sop= hanya memilih SOP milik peran itu, selain itu SOP pertama', () => {
+  assert.equal(initialSopId(sopsForRole('superadmin'), 'sop-kirim'), 'sop-kirim')
+  assert.equal(initialSopId(sopsForRole('admin'), 'sop-distribusi'), 'sop-karton')
+  assert.equal(initialSopId(sopsForRole('admin'), 'tidak-ada'), 'sop-karton')
+  assert.equal(initialSopId(sopsForRole('admin'), undefined), 'sop-karton')
+})
+
+test('halaman SOP: Superadmin mendapat Kelola file SOP, Admin tidak', () => {
+  const library = { sopIds: ['sop-karton', 'sop-bn'] as SopId[], cartons: [], showDiffers: false }
+  const superadmin = html(createElement(SopLibrary, { bundle: library, initialId: 'sop-bn', manage: true }))
+  for (const text of ['<h1>SOP</h1>', 'Panduan kerja Outbound. Laman yang berkaitan punya tombol SOP laman ini.', '<a class="sop-manage" href="/data">Kelola file SOP</a>', 'class="sop-layout"', 'class="sop-panel"', '<h2>SOP Stiker BN dan ED</h2>']) assert.ok(superadmin.includes(text), text)
+  assert.ok(!html(createElement(SopLibrary, { bundle: library, initialId: 'sop-karton', manage: false })).includes('Kelola file SOP'))
+})
+
+test('halaman /sop dijaga izin sop.read', () => {
+  const page = readFileSync(path.join(process.cwd(), 'src/app/sop/page.tsx'), 'utf8')
+  for (const text of ["includes('sop.read')", "redirect('/login')", 'notFound()', "'SOP · Bluecore'", 'activeHref="/sop"', 'initialSopId(']) assert.ok(page.includes(text), text)
 })

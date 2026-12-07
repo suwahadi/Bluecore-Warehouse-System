@@ -200,3 +200,5 @@ export const sopOf = (id: SopId): Sop => CATALOG[id]
 export const sopsForRole = (role: Role): Sop[] => SOPS.filter(sop => sop.roles.includes(role))
 
 export const sopsForPage = (role: Role, path: string): Sop[] => sopsForRole(role).filter(sop => sop.ready && sop.paths.includes(path))
+
+export const initialSopId = (sops: readonly Sop[], requested: string | undefined): SopId | undefined => (sops.find(sop => sop.id === requested) ?? sops[0])?.id

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { navFor } from '@/components/workspace/nav'
 import { permissionsFor } from '@/domain/permissions'
 
-test('superadmin melihat Beranda, Master PO, Stok Produsen, Pengiriman, lalu List Produsen, Produsen & Akun, dan Hubungkan Data', () => {
+test('superadmin melihat Beranda, Master PO, Stok Produsen, Pengiriman, lalu List Produsen, Produsen & Akun, SOP, dan Hubungkan Data', () => {
   const groups = navFor('superadmin', permissionsFor('superadmin'))
   assert.deepEqual(groups.map(group => [group.caption, group.items.map(item => [item.href, item.label])]), [
     ['WORKSPACE', [['/', 'Beranda'], ['/po', 'Master PO'], ['/produsen', 'Stok Produsen'], ['/pengiriman', 'Pengiriman'], ['/videos', 'Arsip Video']]],
-    ['PENGELOLAAN', [['/list-produsen', 'List Produsen'], ['/management', 'Produsen & Akun'], ['/data', 'Hubungkan Data']]],
+    ['PENGELOLAAN', [['/list-produsen', 'List Produsen'], ['/management', 'Produsen & Akun'], ['/sop', 'SOP'], ['/data', 'Hubungkan Data']]],
   ])
 })
 
@@ -16,7 +16,7 @@ test('admin melihat Packing di PROCESSING menuju /station', () => {
   assert.deepEqual(groups.map(group => [group.caption, group.items.map(item => [item.href, item.label])]), [
     ['WORKSPACE', [['/', 'Dashboard'], ['/po', 'PO'], ['/pengiriman', 'Pengiriman'], ['/monitor', 'Monitor'], ['/videos', 'Arsip Video'], ['/reports', 'Laporan Tim']]],
     ['PROCESSING', [['/station', 'Packing']]],
-    ['PENGELOLAAN', [['/management', 'Akun & Stasiun']]],
+    ['PENGELOLAAN', [['/management', 'Akun & Stasiun'], ['/sop', 'SOP']]],
   ])
 })
 
@@ -70,4 +70,11 @@ test('menu Arsip Video sesudah Monitor (Superadmin: sesudah Pengiriman) untuk Su
   const superadmin = labels('superadmin')
   assert.equal(superadmin.indexOf('Arsip Video'), superadmin.indexOf('Pengiriman') + 1)
   assert.equal(labels('staff').includes('Arsip Video'), false)
+})
+
+test('menu SOP di PENGELOLAAN untuk Superadmin dan Admin, tidak untuk Staf', () => {
+  const hrefs = (role: 'superadmin' | 'admin' | 'staff') => navFor(role, permissionsFor(role)).flatMap(group => group.items.map(item => item.href))
+  assert.ok(hrefs('superadmin').includes('/sop'))
+  assert.ok(hrefs('admin').includes('/sop'))
+  assert.equal(hrefs('staff').includes('/sop'), false)
 })

@@ -1,4 +1,4 @@
-import { Activity, Building2, Cable, FileText, Film, LayoutDashboard, MonitorPlay, Package, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, BookOpen, Building2, Cable, FileText, Film, LayoutDashboard, MonitorPlay, Package, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { Permission } from '@/domain/permissions'
 import type { Role } from '@/domain/roles'
 
@@ -23,6 +23,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { href: '/station', caption: 'PROCESSING', permission: 'floor.packing', icon: ScanLine, label: { superadmin: 'Packing', admin: 'Packing', staff: 'Packing' }, roles: ['admin'] },
   { href: '/list-produsen', caption: 'PENGELOLAAN', permission: 'producer.read', icon: Building2, label: { superadmin: 'List Produsen', admin: 'List Produsen', staff: 'List Produsen' } },
   { href: '/management', caption: 'PENGELOLAAN', permission: 'user.read', icon: Users, label: { superadmin: 'Produsen & Akun', admin: 'Akun & Stasiun', staff: 'Akun' } },
+  { href: '/sop', caption: 'PENGELOLAAN', permission: 'sop.read', icon: BookOpen, label: { superadmin: 'SOP', admin: 'SOP', staff: 'SOP' } },
   { href: '/data', caption: 'PENGELOLAAN', permission: 'data.manage', icon: Cable, label: { superadmin: 'Hubungkan Data', admin: 'Hubungkan Data', staff: 'Hubungkan Data' } },
 ]
 
