@@ -5,6 +5,7 @@ import { Ban, ShieldCheck } from 'lucide-react'
 import { dayLabel, durationLabel, playerMessage, shortSha, sizeLabel, WEIGHT_CHECK_LABEL } from '@/domain/recordings/format'
 import { RECORDING_STATUS_LABEL, type RecordingStatus } from '@/domain/recordings/rules'
 import type { RecordingDetail, RecordingListItem } from '@/server/services/recording-archive-service'
+import { settleDuration } from './video-duration'
 
 const STATUS_TONE: Record<RecordingStatus, string> = {
   tersimpan: 'vr-pill-saved',
@@ -76,6 +77,7 @@ export function PlayerArea({ detail, src, error, onVideo }: PlayerAreaProps) {
         onContextMenu={event => event.preventDefault()}
         onLoadedMetadata={event => {
           event.currentTarget.playbackRate = Number(speed)
+          settleDuration(event.currentTarget)
         }}
       />
       <label className="vr-speed">
