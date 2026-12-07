@@ -16,7 +16,9 @@
     "db:setup": "tsx --env-file=.env.local scripts/db-setup.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
-    "bootstrap:superadmin": "tsx --env-file=.env.local scripts/bootstrap-superadmin.ts"
+    "bootstrap:superadmin": "tsx --env-file=.env.local scripts/bootstrap-superadmin.ts",
+    "recordings:purge": "tsx --env-file=.env.local scripts/recordings-purge.ts",
+    "recordings:copy-to-s3": "tsx --env-file=.env.local scripts/recordings-copy-to-s3.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1185.0",
