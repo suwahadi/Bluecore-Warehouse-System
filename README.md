@@ -61,7 +61,7 @@ Halaman yang dibungkus `WorkspaceShell` (`src/components/workspace/`) langsung m
 
 ## Sumber data
 
-Halaman **Impor Data** (`/data`, khusus Superadmin) mengimpor empat sumber tabel: Master PO, Master EAN-13, Kode Produk dan Manufacturer, dan Standar Kardus 03B. Tabel yang sama memuat sembilan dokumen acuan SOP dengan tautan "Lihat dokumen"; tautannya ditulis di `src/domain/sop/documents.ts`, bukan diimpor.
+Halaman **Impor Data** (`/data`, khusus Superadmin) mengimpor empat sumber tabel: Master PO, Master EAN-13, Kode Produk dan Manufacturer, dan Standar Kardus 03B. Tabel yang sama memuat sembilan dokumen acuan (lima SOP, layout, template label, template PO, dan SOP Pengiriman); tujuh di antaranya punya tautan "Lihat dokumen". Tautannya ditulis di `src/domain/sop/documents.ts`, bukan diimpor.
 
 - **Alur impor:** unggah file (.xlsx, .xlsm, atau .csv, maksimal 80 MB), periksa ringkasan "baru, berubah, hilang", lalu simpan dengan password Superadmin. Hasil periksa berlaku 30 menit.
 - **Urutan impor bebas.** Kode produk, padanan 03B, dan pencocokan PO dihitung ulang setiap kali sumber mana pun berganti versi. Urutan yang paling mudah dibaca: Kode Produk, Master EAN-13, Standar Kardus 03B, lalu Master PO.
