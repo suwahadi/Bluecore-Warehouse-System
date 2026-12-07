@@ -24,6 +24,8 @@ import { PoCartonsPanel } from './po-cartons-panel'
 import { ProductPhoto } from './product-photo'
 import { startRecording, type CartonRecording } from './recorder'
 import { closeRequest, type PendingSave } from './close-request'
+import { useRecordingUploads } from './recording-uploads'
+import { uploadStatusText } from './upload-queue'
 import { routeKey, typedByHand } from './scanner-keys'
 import { SavedWindow } from './saved-window'
 import { closeLabel, enterWeight, INITIAL_STATION, savedNext, stationReducer, stationStep, type StationState } from './station-reducer'
@@ -83,6 +85,8 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
   const [supported, setSupported] = useState(true)
   const [folder, setFolder] = useState<RecordingFolder | null>(null)
   const [granted, setGranted] = useState(false)
+  const uploads = useRecordingUploads(granted ? folder : null)
+  const uploadStatus = uploadStatusText(uploads.pending, uploads.lastError)
   const [opening, setOpening] = useState(false)
   const [idleError, setIdleError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -342,6 +346,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
     setPending(null)
     recordingRef.current = null
     if (result.ok) {
+      uploads.enqueue(save.recording, save.blob)
       const closed = stateRef.current.carton
       beep(2, 'ok')
       dispatch({
@@ -401,6 +406,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
       weightConfirmation: current.confirmation,
       wrongScans: current.wrongScans,
       typedInputs: current.typedInputs,
+      markers,
     })
   }
 
@@ -584,6 +590,11 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
                   <span>Hubungkan kamera sebelum melanjutkan.</span>
                 </div>
               </div>
+            )}
+            {uploadStatus && (
+              <p className="upload-status" role="status">
+                {uploadStatus}
+              </p>
             )}
             {saveError && (
               <div className="local-video-error" role="alert" data-camera-controls>
@@ -813,6 +824,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
                 .catch(() => undefined)
             }
             onAllow={() => folder && void folderReady(folder, true).then(setGranted)}
+            onUploadOld={uploads.uploadOld}
           />
           {carton ? (
             <PoCartonsPanel carton={carton} scanned={state.scanned} />

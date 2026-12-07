@@ -1,25 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hashBlob, writeRecording, type DirectoryLike } from '@/app/packing/folder'
+import { hashBlob, readRecording, writeRecording, type DirectoryLike } from '@/app/packing/folder'
 
 const memoryDirectory = (options: { failWith?: string } = {}) => {
   const files = new Map<string, Blob | string>()
   const directory = (prefix: string): DirectoryLike => ({
     getDirectoryHandle: async name => directory(`${prefix}${name}/`),
-    getFileHandle: async name => ({
-      createWritable: async () => {
-        let content: Blob | string = ''
-        return {
-          write: async data => {
-            if (options.failWith) throw new Error(options.failWith)
-            content = data
-          },
-          close: async () => {
-            files.set(`${prefix}${name}`, content)
-          },
-        }
-      },
-    }),
+    getFileHandle: async (name, mode) => {
+      const path = `${prefix}${name}`
+      if (!mode.create && !files.has(path)) throw new DOMException(`${name} tidak ada.`, 'NotFoundError')
+      return {
+        getFile: async () => new File([files.get(path) ?? ''], name),
+        createWritable: async () => {
+          let content: Blob | string = ''
+          return {
+            write: async data => {
+              if (options.failWith) throw new Error(options.failWith)
+              content = data
+            },
+            close: async () => {
+              files.set(path, content)
+            },
+          }
+        },
+      }
+    },
   })
   const root = directory('')
   return {
@@ -43,4 +48,21 @@ test('SHA-256 berkas video', async () => {
 
 test('galat menulis diteruskan, supaya kardus tetap terbuka', async () => {
   await assert.rejects(writeRecording(memoryDirectory({ failWith: 'disk penuh' }), '2026-11-30/a.webm', new Blob(['v']), {}), /disk penuh/)
+})
+
+test('membaca rekaman dari folder, null bila tidak ada', async () => {
+  const root = memoryDirectory()
+  await writeRecording(root, '2026-12-07/Packing_CNTG-26-0001-001_r1.webm', new Blob(['video']), {})
+  const file = await readRecording(root, '2026-12-07/Packing_CNTG-26-0001-001_r1.webm')
+  assert.equal(await file?.text(), 'video')
+  assert.equal(await readRecording(root, '2026-12-07/Packing_CNTG-26-0001-002_r2.webm'), null)
+  const broken: DirectoryLike = {
+    getDirectoryHandle: async () => {
+      throw new DOMException('izin ditolak', 'NotAllowedError')
+    },
+    getFileHandle: async () => {
+      throw new DOMException('izin ditolak', 'NotAllowedError')
+    },
+  }
+  await assert.rejects(readRecording(broken, '2026-12-07/a.webm'), /izin ditolak/)
 })

@@ -42,6 +42,15 @@ export const apiUpload = async (path: string, file: File): Promise<ApiResult> =>
   }
 }
 
+export const apiPutFile = async (path: string, body: Blob): Promise<ApiResult> => {
+  try {
+    const response = await fetch(path, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body })
+    return { ok: response.ok, status: response.status, data: await response.json().catch(() => null) }
+  } catch {
+    return { ok: false, status: 0, data: null }
+  }
+}
+
 export const errorMessageOf = (result: ApiResult): string => {
   const fields: Record<string, string> | undefined = result.data?.error?.fields
   return (fields && Object.values(fields)[0]) ?? result.data?.error?.message ?? NETWORK_ERROR

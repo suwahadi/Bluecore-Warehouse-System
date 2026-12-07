@@ -1,14 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, Upload } from 'lucide-react'
 import type { RecordingFolder } from './folder'
 
-type FolderSetupProps = { supported: boolean; folder: RecordingFolder | null; granted: boolean; onChoose: (name: string) => void; onAllow: () => void }
+type FolderSetupProps = { supported: boolean; folder: RecordingFolder | null; granted: boolean; onChoose: (name: string) => void; onAllow: () => void; onUploadOld: () => Promise<string> }
 
-export function FolderSetup({ supported, folder, granted, onChoose, onAllow }: FolderSetupProps) {
+export function FolderSetup({ supported, folder, granted, onChoose, onAllow, onUploadOld }: FolderSetupProps) {
   const [name, setName] = useState(folder?.device.name ?? '')
   const [changing, setChanging] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadNote, setUploadNote] = useState('')
   if (!supported) {
     return (
       <section className="pk-folder is-error" aria-label="Folder rekaman">
@@ -26,6 +28,24 @@ export function FolderSetup({ supported, folder, granted, onChoose, onAllow }: F
         <button type="button" onClick={() => setChanging(true)}>
           Ganti folder
         </button>
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => {
+            setUploading(true)
+            void onUploadOld()
+              .then(setUploadNote)
+              .finally(() => setUploading(false))
+          }}
+        >
+          <Upload size={17} aria-hidden="true" />
+          {uploading ? 'Mencari rekaman…' : 'Unggah rekaman lama'}
+        </button>
+        {uploadNote && (
+          <p className="pk-folder-note" role="status">
+            {uploadNote}
+          </p>
+        )}
       </section>
     )
   }

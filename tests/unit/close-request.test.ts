@@ -15,9 +15,15 @@ const save: PendingSave = {
   weightConfirmation: null,
   wrongScans: 2,
   typedInputs: 1,
+  markers: [{ at: 1200, text: 'Scan produk' }],
 }
 
 test('permintaan tutup kardus membawa jumlah scan salah dan ketik manual tanpa video', () => {
-  assert.deepEqual(Object.keys(closeRequest(save)).sort(), ['labelText', 'openId', 'recording', 'scanned', 'typedInputs', 'weightConfirmation', 'weightGrams', 'wrongScans'])
+  assert.deepEqual(Object.keys(closeRequest(save)).sort(), ['labelText', 'markers', 'openId', 'recording', 'scanned', 'typedInputs', 'weightConfirmation', 'weightGrams', 'wrongScans'])
   assert.ok(closeCartonBody.safeParse(closeRequest(save)).success)
+})
+
+test('permintaan tutup kardus membawa penanda waktu', () => {
+  assert.deepEqual(closeRequest(save).markers, [{ at: 1200, text: 'Scan produk' }])
+  assert.deepEqual(closeCartonBody.parse(closeRequest(save)).markers, [{ at: 1200, text: 'Scan produk' }])
 })

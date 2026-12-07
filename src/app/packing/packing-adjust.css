@@ -188,3 +188,21 @@
 .kiosk-v1 .scan-instruction .pk-product-photo{flex-shrink:0;width:112px;height:112px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
 @media (max-width:1500px){.kiosk-v1 .scan-instruction .pk-product-photo{width:88px;height:88px}}
 @media (min-width:1001px){.kiosk-v1.obk-kiosk .kiosk-aside{grid-template-rows:auto minmax(160px,34dvh) auto minmax(140px,1fr)!important}.kiosk-v1.obk-kiosk .kiosk-aside .camera-live-panel{height:100%;min-height:0}.kiosk-v1.obk-kiosk .kiosk-aside .camera-preview{flex:1 1 0;min-height:0;max-height:none;aspect-ratio:auto!important}.kiosk-v1.obk-kiosk .kiosk-aside .obk-po-cartons{min-height:0}.kiosk-v1.obk-kiosk .kiosk-aside .obk-resi-part{min-height:0}}
+
+.pk-folder-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.station-notices .upload-status {
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--k-line, #d1d3d5);
+  border-radius: 12px;
+  background: var(--k-card, #fff);
+  color: var(--k-ink, #1f2326);
+  font-size: 16px;
+  font-weight: 600;
+}

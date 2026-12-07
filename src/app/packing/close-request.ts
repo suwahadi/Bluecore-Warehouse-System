@@ -1,4 +1,4 @@
-import type { RecordingData } from '@/domain/packing/recording'
+import type { RecordingData, RecordingMarker } from '@/domain/packing/recording'
 import type { WeightConfirmation } from '@/server/services/packing-service'
 
 export type PendingSave = {
@@ -13,6 +13,7 @@ export type PendingSave = {
   weightConfirmation: WeightConfirmation | null
   wrongScans: number
   typedInputs: number
+  markers: RecordingMarker[]
 }
 
 export const closeRequest = (save: PendingSave) => ({
@@ -24,4 +25,5 @@ export const closeRequest = (save: PendingSave) => ({
   weightConfirmation: save.weightConfirmation,
   wrongScans: save.wrongScans,
   typedInputs: save.typedInputs,
+  markers: save.markers,
 })
