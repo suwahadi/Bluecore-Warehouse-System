@@ -183,7 +183,7 @@ test('dengan S3, isi rusak berukuran sama ditolak, tidak tersimpan, dan bisa diu
   assert.equal(fake.objects.size, 0)
   assert.equal(await auditCount('recording.uploaded'), 0)
   assert.deepEqual(await uploadRecording(staff, recordingId, { body: streamOf(VIDEO), bytes: 2048 }, meta, new Date(), store), { uploaded: true })
-  assert.deepEqual(fake.objects.get(`bucket/${keyOf(recordingId)}`), VIDEO)
+  assert.deepEqual(fake.objects.get(`bucket/rekaman/${keyOf(recordingId)}`), VIDEO)
 })
 
 test('daftar tunggu mendahulukan rekaman stasiun sendiri supaya PC lain tidak terhalang', async () => {

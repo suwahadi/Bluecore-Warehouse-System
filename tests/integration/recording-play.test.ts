@@ -1,13 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { Readable } from 'node:stream'
+import type { S3ClientConfig } from '@aws-sdk/client-s3'
 import { eq } from 'drizzle-orm'
+import { AppError } from '@/domain/errors'
 import { db } from '@/server/db/client'
 import { auditEvents, recordings } from '@/server/db/schema'
 import { GET as fileRoute, PUT as uploadRoute } from '@/app/api/v1/recordings/[id]/file/route'
 import { PUT as holdRoute } from '@/app/api/v1/recordings/[id]/hold/route'
 import { POST as playRoute } from '@/app/api/v1/recordings/[id]/play/route'
-import { packOne, packingSetup } from '../support/packing'
+import { recordingFile } from '@/server/services/recording-play-service'
+import { s3RecordingStore } from '@/server/storage/recordings-s3'
+import { fakeS3 } from '../support/fake-s3'
+import { contextOf, packOne, packingSetup } from '../support/packing'
 import { signedIn } from './flows'
 import { auditCount, call, createProducer, errorCode, errorMessage, useTestDatabase } from './harness'
 
@@ -150,4 +156,38 @@ test('Staf tidak bisa menandai', async () => {
   const { staffCookie, recordingId } = await recordedCarton()
   assert.equal((await hold(staffCookie, recordingId, true)).status, 403)
   assert.equal((await holdState(recordingId))?.heldAt, null)
+})
+
+const S3_SETTINGS = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'app' as const }
+
+const storageKeyOf = async (id: string): Promise<string> => {
+  const [row] = await db().select({ storageKey: recordings.storageKey }).from(recordings).where(eq(recordings.id, id))
+  assert.ok(row?.storageKey)
+  return row.storageKey
+}
+
+test('video di S3 mode app dilayani aplikasi per rentang, termasuk rentang akhiran', async () => {
+  const { adminCookie, recordingId } = await recordedCarton()
+  const ctx = await contextOf(adminCookie)
+  const fake = fakeS3()
+  const store = s3RecordingStore(S3_SETTINGS, { requestHandler: fake.handler })
+  await store.put(await storageKeyOf(recordingId), Readable.from([VIDEO]), VIDEO.byteLength)
+  const suffix = await recordingFile(ctx, recordingId, 'bytes=-3', store)
+  assert.equal(suffix.status, 206)
+  assert.equal(suffix.headers.get('content-range'), 'bytes 2045-2047/2048')
+  assert.deepEqual(new Uint8Array(await suffix.arrayBuffer()), VIDEO.slice(2045))
+  const toEnd = await recordingFile(ctx, recordingId, 'bytes=2046-', store)
+  assert.equal(toEnd.headers.get('content-range'), 'bytes 2046-2047/2048')
+  assert.deepEqual(new Uint8Array(await toEnd.arrayBuffer()), VIDEO.slice(2046))
+  const whole = await recordingFile(ctx, recordingId, null, store)
+  assert.equal(whole.status, 200)
+  assert.deepEqual(new Uint8Array(await whole.arrayBuffer()), VIDEO)
+})
+
+test('S3 yang mati saat video diputar menjadi galat server, bukan video belum tersedia', async () => {
+  const { adminCookie, recordingId } = await recordedCarton()
+  const ctx = await contextOf(adminCookie)
+  const refused = { handle: async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3900'), { code: 'ECONNREFUSED' }) }, updateHttpClientConfig: () => undefined, httpHandlerConfigs: () => ({}) } as unknown as NonNullable<S3ClientConfig['requestHandler']>
+  const down = s3RecordingStore(S3_SETTINGS, { requestHandler: refused })
+  await assert.rejects(recordingFile(ctx, recordingId, 'bytes=0-1', down), error => !(error instanceof AppError && error.code === 'NOT_FOUND'))
 })

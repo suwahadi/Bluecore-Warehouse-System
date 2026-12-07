@@ -42,6 +42,8 @@ export const canUpload = (state: RecordingState, now: Date): boolean => !state.p
 
 export const playExpiresAt = (now: Date): string => new Date(now.getTime() + PLAY_URL_SECONDS * 1000).toISOString()
 
+export const appPlayUrl = (recordingId: string): string => `/api/v1/recordings/${recordingId}/file`
+
 export const wibDayBounds = (day: string): { start: Date; end: Date } => {
   const start = new Date(`${day}T00:00:00+07:00`)
   return { start, end: new Date(start.getTime() + DAY_MS) }

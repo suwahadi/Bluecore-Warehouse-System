@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { AppError } from '@/domain/errors'
-import { playExpiresAt, type ByteRange } from '@/domain/recordings/rules'
+import { appPlayUrl, playExpiresAt, type ByteRange } from '@/domain/recordings/rules'
 import { config } from '../config'
 import { resolveInside } from './paths'
 import { s3RecordingStore } from './recordings-s3'
@@ -79,7 +79,7 @@ export const diskRecordingStore = (root: string): RecordingStore => {
     remove: async key => {
       await rm(target(key), { force: true })
     },
-    playUrl: async (recordingId, _key, now) => ({ url: `/api/v1/recordings/${recordingId}/file`, expiresAt: playExpiresAt(now) }),
+    playUrl: async (recordingId, _key, now) => ({ url: appPlayUrl(recordingId), expiresAt: playExpiresAt(now) }),
   }
 }
 

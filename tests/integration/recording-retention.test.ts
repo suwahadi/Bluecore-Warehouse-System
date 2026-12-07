@@ -108,8 +108,8 @@ test('salin ke store lain: disalin, dilewati bila sudah ada, dan yang tidak coco
   await add(from, { startedAt: daysAgo(2), uploaded: false })
   const putsBefore = fake.requests.filter(request => request.startsWith('PUT')).length
   assert.deepEqual(await copyRecordings(from, to), { copied: 1, skipped: 1, mismatched: [corrupted] })
-  assert.deepEqual([...(fake.objects.get(`bucket/${(await stateOf(fresh)).storageKey}`) ?? [])], [...VIDEO])
-  assert.equal(fake.objects.has(`bucket/${(await stateOf(corrupted)).storageKey}`), false)
+  assert.deepEqual([...(fake.objects.get(`bucket/rekaman/${(await stateOf(fresh)).storageKey}`) ?? [])], [...VIDEO])
+  assert.equal(fake.objects.has(`bucket/rekaman/${(await stateOf(corrupted)).storageKey}`), false)
   assert.equal(fake.requests.filter(request => request.startsWith('PUT')).length - putsBefore, 2)
   assert.deepEqual(await copyRecordings(from, to), { copied: 0, skipped: 2, mismatched: [corrupted] })
   await rm(root, { recursive: true, force: true })
