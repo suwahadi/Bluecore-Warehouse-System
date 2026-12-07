@@ -23,6 +23,7 @@ const TAGS: Array<{ name: RouteDoc['tag']; description: string }> = [
   { name: 'Sumber data', description: 'Sumber data PO, produk, dan standar kardus.' },
   { name: 'PO', description: 'PO, tanggal produksi, dan label kardus.' },
   { name: 'Packing', description: 'Stasiun packing: buka kardus dari NOMOR PO, pindah kardus fisik, Hold, batal, tutup, dan batalkan packing.' },
+  { name: 'Rekaman', description: 'Arsip video rekaman packing: unggah dari kios, cari, putar, Legal hold, dan masa simpan 90 hari.' },
   { name: 'Pengiriman', description: 'Surat jalan: cetak, validasi dengan file bertanda tangan, batalkan, cetak ulang, serta data pengirim dan penerima.' },
   { name: 'Monitor', description: 'Angka Monitor kardus produsen sendiri untuk layar jauh.' },
   { name: 'Pengumuman', description: 'Pengumuman Superadmin untuk Admin produsen terpilih, dan Admin untuk Staf produsennya.' },
@@ -34,7 +35,7 @@ const DESCRIPTION = [
   'API tahap 1 Bluecore Warehouse: akun, peran, produsen, sesi, password, stasiun packing, dan audit.',
   'Spesifikasi produk: docs/prd-tahap-1-rbac.md. File ini dibuat dari kode dengan `npm run openapi` dan diperiksa oleh tes.',
   'Konvensi: JSON UTF-8. Waktu dalam ISO 8601 UTC. Autentikasi memakai cookie sesi bc_session (HttpOnly, SameSite=Lax).',
-  'Setiap permintaan yang mengubah data wajib membawa header Origin yang sama dengan APP_ORIGIN. Isi permintaan wajib application/json dan field yang tidak dikenal ditolak, kecuali unggah file sumber data yang dikirim sebagai application/octet-stream dengan header x-file-name, dan validasi surat jalan yang dikirim sebagai multipart/form-data.',
+  'Setiap permintaan yang mengubah data wajib membawa header Origin yang sama dengan APP_ORIGIN. Isi permintaan wajib application/json dan field yang tidak dikenal ditolak, kecuali unggah file sumber data yang dikirim sebagai application/octet-stream dengan header x-file-name, unggah video rekaman yang dikirim sebagai application/octet-stream dengan header Content-Length, dan validasi surat jalan yang dikirim sebagai multipart/form-data.',
   'Perubahan pada data yang sudah ada membawa field version. Daftar memakai cursor dan limit. Setiap respons membawa header x-request-id yang juga tercatat di log audit.',
 ].join('\n\n')
 
@@ -69,14 +70,14 @@ const stepUpOf = (route: ApiRoute): RouteDoc['stepUp'] => {
 }
 
 const routeErrors = (route: ApiRoute): ErrorCode[] => {
-  const { access, doc, body, query, upload, form } = route.handler
+  const { access, doc, body, query, upload, stream, form } = route.handler
   const codes = new Set<ErrorCode>(doc.errors ?? [])
   if (route.method !== 'GET') codes.add('ORIGIN_MISMATCH')
   if (access.kind !== 'public') codes.add('UNAUTHENTICATED')
   if (access.kind === 'permission') codes.add('FORBIDDEN')
   if (access.kind !== 'public' && !(access.kind === 'session' && access.duringPasswordChange)) codes.add('PASSWORD_CHANGE_REQUIRED')
   if (stepUpOf(route)) codes.add('STEP_UP_REQUIRED')
-  if (body || upload || form) ['VALIDATION_FAILED', 'UNSUPPORTED_MEDIA_TYPE', 'PAYLOAD_TOO_LARGE'].forEach(code => codes.add(code as ErrorCode))
+  if (body || upload || stream || form) ['VALIDATION_FAILED', 'UNSUPPORTED_MEDIA_TYPE', 'PAYLOAD_TOO_LARGE'].forEach(code => codes.add(code as ErrorCode))
   if (query) codes.add('VALIDATION_FAILED')
   if (route.path.includes('{')) codes.add('NOT_FOUND')
   codes.add('INTERNAL')
@@ -109,8 +110,8 @@ const PATH_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>> = {
 }
 
 const requestBody = (route: ApiRoute): Record<string, unknown> | undefined => {
-  const { body, upload, form } = route.handler
-  if (upload) return { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }
+  const { body, upload, stream, form } = route.handler
+  if (upload || stream) return { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }
   if (form) {
     const fields = (form.fields ? jsonSchema(form.fields, 'input') : { type: 'object', properties: {} }) as { properties?: Record<string, unknown>; required?: string[] }
     const schema = { ...fields, properties: { ...fields.properties, files: { type: 'array', items: { type: 'string', format: 'binary' } } }, required: [...(fields.required ?? []), 'files'] }
@@ -127,9 +128,10 @@ const parameters = (route: ApiRoute): unknown[] => {
     required: true,
     schema: PATH_PARAMETER_SCHEMAS[match[1] ?? ''] ?? { type: 'string', format: 'uuid' },
   }))
-  const headerParams = route.handler.upload
-    ? [{ name: 'x-file-name', in: 'header', required: true, description: 'Nama file asli, di-encode dengan encodeURIComponent.', schema: { type: 'string' } }]
-    : []
+  const headerParams = [
+    ...(route.handler.upload ? [{ name: 'x-file-name', in: 'header', required: true, description: 'Nama file asli, di-encode dengan encodeURIComponent.', schema: { type: 'string' } }] : []),
+    ...(route.handler.stream ? [{ name: 'content-length', in: 'header', required: true, description: 'Ukuran file dalam byte. Isi yang lebih panjang ditolak saat dibaca.', schema: { type: 'integer', minimum: 1 } }] : []),
+  ]
   if (!route.handler.query) return [...pathParams, ...headerParams]
   const query = jsonSchema(route.handler.query, 'input') as { properties?: Record<string, unknown>; required?: string[] }
   const queryParams = Object.entries(query.properties ?? {}).map(([name, schema]) => ({

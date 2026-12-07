@@ -95,6 +95,7 @@ type CallOptions = {
   body?: unknown
   rawBody?: string
   upload?: { name: string; bytes: Uint8Array }
+  stream?: { bytes: Uint8Array; declared?: number; breakAfter?: number }
   form?: FormData
   cookie?: string
   origin?: string | null
@@ -102,6 +103,21 @@ type CallOptions = {
   params?: Record<string, string>
   query?: Record<string, string>
   forwardedFor?: string
+}
+
+const STREAM_CHUNK = 512
+
+const streamOf = (bytes: Uint8Array, breakAfter?: number): ReadableStream<Uint8Array> => {
+  let offset = 0
+  return new ReadableStream({
+    pull(controller) {
+      if (breakAfter !== undefined && offset >= breakAfter) return controller.error(new Error('Sambungan terputus saat mengunggah.'))
+      if (offset >= bytes.byteLength) return controller.close()
+      const end = Math.min(bytes.byteLength, offset + STREAM_CHUNK, breakAfter ?? Number.POSITIVE_INFINITY)
+      controller.enqueue(bytes.slice(offset, end))
+      offset = end
+    },
+  })
 }
 
 export const call = async (handler: RouteHandler, options: CallOptions = {}): Promise<Response> => {
@@ -114,6 +130,12 @@ export const call = async (handler: RouteHandler, options: CallOptions = {}): Pr
   if (options.upload) {
     headers.set('content-type', options.contentType ?? 'application/octet-stream')
     headers.set('x-file-name', encodeURIComponent(options.upload.name))
+  }
+  if (options.stream) {
+    headers.set('content-type', options.contentType ?? 'application/octet-stream')
+    headers.set('content-length', String(options.stream.declared ?? options.stream.bytes.byteLength))
+    const request = new Request(url, { method, headers, body: streamOf(options.stream.bytes, options.stream.breakAfter), duplex: 'half' } as RequestInit)
+    return handler(request, options.params ? { params: Promise.resolve(options.params) } : {})
   }
   const body = options.form ?? (options.upload ? new Uint8Array(options.upload.bytes) : (options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body))))
   if (body !== undefined && !options.upload && !options.form) headers.set('content-type', options.contentType ?? 'application/json')

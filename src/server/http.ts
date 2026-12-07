@@ -16,9 +16,12 @@ export type UploadedFile = { name: string; bytes: Uint8Array }
 
 export type MultipartForm<T> = { fields: T; files: UploadedFile[] }
 
+export type StreamedBody = { body: ReadableStream<Uint8Array>; bytes: number }
+
 type HandlerInput<TBody, TQuery, TAccess extends Access, TForm> = {
   request: Request
   upload: UploadedFile | undefined
+  stream: StreamedBody | undefined
   form: TForm
   ctx: TAccess extends { kind: 'public' } ? AuthContext | null : AuthContext
   body: TBody
@@ -28,7 +31,7 @@ type HandlerInput<TBody, TQuery, TAccess extends Access, TForm> = {
 }
 
 export type RouteDoc = {
-  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Pengiriman' | 'Monitor' | 'Pengumuman' | 'Audit' | 'Sistem'
+  tag: 'Autentikasi' | 'Pengguna' | 'Sesi' | 'Produsen' | 'Stasiun' | 'Peran' | 'Sumber data' | 'PO' | 'Packing' | 'Rekaman' | 'Pengiriman' | 'Monitor' | 'Pengumuman' | 'Audit' | 'Sistem'
   summary: string
   description?: string
   success: { status: 200 | 201 | 204; schema?: z.ZodType; contentType?: 'application/json' | 'text/csv' | 'file' }
@@ -43,6 +46,7 @@ type RouteDefinition<TBody extends z.ZodType | undefined, TQuery extends z.ZodTy
   query?: TQuery
   maxBodyBytes?: number
   upload?: { maxBytes: number }
+  stream?: { maxBytes: number }
   form?: { maxBytes: number; fields: TForm }
   handler: (
     input: HandlerInput<
@@ -54,7 +58,7 @@ type RouteDefinition<TBody extends z.ZodType | undefined, TQuery extends z.ZodTy
   ) => Promise<Response>
 }
 
-export type RouteMetadata = { access: Access; doc: RouteDoc; body?: z.ZodType; query?: z.ZodType; upload?: { maxBytes: number }; form?: { maxBytes: number; fields: z.ZodType | undefined } }
+export type RouteMetadata = { access: Access; doc: RouteDoc; body?: z.ZodType; query?: z.ZodType; upload?: { maxBytes: number }; stream?: { maxBytes: number }; form?: { maxBytes: number; fields: z.ZodType | undefined } }
 
 export type RouteHandler = ((request: Request, context: RouteContext) => Promise<Response>) & RouteMetadata
 
@@ -155,6 +159,25 @@ const readUpload = async (request: Request, maxBytes: number): Promise<UploadedF
   return { name, bytes: await readCapped(request, maxBytes, tooLarge) }
 }
 
+const EMPTY_STREAM = (): ReadableStream<Uint8Array> => new ReadableStream({ start: controller => controller.close() })
+
+const readStream = (request: Request, maxBytes: number): StreamedBody => {
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/octet-stream'))
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE', { message: 'Kirim file sebagai application/octet-stream.' })
+  const declared = Number(request.headers.get('content-length') ?? '')
+  if (!Number.isInteger(declared) || declared < 1) throw new AppError('VALIDATION_FAILED', { message: 'Ukuran file (Content-Length) wajib dikirim.' })
+  if (declared > maxBytes) throw new AppError('PAYLOAD_TOO_LARGE', { message: `File lebih dari ${megabytes(maxBytes)} MB.` })
+  let seen = 0
+  const counter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      seen += chunk.byteLength
+      if (seen > declared) return controller.error(new AppError('PAYLOAD_TOO_LARGE', { message: 'Isi file lebih panjang dari Content-Length.' }))
+      controller.enqueue(chunk)
+    },
+  })
+  return { body: (request.body ?? EMPTY_STREAM()).pipeThrough(counter), bytes: declared }
+}
+
 export const readMultipartForm = async (request: Request, maxBytes: number): Promise<{ fields: Record<string, string>; files: UploadedFile[] }> => {
   const contentType = request.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().startsWith('multipart/form-data')) throw new AppError('UNSUPPORTED_MEDIA_TYPE', { message: 'Kirim file sebagai multipart/form-data.' })
@@ -206,12 +229,14 @@ export const defineRoute = <
       const authorized = authorize(definition.access, ctx)
       const body = definition.body ? parseWith(definition.body, await readJsonBody(request, definition.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES)) : undefined
       const upload = definition.upload ? await readUpload(request, definition.upload.maxBytes) : undefined
+      const stream = definition.stream ? readStream(request, definition.stream.maxBytes) : undefined
       const multipart = definition.form ? await readMultipartForm(request, definition.form.maxBytes) : undefined
       const form = multipart && definition.form?.fields ? { fields: parseWith(definition.form.fields, multipart.fields), files: multipart.files } : undefined
       const query = definition.query ? parseWith(definition.query, Object.fromEntries(new URL(request.url).searchParams)) : undefined
       response = await definition.handler({
         request,
         upload,
+        stream,
         form: form as never,
         ctx: authorized as HandlerInput<never, never, TAccess, never>['ctx'],
         body: body as never,
@@ -242,7 +267,7 @@ export const defineRoute = <
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store')
     return response
   }
-  return Object.assign(handle, { access: definition.access, doc: definition.doc, body: definition.body, query: definition.query, upload: definition.upload, form: definition.form })
+  return Object.assign(handle, { access: definition.access, doc: definition.doc, body: definition.body, query: definition.query, upload: definition.upload, stream: definition.stream, form: definition.form })
 }
 
 export const sessionCookie = (token: string, expiresAt: Date): string =>

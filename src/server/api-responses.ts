@@ -504,3 +504,7 @@ export const monitorEnvelope = z.strictObject({
   }),
   at: timestamp,
 })
+
+export const recordingUploadResponse = z.strictObject({ uploaded: z.boolean() })
+
+export const pendingRecordingsResponse = z.strictObject({ items: z.array(z.strictObject({ id: z.uuid(), path: z.string(), bytes: z.int() })) })

@@ -22,7 +22,9 @@ const jakartaMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta'
 
 export const recordingKey = (producerCode: string, id: string, startedAt: Date): string => `${producerCode}/${jakartaMonth.format(startedAt)}/${id}.webm`
 
-export const retentionExpired = (startedAt: Date, now: Date): boolean => now.getTime() - startedAt.getTime() > RECORDING_RETENTION_DAYS * DAY_MS
+export const retentionCutoff = (now: Date): Date => new Date(now.getTime() - RECORDING_RETENTION_DAYS * DAY_MS)
+
+export const retentionExpired = (startedAt: Date, now: Date): boolean => startedAt.getTime() < retentionCutoff(now).getTime()
 
 export const recordingStatus = (state: RecordingState, now: Date): RecordingStatus => {
   if (state.storageKey) return state.purgedAt ? 'terhapus' : 'tersimpan'
