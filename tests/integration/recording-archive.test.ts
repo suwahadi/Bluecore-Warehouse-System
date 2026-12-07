@@ -6,6 +6,7 @@ import { db } from '@/server/db/client'
 import { cartons, productionJobs, recordings } from '@/server/db/schema'
 import { newId } from '@/server/security'
 import { unpackCarton } from '@/server/services/packing-service'
+import { latestRecordingOfCarton } from '@/server/services/recording-archive-service'
 import { GET as listRoute } from '@/app/api/v1/recordings/route'
 import { GET as detailRoute } from '@/app/api/v1/recordings/[id]/route'
 import { contextOf, PACKING_NOW, packOne, packingSetup } from '../support/packing'
@@ -215,4 +216,17 @@ test('harga tidak pernah ada di jawaban', async () => {
     keys.some(key => key.includes('price') || key.includes('harga')),
     false,
   )
+})
+
+test('kode kardus di alamat membuka rekaman terbaru kardus itu dalam cakupan', async () => {
+  const { adminCookie, staff, printed, ids, binaId } = await archiveSetup()
+  const repacked = await packOne(staff, printed[1]!, at(4))
+  const admin = await contextOf(adminCookie)
+  assert.equal(await latestRecordingOfCarton(admin, 'CNTG-26-0001-002'), await recordingOf(repacked.id))
+  assert.notEqual(await latestRecordingOfCarton(admin, 'cntg-26-0001-002'), ids.cancelled)
+  assert.equal(await latestRecordingOfCarton(admin, 'CNTG-26-0001-001'), ids.manual)
+  assert.equal(await latestRecordingOfCarton(admin, 'BINA-26-0007-001'), null)
+  assert.equal(await latestRecordingOfCarton(admin, 'tidak-ada'), null)
+  const binaAdmin = await contextOf((await signedIn('admin', 'Admin Bina', binaId)).cookie)
+  assert.equal(await latestRecordingOfCarton(binaAdmin, 'CNTG-26-0001-001'), null)
 })

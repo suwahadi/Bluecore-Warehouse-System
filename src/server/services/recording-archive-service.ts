@@ -195,6 +195,19 @@ export const listRecordings = async (ctx: AuthContext, filter: RecordingFilter, 
   }
 }
 
+export const latestRecordingOfCarton = async (ctx: AuthContext, code: string): Promise<string | null> => {
+  const normalized = dashedCartonCode(code) ?? code.trim()
+  if (!normalized) return null
+  const [row] = await db()
+    .select({ id: recordings.id })
+    .from(recordings)
+    .innerJoin(cartons, eq(cartons.id, recordings.cartonId))
+    .where(and(eq(cartons.code, normalized), scopeOf(ctx)))
+    .orderBy(desc(recordings.startedAt), desc(recordings.id))
+    .limit(1)
+  return row?.id ?? null
+}
+
 export const recordingInScope = async (ctx: AuthContext, id: string) => {
   const [row] = await db()
     .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, startedAt: recordings.startedAt, heldAt: recordings.heldAt, heldBy: recordings.heldBy, heldRole: recordings.heldRole })

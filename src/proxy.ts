@@ -1,17 +1,27 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { recordingMediaOrigin } from './server/storage/media-origin'
 
 const SESSION_COOKIE = 'bc_session'
 const PUBLIC_PAGES = new Set(['/login'])
 
-const contentSecurityPolicy = (nonce: string): string => {
-  const development = process.env.NODE_ENV === 'development'
-  const httpsOrigin = (process.env.APP_ORIGIN ?? '').startsWith('https://')
+type PolicyEnv = Record<string, string | undefined>
+
+const mediaSources = (env: PolicyEnv): string => {
+  const endpoint = env.RECORDING_S3_ENDPOINT ?? ''
+  if (env.RECORDING_STORAGE !== 's3' || !env.RECORDING_S3_BUCKET || !URL.canParse(endpoint)) return "media-src 'self'"
+  return `media-src 'self' ${recordingMediaOrigin({ endpoint, bucket: env.RECORDING_S3_BUCKET, forcePathStyle: env.RECORDING_S3_FORCE_PATH_STYLE === 'true' })}`
+}
+
+export const contentSecurityPolicy = (nonce: string, env: PolicyEnv = process.env): string => {
+  const development = env.NODE_ENV === 'development'
+  const httpsOrigin = (env.APP_ORIGIN ?? '').startsWith('https://')
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
     development ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: blob:",
     "font-src 'self'",
+    mediaSources(env),
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

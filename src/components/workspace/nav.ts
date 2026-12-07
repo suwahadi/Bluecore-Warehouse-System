@@ -1,4 +1,4 @@
-import { Activity, Building2, Cable, FileText, LayoutDashboard, MonitorPlay, Package, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, Cable, FileText, Film, LayoutDashboard, MonitorPlay, Package, ScanLine, Truck, Users, type LucideIcon } from 'lucide-react'
 import type { Permission } from '@/domain/permissions'
 import type { Role } from '@/domain/roles'
 
@@ -18,6 +18,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { href: '/produsen', caption: 'WORKSPACE', permission: 'producer.read', icon: Package, label: { superadmin: 'Stok Produsen', admin: 'Stok Produsen', staff: 'Stok Produsen' } },
   { href: '/pengiriman', caption: 'WORKSPACE', permission: 'shipping.read', icon: Truck, label: { superadmin: 'Pengiriman', admin: 'Pengiriman', staff: 'Pengiriman' } },
   { href: '/monitor', caption: 'WORKSPACE', permission: 'monitor.view', icon: MonitorPlay, label: { superadmin: 'Monitor', admin: 'Monitor', staff: 'Monitor' } },
+  { href: '/videos', caption: 'WORKSPACE', permission: 'video.read', icon: Film, label: { superadmin: 'Arsip Video', admin: 'Arsip Video', staff: 'Arsip Video' } },
   { href: '/reports', caption: 'WORKSPACE', permission: 'report.read', icon: Activity, label: { superadmin: 'Laporan Tim', admin: 'Laporan Tim', staff: 'Laporan Tim' } },
   { href: '/station', caption: 'PROCESSING', permission: 'floor.packing', icon: ScanLine, label: { superadmin: 'Packing', admin: 'Packing', staff: 'Packing' }, roles: ['admin'] },
   { href: '/list-produsen', caption: 'PENGELOLAAN', permission: 'producer.read', icon: Building2, label: { superadmin: 'List Produsen', admin: 'List Produsen', staff: 'List Produsen' } },
