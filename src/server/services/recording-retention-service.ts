@@ -49,6 +49,7 @@ type CopyRow = { id: string; storageKey: string; bytes: number; sha256: string }
 
 const copyOne = async (from: RecordingStore, to: RecordingStore, row: CopyRow): Promise<'copied' | 'skipped' | 'mismatched'> => {
   if ((await to.size(row.storageKey)) === row.bytes) return 'skipped'
+  if ((await from.size(row.storageKey)) !== row.bytes) return 'mismatched'
   const source = await from.open(row.storageKey)
   if (!source) return 'mismatched'
   const hash = createHash('sha256')

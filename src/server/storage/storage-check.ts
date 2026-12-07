@@ -32,7 +32,7 @@ const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOU
 export const storageHint = (code: string | undefined, status: number | undefined): string => {
   if (code === 'SignatureDoesNotMatch') return 'Tanda tangan ditolak. Cek S3_REGION dan S3_FORCE_PATH_STYLE.'
   if (code === 'PermanentRedirect' || status === 301) return 'Endpoint tidak cocok dengan region bucket. Pakai endpoint region tempat bucket dibuat.'
-  if (code === 'AccessDenied') return 'Akses ditolak. Cek hak kunci ke bucket ini: baca, tulis, dan hapus.'
+  if (code === 'AccessDenied' || (status === 403 && (code === undefined || code === 'Unknown' || code === 'Forbidden'))) return 'Akses ditolak. Cek hak kunci ke bucket ini: baca, tulis, hapus, dan daftar isi bucket (di AWS: s3:ListBucket).'
   if (code === 'NoSuchBucket') return 'Bucket tidak ditemukan. Cek S3_BUCKET.'
   if (code === 'InvalidAccessKeyId') return 'Kunci akses tidak dikenal. Cek S3_ACCESS_KEY_ID.'
   if (code !== undefined && UNREACHABLE.has(code)) return 'Server S3 tidak bisa dihubungi. Cek S3_ENDPOINT dan jaringan.'

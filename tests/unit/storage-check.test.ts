@@ -74,6 +74,8 @@ test('petunjuk galat umum', () => {
   assert.match(storageHint('PermanentRedirect', 301), /region/)
   assert.match(storageHint(undefined, 301), /region/)
   assert.match(storageHint('AccessDenied', 403), /hak kunci/)
+  assert.match(storageHint('AccessDenied', 403), /s3:ListBucket/)
+  assert.match(storageHint('Unknown', 403), /hak kunci.*s3:ListBucket/)
   assert.match(storageHint('NoSuchBucket', 404), /S3_BUCKET/)
   assert.match(storageHint('ECONNREFUSED', undefined), /S3_ENDPOINT/)
 })

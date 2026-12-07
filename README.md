@@ -164,7 +164,18 @@ Nama lama `RECORDING_STORAGE` dan `RECORDING_S3_*` ditolak saat start dengan pes
 **Bucket dan kunci.**
 
 - Bucket harus privat. `storage:check` gagal bila objek bisa dibaca tanpa tanda tangan.
-- Kunci akses hanya untuk bucket ini, dengan hak baca, tulis, dan hapus.
+- Kunci akses hanya untuk bucket ini, dengan hak baca, tulis, hapus, dan daftar isi bucket. Tanpa hak daftar, AWS menjawab 403 (bukan 404) untuk objek yang belum ada, sehingga `storage:copy-to-s3` berhenti dan "Buka file" menjawab galat server. Contoh kebijakan IAM untuk AWS (ganti `nama-bucket`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::nama-bucket" },
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::nama-bucket/*" }
+  ]
+}
+```
+
 - CORS tidak perlu, karena `<video>` diputar tanpa atribut `crossorigin`.
 
 **Pindah dari disk ke S3.**
