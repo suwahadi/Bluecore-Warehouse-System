@@ -51,3 +51,11 @@ test('bawaan disk dengan folder rekaman tes', () => {
 test('folder rekaman harus path absolut', () => {
   assert.throws(() => parseConfig({ ...BASE, RECORDING_DIR: 'rekaman' }), /RECORDING_DIR harus path absolut/)
 })
+
+test('isian penyimpanan yang dibiarkan kosong memakai nilai bawaan', () => {
+  const config = parseConfig({ ...BASE, ...S3, S3_FORCE_PATH_STYLE: '', S3_PLAYBACK: '' })
+  assert.equal(config.s3?.forcePathStyle, false)
+  assert.equal(config.s3?.playback, 'app')
+  assert.equal(parseConfig({ ...BASE, STORAGE_DRIVER: '' }).storageDriver, 'disk')
+  assert.throws(() => parseConfig({ ...BASE, RECORDING_STORAGE: '' }), /RECORDING_STORAGE sudah diganti STORAGE_DRIVER/)
+})

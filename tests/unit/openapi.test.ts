@@ -151,3 +151,12 @@ test('dokumen tambah produsen tidak menyebut blok ID barcode yang kolomnya sudah
   assert.ok(description.includes('Wajib catatan perubahan.'))
   assert.equal(description.includes('blok ID barcode'), false)
 })
+
+test('kontrak rekaman menjelaskan pemutaran disk dan kedua mode S3', async () => {
+  const document = buildOpenApi(await loadApiRoutes(APP_DIR)) as { paths: Record<string, Record<string, { description?: string }>> }
+  const play = document.paths['/api/v1/recordings/{id}/play']?.post?.description ?? ''
+  assert.match(play, /S3_PLAYBACK=app/)
+  assert.match(play, /S3_PLAYBACK=direct/)
+  const file = document.paths['/api/v1/recordings/{id}/file']?.get?.description ?? ''
+  assert.match(file, /S3_PLAYBACK=app/)
+})

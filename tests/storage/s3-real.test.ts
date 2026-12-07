@@ -26,35 +26,43 @@ const pdfBytes = new TextEncoder().encode('%PDF-1.7\n%uji penyimpanan sungguhan\
 test('driver video di S3 sungguhan: simpan, ukuran, Range, putar langsung, privat, hapus', async () => {
   const key = `_uji/${run}.webm`
   const store = s3RecordingStore({ ...settings, playback: 'direct' })
-  await store.put(key, Readable.from([bytes]), bytes.byteLength)
-  assert.equal(await store.size(key), bytes.byteLength)
-  const part = await store.open(key, { start: 2, end: 4 })
-  assert.ok(part)
-  assert.deepEqual([...(await buffer(part))], [...bytes.subarray(2, 5)])
-  const tail = await store.open(key, { start: bytes.byteLength - 3, end: bytes.byteLength - 1 })
-  assert.ok(tail)
-  assert.deepEqual([...(await buffer(tail))], [...bytes.subarray(bytes.byteLength - 3)])
-  const signed = await fetch((await store.playUrl('r', key, new Date())).url)
-  assert.equal(signed.status, 200)
-  assert.equal(signed.headers.get('content-type'), 'video/webm')
-  assert.deepEqual(new Uint8Array(await signed.arrayBuffer()), bytes)
-  const anonymous = await fetch(objectUrl(settings, `rekaman/${key}`))
-  await anonymous.body?.cancel()
-  assert.ok([401, 403].includes(anonymous.status), `GET tanpa tanda tangan dijawab ${anonymous.status}`)
-  await store.remove(key)
-  assert.equal(await store.size(key), null)
-  assert.equal(await store.open(key), null)
+  try {
+    await store.put(key, Readable.from([bytes]), bytes.byteLength)
+    assert.equal(await store.size(key), bytes.byteLength)
+    const part = await store.open(key, { start: 2, end: 4 })
+    assert.ok(part)
+    assert.deepEqual([...(await buffer(part))], [...bytes.subarray(2, 5)])
+    const tail = await store.open(key, { start: bytes.byteLength - 3, end: bytes.byteLength - 1 })
+    assert.ok(tail)
+    assert.deepEqual([...(await buffer(tail))], [...bytes.subarray(bytes.byteLength - 3)])
+    const signed = await fetch((await store.playUrl('r', key, new Date())).url)
+    assert.equal(signed.status, 200)
+    assert.equal(signed.headers.get('content-type'), 'video/webm')
+    assert.deepEqual(new Uint8Array(await signed.arrayBuffer()), bytes)
+    const anonymous = await fetch(objectUrl(settings, `rekaman/${key}`))
+    await anonymous.body?.cancel()
+    assert.ok([401, 403].includes(anonymous.status), `GET tanpa tanda tangan dijawab ${anonymous.status}`)
+    await store.remove(key)
+    assert.equal(await store.size(key), null)
+    assert.equal(await store.open(key), null)
+  } finally {
+    await store.remove(key)
+  }
 })
 
 test('driver surat jalan di S3 sungguhan', async () => {
   const path = `_uji/${run}.pdf`
   const store = s3EvidenceStore(settings)
-  await store.write(path, pdfBytes)
-  assert.deepEqual(await store.read(path), pdfBytes)
-  assert.equal(await store.size(path), pdfBytes.byteLength)
-  await store.remove(path)
-  assert.equal(await store.read(path), null)
-  assert.equal(await store.size(path), null)
+  try {
+    await store.write(path, pdfBytes)
+    assert.deepEqual(await store.read(path), pdfBytes)
+    assert.equal(await store.size(path), pdfBytes.byteLength)
+    await store.remove(path)
+    assert.equal(await store.read(path), null)
+    assert.equal(await store.size(path), null)
+  } finally {
+    await store.remove(path)
+  }
 })
 
 test('pemeriksa lulus di S3 sungguhan', async () => {

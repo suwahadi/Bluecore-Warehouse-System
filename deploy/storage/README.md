@@ -9,7 +9,7 @@ Folder ini menjalankan [Garage](https://garagehq.deuxfleurs.fr/) satu node sebag
 | `compose.yml` | Layanan `garage`, volume `garage-meta` dan `garage-data`, tanpa port ke host. |
 | `compose.dev.yml` | Tambahan untuk komputer pengembang: port S3 `127.0.0.1:3900`. |
 | `garage.toml` | Satu node, `replication_factor = 1`, region S3 `garage`, alamat path style. |
-| `init.sh` | Membuat bucket dan kunci aplikasi dengan hak baca dan tulis saja. Aman dijalankan ulang. |
+| `init.sh` | Membuat bucket dan kunci aplikasi dengan hak baca dan tulis saja, lalu menulis ID dan secret kunci ke `.env.storage`. Aman dijalankan ulang. |
 | `.env.storage.example` | Contoh rahasia. Salin ke `.env.storage` (tidak masuk git). |
 
 ## Menyiapkan rahasia
@@ -24,10 +24,10 @@ Isi `.env.storage`:
 |---|---|
 | `GARAGE_RPC_SECRET` | `openssl rand -hex 32` |
 | `GARAGE_BUCKET` | nama bucket, misalnya `bluecore` |
-| `GARAGE_ACCESS_KEY_ID` | `GK` diikuti 24 karakter hex: `echo GK$(openssl rand -hex 12)` |
-| `GARAGE_SECRET_ACCESS_KEY` | `openssl rand -hex 32` |
+| `GARAGE_ACCESS_KEY_ID` | biarkan kosong, diisi `init.sh` |
+| `GARAGE_SECRET_ACCESS_KEY` | biarkan kosong, diisi `init.sh` |
 
-Jangan menyalin nilai ini ke repo, tiket, atau chat.
+Kunci aplikasi dibuat oleh Garage sendiri, jadi secret-nya tidak pernah dikirim sebagai argumen perintah (tidak terlihat di daftar proses host atau event Docker). Jangan menyalin nilai `.env.storage` ke repo, tiket, atau chat.
 
 ## Menyalakan
 
@@ -45,7 +45,7 @@ docker compose -f compose.yml -f compose.dev.yml --env-file .env.storage up -d
 bash init.sh
 ```
 
-`init.sh` dijalankan dari host karena image Garage tidak berisi shell. Skrip ini menunggu Garage siap, membuat bucket bila belum ada, mengimpor kunci aplikasi bila belum ada, lalu memastikan kunci itu hanya punya hak baca dan tulis ke bucket tersebut (tanpa hak owner dan tanpa hak membuat bucket).
+`init.sh` dijalankan dari host karena image Garage tidak berisi shell. Skrip ini menunggu Garage siap, membuat bucket bila belum ada, meminta Garage membuat kunci `bluecore-app` bila belum ada, menulis ID dan secret kunci itu ke `.env.storage` bila berbeda, lalu memastikan kunci itu hanya punya hak baca dan tulis ke bucket tersebut (tanpa hak owner dan tanpa hak membuat bucket).
 
 ## Env aplikasi
 

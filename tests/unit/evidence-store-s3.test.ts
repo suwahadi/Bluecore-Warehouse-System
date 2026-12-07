@@ -36,3 +36,12 @@ test('path surat jalan yang keluar dari awalan ditolak', async () => {
   await assert.rejects(store.write('../rekaman/a.pdf', new Uint8Array([1])), { message: 'Kunci file tidak valid.' })
   assert.deepEqual(fake.requests, [])
 })
+
+test('ekstensi yang bukan jenis surat jalan disimpan sebagai octet-stream', async () => {
+  const seen: string[] = []
+  const fake = fakeS3({ onPut: headers => seen.push(headers['content-type'] ?? '') })
+  const store = s3EvidenceStore(SETTINGS, { requestHandler: fake.handler })
+  await store.write('CNTG/2026-12/a.constructor', new Uint8Array([1]))
+  await store.write('CNTG/2026-12/b.exe', new Uint8Array([1]))
+  assert.deepEqual(seen, ['application/octet-stream', 'application/octet-stream'])
+})

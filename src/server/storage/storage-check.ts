@@ -30,7 +30,7 @@ const NEEDS_SAVED_SAMPLE = new Set<CheckStepName>(['ukuran', 'baca sebagian', 'b
 const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'TimeoutError'])
 
 export const storageHint = (code: string | undefined, status: number | undefined): string => {
-  if (code === 'SignatureDoesNotMatch') return 'Tanda tangan ditolak. Cek S3_REGION dan S3_FORCE_PATH_STYLE.'
+  if (code === 'SignatureDoesNotMatch') return 'Tanda tangan ditolak. Cek S3_SECRET_ACCESS_KEY, S3_REGION, dan S3_FORCE_PATH_STYLE.'
   if (code === 'PermanentRedirect' || status === 301) return 'Endpoint tidak cocok dengan region bucket. Pakai endpoint region tempat bucket dibuat.'
   if (code === 'AccessDenied' || (status === 403 && (code === undefined || code === 'Unknown' || code === 'Forbidden'))) return 'Akses ditolak. Cek hak kunci ke bucket ini: baca, tulis, hapus, dan daftar isi bucket (di AWS: s3:ListBucket).'
   if (code === 'NoSuchBucket') return 'Bucket tidak ditemukan. Cek S3_BUCKET.'
@@ -41,9 +41,11 @@ export const storageHint = (code: string | undefined, status: number | undefined
 
 type Failure = { code?: string; status?: number; message: string }
 
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+
 const failureOf = (error: unknown): Failure => {
-  const value = (error ?? {}) as { name?: string; code?: string; message?: string; cause?: { code?: string }; errors?: Array<{ code?: string }>; $metadata?: { httpStatusCode?: number } }
-  const network = value.code ?? value.cause?.code ?? value.errors?.[0]?.code
+  const value = (error ?? {}) as { name?: string; code?: unknown; message?: string; cause?: { code?: unknown }; errors?: Array<{ code?: unknown }>; $metadata?: { httpStatusCode?: number } }
+  const network = textOf(value.code) ?? textOf(value.cause?.code) ?? textOf(value.errors?.[0]?.code)
   const code = network ?? (value.$metadata || value.name === 'TimeoutError' ? value.name : undefined)
   return { code, status: value.$metadata?.httpStatusCode, message: value.message ?? String(error) }
 }

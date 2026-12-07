@@ -157,7 +157,7 @@ Nama lama `RECORDING_STORAGE` dan `RECORDING_S3_*` ditolak saat start dengan pes
 | AWS Jakarta | `https://s3.ap-southeast-3.amazonaws.com` | `ap-southeast-3` | `false` | Region opt-in, aktifkan dulu di akun. Buktikan dengan `storage:check`. |
 | Alibaba OSS Jakarta | `https://s3.oss-ap-southeast-5.aliyuncs.com` | `oss-ap-southeast-5` | `false` | Hanya virtual-hosted. Endpoint `-internal` hanya bisa dari ECS Alibaba. Buktikan dengan `storage:check`. |
 | Tencent COS Jakarta | `https://cos.ap-jakarta.myqcloud.com` | `ap-jakarta` | `false` | Nama bucket berbentuk `nama-APPID`. Buktikan dengan `storage:check`. |
-| IDCloudHost | dari panel IDCloudHost | dari panel | coba `true` | Dokumentasi belum ditemukan. Buktikan dengan `storage:check -- --ukuran-penuh`. |
+| IDCloudHost | dari panel IDCloudHost | dari panel | coba `true` | Dokumentasi belum ditemukan. Buktikan dengan `npm run storage:check -- --ukuran-penuh`. |
 
 `storage:check` tanpa opsi menguji simpan, ukuran, baca sebagian, baca utuh, tautan bertanda tangan, bucket privat, dan hapus dengan objek uji 4 MiB yang selalu dihapus. Batas video 2 GiB baru terbukti dengan `npm run storage:check -- --ukuran-penuh`, yang mengunggah satu objek 2 GiB buatan lalu menghapusnya (butuh waktu dan kuota lalu lintas). Pilih penyedia di region yang sama dengan VPS.
 

@@ -71,6 +71,7 @@ test('S3 yang tidak bisa dihubungi gagal sejak simpan dengan petunjuk endpoint',
 
 test('petunjuk galat umum', () => {
   assert.match(storageHint('SignatureDoesNotMatch', 403), /S3_REGION.*S3_FORCE_PATH_STYLE/)
+  assert.match(storageHint('SignatureDoesNotMatch', 403), /S3_SECRET_ACCESS_KEY/)
   assert.match(storageHint('PermanentRedirect', 301), /region/)
   assert.match(storageHint(undefined, 301), /region/)
   assert.match(storageHint('AccessDenied', 403), /hak kunci/)
@@ -87,4 +88,16 @@ test('laporan tidak pernah memuat kunci rahasia', async () => {
   assert.equal(text.includes(SETTINGS.secretAccessKey), false)
   assert.match(text, /^GAGAL {2}tautan bertanda tangan {2}/m)
   assert.match(text, /Penyedia belum cocok\.$/)
+})
+
+test('tautan yang kehabisan waktu memberi petunjuk endpoint, bukan angka', async () => {
+  const fake = fakeS3()
+  const timedOut = (async () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  }) as typeof fetch
+  const report = await checkStorage(SETTINGS, { fullSize: false, requestHandler: fake.handler, fetch: timedOut, sampleBytes: 64 })
+  const signed = report.steps.find(step => step.name === 'tautan bertanda tangan')
+  assert.equal(signed?.ok, false)
+  assert.match(signed?.detail ?? '', /^TimeoutError\. .*S3_ENDPOINT/)
+  assert.deepEqual(leftovers(fake), [])
 })

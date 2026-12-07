@@ -6,7 +6,7 @@ import { nullWhenMissing, prefixedKey, s3Client, STORAGE_PREFIX, type S3ClientOp
 
 const contentType = (relativePath: string): string => {
   const extension = relativePath.slice(relativePath.lastIndexOf('.') + 1).toLowerCase()
-  return extension in EVIDENCE_MIME ? EVIDENCE_MIME[extension as EvidenceKind] : 'application/octet-stream'
+  return Object.hasOwn(EVIDENCE_MIME, extension) ? EVIDENCE_MIME[extension as EvidenceKind] : 'application/octet-stream'
 }
 
 export const s3EvidenceStore = (settings: S3Settings, options: S3ClientOptions = {}): EvidenceStore => {

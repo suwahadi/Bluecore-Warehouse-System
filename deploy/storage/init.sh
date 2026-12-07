@@ -9,8 +9,8 @@ source ./.env.storage
 set +a
 
 : "${GARAGE_BUCKET:?Isi GARAGE_BUCKET di deploy/storage/.env.storage}"
-: "${GARAGE_ACCESS_KEY_ID:?Isi GARAGE_ACCESS_KEY_ID di deploy/storage/.env.storage}"
-: "${GARAGE_SECRET_ACCESS_KEY:?Isi GARAGE_SECRET_ACCESS_KEY di deploy/storage/.env.storage}"
+
+key_name=bluecore-app
 
 garage() {
   docker compose -f compose.yml --env-file .env.storage exec -T -e RUST_LOG=warn garage /garage "$@"
@@ -32,13 +32,24 @@ if ! garage bucket info "$GARAGE_BUCKET" > /dev/null 2>&1; then
   echo "Bucket $GARAGE_BUCKET dibuat."
 fi
 
-if ! garage key info "$GARAGE_ACCESS_KEY_ID" > /dev/null 2>&1; then
-  garage key import --yes -n bluecore-app "$GARAGE_ACCESS_KEY_ID" "$GARAGE_SECRET_ACCESS_KEY" > /dev/null
-  echo "Kunci aplikasi diimpor."
+if ! garage key info "$key_name" > /dev/null 2>&1; then
+  garage key create "$key_name" > /dev/null
+  echo "Kunci aplikasi $key_name dibuat oleh Garage."
 fi
 
-garage bucket allow --read --write "$GARAGE_BUCKET" --key "$GARAGE_ACCESS_KEY_ID" > /dev/null
-garage bucket deny --owner "$GARAGE_BUCKET" --key "$GARAGE_ACCESS_KEY_ID" > /dev/null
-garage key deny --create-bucket "$GARAGE_ACCESS_KEY_ID" > /dev/null
+key_id=$(garage key info --key-id "$key_name" | tr -d '\r\n')
+secret_key=$(garage key info --secret-key "$key_name" | tr -d '\r\n')
 
-echo "Garage siap: bucket $GARAGE_BUCKET, kunci aplikasi hanya baca dan tulis."
+if [ "$key_id" != "${GARAGE_ACCESS_KEY_ID:-}" ] || [ "$secret_key" != "${GARAGE_SECRET_ACCESS_KEY:-}" ]; then
+  umask 077
+  grep -vE '^(GARAGE_ACCESS_KEY_ID|GARAGE_SECRET_ACCESS_KEY)=' .env.storage > .env.storage.baru || true
+  printf 'GARAGE_ACCESS_KEY_ID=%s\nGARAGE_SECRET_ACCESS_KEY=%s\n' "$key_id" "$secret_key" >> .env.storage.baru
+  mv .env.storage.baru .env.storage
+  echo "ID dan secret kunci aplikasi ditulis ke deploy/storage/.env.storage."
+fi
+
+garage bucket allow --read --write "$GARAGE_BUCKET" --key "$key_id" > /dev/null
+garage bucket deny --owner "$GARAGE_BUCKET" --key "$key_id" > /dev/null
+garage key deny --create-bucket "$key_id" > /dev/null
+
+echo "Garage siap: bucket $GARAGE_BUCKET, kunci aplikasi $key_name hanya baca dan tulis."

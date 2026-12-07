@@ -74,8 +74,13 @@ const rejectRenamedEnv = (source: Record<string, string | undefined>): void => {
   if (renamed) throw new Error(`${renamed[0]} sudah diganti ${renamed[1]}.`)
 }
 
+const isStorageEnv = (name: string): boolean => name === 'STORAGE_DRIVER' || name.startsWith('S3_')
+
+const withoutBlankStorageEnv = (source: Record<string, string | undefined>): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(source).filter(([name, value]) => value !== '' || !isStorageEnv(name)))
+
 export const parseS3Settings = (source: Record<string, string | undefined>): S3Settings | null => {
-  const env = s3Schema.parse(source)
+  const env = s3Schema.parse(withoutBlankStorageEnv(source))
   const { S3_ENDPOINT: endpoint, S3_REGION: region, S3_BUCKET: bucket, S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = env
   if (!endpoint || !region || !bucket || !accessKeyId || !secretAccessKey) return null
   if (!URL.canParse(endpoint)) throw new Error('S3_ENDPOINT harus URL lengkap, misalnya https://s3.example.com.')
@@ -84,7 +89,7 @@ export const parseS3Settings = (source: Record<string, string | undefined>): S3S
 
 export const parseConfig = (source: Record<string, string | undefined>): AppConfig => {
   rejectRenamedEnv(source)
-  const env = schema.parse(source)
+  const env = schema.parse(withoutBlankStorageEnv(source))
   const s3 = parseS3Settings(source)
   const appOrigin = new URL(env.APP_ORIGIN)
   if (env.STORAGE_DRIVER === 's3') {

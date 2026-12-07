@@ -127,3 +127,16 @@ test('salinan video melaporkan file disk yang panjangnya beda dan tetap menyalin
   assert.equal(fake.objects.has(`bucket/rekaman/${(await stateOf(truncated)).storageKey}`), false)
   await rm(root, { recursive: true, force: true })
 })
+
+test('salinan video menimpa objek bucket yang ukurannya beda lalu memverifikasinya', async () => {
+  const { store: from, root } = await tempStore()
+  const fake = fakeS3()
+  const to = s3RecordingStore({ endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'direct' }, { requestHandler: fake.handler })
+  const { add } = await recordingRows()
+  const partial = await add(from, { startedAt: daysAgo(3) })
+  const key = `bucket/rekaman/${(await stateOf(partial)).storageKey}`
+  fake.objects.set(key, VIDEO.slice(0, 10))
+  assert.deepEqual(await copyRecordings(from, to), { copied: 1, skipped: 0, mismatched: [] })
+  assert.deepEqual([...(fake.objects.get(key) ?? [])], [...VIDEO])
+  await rm(root, { recursive: true, force: true })
+})
