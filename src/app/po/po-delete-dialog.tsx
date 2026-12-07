@@ -53,7 +53,7 @@ export function PoDeleteDialog({ detail, onClose, onDeleted }: PoDeleteDialogPro
               ['Nomor PO', detail.number],
               ['Produk', `${detail.product} ${detail.variant}`],
               ['Qty', `${detail.qty.toLocaleString('id-ID')} pcs`],
-              ['Bisa dikembalikan', 'Ya, lewat Pulihkan versi di Hubungkan Data'],
+              ['Bisa dikembalikan', 'Ya, lewat Pulihkan versi di Impor Data'],
             ]}
             problems={problems}
             warnings={warnings}

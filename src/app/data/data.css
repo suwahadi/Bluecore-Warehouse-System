@@ -10,7 +10,9 @@
 :is(.ds-buttons>button,.ds-buttons>a,.ds-manage,.ds-view>header button):hover:not(:disabled){border-color:#024c90}
 .ds-buttons>button:disabled{opacity:.55;cursor:not-allowed}
 .ds-buttons>button.is-primary{color:#fff;background:#024c90;border-color:#024c90}
-:is(.ds-buttons>button,.ds-buttons>a,.ds-manage,.ds-close,.ds-confirm input,.ds-diff summary,.ds-view>header button):focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+:is(.ds-buttons>button,.ds-buttons>a,.ds-manage,.ds-open,.ds-close,.ds-confirm input,.ds-diff summary,.ds-view>header button):focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+.ds-open{color:#024c90;align-items:center;gap:8px;min-height:44px;font-weight:600;display:inline-flex}
+:is([data-theme=dark],[data-theme=contrast]) .ds-open{color:#8fc3f3}
 .ds-buttons{flex-wrap:wrap;align-items:center;gap:8px;display:flex}
 
 .ds-hint{color:var(--muted-foreground,#5e656b);margin:0;font-size:14px;line-height:20px}

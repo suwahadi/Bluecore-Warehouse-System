@@ -24,7 +24,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { href: '/list-produsen', caption: 'PENGELOLAAN', permission: 'producer.read', icon: Building2, label: { superadmin: 'List Produsen', admin: 'List Produsen', staff: 'List Produsen' } },
   { href: '/management', caption: 'PENGELOLAAN', permission: 'user.read', icon: Users, label: { superadmin: 'Produsen & Akun', admin: 'Akun & Stasiun', staff: 'Akun' } },
   { href: '/sop', caption: 'PENGELOLAAN', permission: 'sop.read', icon: BookOpen, label: { superadmin: 'SOP', admin: 'SOP', staff: 'SOP' } },
-  { href: '/data', caption: 'PENGELOLAAN', permission: 'data.manage', icon: Cable, label: { superadmin: 'Hubungkan Data', admin: 'Hubungkan Data', staff: 'Hubungkan Data' } },
+  { href: '/data', caption: 'PENGELOLAAN', permission: 'data.manage', icon: Cable, label: { superadmin: 'Impor Data', admin: 'Impor Data', staff: 'Impor Data' } },
 ]
 
 export const navFor = (role: Role, permissions: readonly string[]): NavGroup[] =>

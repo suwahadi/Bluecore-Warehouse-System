@@ -11,7 +11,7 @@ import './data-adjust.css'
 
 const canOpen = (session: AuthContext): boolean => session.permissions.includes('data.manage')
 
-export const generateMetadata = (): Promise<Metadata> => guardedMetadata('Hubungkan Data · Bluecore', canOpen)
+export const generateMetadata = (): Promise<Metadata> => guardedMetadata('Impor Data · Bluecore', canOpen)
 
 const TABS: DataTab[] = ['sources', 'history', 'codes']
 
@@ -23,7 +23,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
   const [sources, history, codes, versionLists] = await Promise.all([listSources(), sourceHistory(), productCodeView(), Promise.all(SOURCE_KINDS.map(source => listVersions(source)))])
   const versions = Object.fromEntries(SOURCE_KINDS.map((source, index) => [source, versionLists[index] ?? []]))
   return (
-    <WorkspaceShell session={session} activeHref="/data" title="Hubungkan Data">
+    <WorkspaceShell session={session} activeHref="/data" title="Impor Data">
       <DataView sources={sources} history={history} codes={codes} versions={versions} initialTab={TABS.find(tab => tab === requested) ?? 'sources'} />
     </WorkspaceShell>
   )

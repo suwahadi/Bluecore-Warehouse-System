@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { Cable, History, Tags } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeading } from '@/components/workspace/page-heading'
-import type { SourceKind } from '@/domain/sources/versions'
 import type { HistoryEntry, ProductCodeItem, SourceSummary, VersionView } from '@/server/services/data-source-service'
+import { DocumentDialog } from './document-dialog'
 import { HistoryTab } from './history-tab'
 import { ProductCodesTab } from './product-codes-tab'
 import { SourceDialog } from './source-dialog'
+import { sourceRowKey, sourceRows } from './source-rows'
 import { SourcesTab } from './sources-tab'
 
 export type DataTab = 'sources' | 'history' | 'codes'
@@ -23,15 +24,16 @@ type DataViewProps = {
 
 export function DataView({ sources, history, codes, versions, initialTab }: DataViewProps) {
   const [tab, setTab] = useState<DataTab>(initialTab)
-  const [managing, setManaging] = useState<SourceKind | null>(null)
-  const managed = sources.find(source => source.source === managing) ?? null
+  const [managing, setManaging] = useState<string | null>(null)
+  const rows = sourceRows(sources)
+  const managed = rows.find(row => sourceRowKey(row) === managing) ?? null
 
   return (
     <>
       <PageHeading
-        title="Hubungkan Data"
-        description="Sumber data sistem dari file. Setiap perubahan meminta password dan tercatat."
-        crumbs={[{ label: 'Home', href: '/' }, { label: 'Hubungkan Data' }]}
+        title="Impor Data"
+        description="Data sistem masuk lewat Impor file (.xlsx, .xlsm, .csv). SOP cukup dilihat lewat Lihat dokumen. Setiap perubahan meminta password dan tercatat."
+        crumbs={[{ label: 'Home', href: '/' }, { label: 'Impor Data' }]}
       />
       <Tabs value={tab} onValueChange={value => setTab(value as DataTab)} className="op-management-tabs">
         <TabsList>
@@ -49,7 +51,7 @@ export function DataView({ sources, history, codes, versions, initialTab }: Data
           </TabsTrigger>
         </TabsList>
         <TabsContent value="sources">
-          <SourcesTab sources={sources} onManage={setManaging} />
+          <SourcesTab rows={rows} onManage={row => setManaging(sourceRowKey(row))} />
         </TabsContent>
         <TabsContent value="history">
           <HistoryTab history={history} sources={sources} />
@@ -58,7 +60,10 @@ export function DataView({ sources, history, codes, versions, initialTab }: Data
           <ProductCodesTab codes={codes} />
         </TabsContent>
       </Tabs>
-      {managed && <SourceDialog source={managed} versions={versions[managed.source] ?? []} history={history.filter(entry => entry.source === managed.source)} onClose={() => setManaging(null)} />}
+      {managed?.kind === 'table' && (
+        <SourceDialog source={managed.summary} versions={versions[managed.summary.source] ?? []} history={history.filter(entry => entry.source === managed.summary.source)} onClose={() => setManaging(null)} />
+      )}
+      {managed?.kind === 'document' && <DocumentDialog document={managed.document} onClose={() => setManaging(null)} />}
     </>
   )
 }
