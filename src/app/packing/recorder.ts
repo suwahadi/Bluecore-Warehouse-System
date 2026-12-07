@@ -1,4 +1,4 @@
-export type RecordingMarker = { at: number; text: string }
+import type { RecordingMarker } from '@/domain/packing/recording'
 
 export type CartonRecording = {
   id: string

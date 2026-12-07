@@ -1,7 +1,7 @@
 import { bigint, boolean, char, date, datetime, index, int, json, mysqlEnum, mysqlTable, primaryKey, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 import { ACCOUNT_STATUSES } from '../../domain/account'
 import { ROLES } from '../../domain/roles'
-import type { RecordingData } from '../../domain/packing/recording'
+import type { RecordingData, RecordingMarker } from '../../domain/packing/recording'
 import type { Lot } from '../../domain/po/lots'
 import type { JobSnapshot } from '../../domain/po/status'
 import type { ShipmentSheet } from '../../domain/shipping/sheet'
@@ -352,6 +352,52 @@ export const packingCancellations = mysqlTable(
   table => [index('packing_cancellations_carton_idx').on(table.cartonId)],
 )
 
+export const recordings = mysqlTable(
+  'recordings',
+  {
+    id: id('id').primaryKey(),
+    producerId: id('producer_id')
+      .notNull()
+      .references(() => producers.id),
+    jobId: id('job_id')
+      .notNull()
+      .references(() => productionJobs.id),
+    cartonId: id('carton_id')
+      .notNull()
+      .references(() => cartons.id),
+    packedBy: id('packed_by').references(() => users.id),
+    station: varchar('station', { length: 20 }),
+    startedAt: timestamp('started_at').notNull(),
+    endedAt: timestamp('ended_at').notNull(),
+    durationMs: int('duration_ms').notNull(),
+    bytes: bigint('bytes', { mode: 'number', unsigned: true }).notNull(),
+    sha256: char('sha256', { length: 64 }).notNull(),
+    audio: boolean('audio').notNull(),
+    deviceName: varchar('device_name', { length: 60 }).notNull(),
+    typedInputs: int('typed_inputs'),
+    wrongScans: int('wrong_scans'),
+    scanned: int('scanned'),
+    weightGrams: int('weight_grams'),
+    weightCheck: mysqlEnum('weight_check', ['sesuai', 'menyimpang', 'manual']),
+    markers: json('markers').$type<RecordingMarker[]>().notNull(),
+    storageKey: varchar('storage_key', { length: 200 }),
+    uploadedAt: timestamp('uploaded_at'),
+    uploadedBy: id('uploaded_by').references(() => users.id),
+    heldAt: timestamp('held_at'),
+    heldBy: id('held_by').references(() => users.id),
+    heldRole: mysqlEnum('held_role', ['superadmin', 'admin']),
+    purgedAt: timestamp('purged_at'),
+    cancellationId: id('cancellation_id').references(() => packingCancellations.id),
+  },
+  table => [
+    index('recordings_producer_started_idx').on(table.producerId, table.startedAt),
+    index('recordings_station_idx').on(table.producerId, table.station),
+    index('recordings_packer_idx').on(table.packedBy),
+    index('recordings_carton_idx').on(table.cartonId),
+    index('recordings_pending_idx').on(table.producerId, table.storageKey, table.startedAt),
+  ],
+)
+
 export const reprintRequests = mysqlTable(
   'reprint_requests',
   {
@@ -551,6 +597,7 @@ export const APP_TABLES = [
   'batch_label_prints',
   'reprint_requests',
   'packing_cancellations',
+  'recordings',
   'app_settings',
   'shipments',
   'shipment_cartons',

@@ -3,7 +3,7 @@ import { AppError } from '@/domain/errors'
 import { ADMIN_STATION, lockHeld } from '@/domain/packing/lock'
 import { nextCartonMessage, pickNextCarton, retargetProblem, type CartonStatusKey, type NextCandidate } from '@/domain/packing/next-carton'
 import { holdProblem } from '@/domain/packing/notes'
-import { recordingProblem, type RecordingData } from '@/domain/packing/recording'
+import { recordingProblem, type RecordingData, type RecordingMarker } from '@/domain/packing/recording'
 import { labelWeightOf, manualConfirmMessage, weightCheck, weightMismatchMessage } from '@/domain/packing/weight'
 import { dashedCartonCode, matchTypedPo, parseManualEntry } from '@/domain/packing/scan'
 import { cartonBarcode14, cartonBarcodeKey, parseCartonBarcode14 } from '@/domain/po/barcode'
@@ -11,7 +11,7 @@ import { cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { shortDate } from '@/domain/po/lots'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
-import { cartonLacks, cartonPrints, cartons, dataSourceActive, packingCancellations, packingHolds, producers, productionJobs, purchaseOrders, users } from '../db/schema'
+import { cartonLacks, cartonPrints, cartons, dataSourceActive, packingCancellations, packingHolds, producers, productionJobs, purchaseOrders, recordings, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { requireFreshPassword } from '../guards'
@@ -346,7 +346,7 @@ export const closeCarton = async (
   ctx: AuthContext,
   cartonId: string,
   openId: string,
-  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string; weightConfirmation: WeightConfirmation | null; wrongScans?: number; typedInputs?: number },
+  input: { scanned: number; weightGrams: number; recording: RecordingData; labelText: string; weightConfirmation: WeightConfirmation | null; wrongScans?: number; typedInputs?: number; markers?: RecordingMarker[] },
   meta: RequestMeta,
   now = new Date(),
 ): Promise<{ message: string }> => {
@@ -391,6 +391,27 @@ export const closeCarton = async (
         packingLabel: carton.packingLabel,
       })
       .where(eq(cartons.id, carton.id))
+    await tx.insert(recordings).values({
+      id: recording.id,
+      producerId,
+      jobId: carton.jobId,
+      cartonId: carton.id,
+      packedBy: ctx.userId,
+      station,
+      startedAt: new Date(recording.startedAt),
+      endedAt: new Date(recording.endedAt),
+      durationMs: recording.durationMs,
+      bytes: recording.bytes,
+      sha256: recording.sha256,
+      audio: recording.audio,
+      deviceName: recording.device.name,
+      typedInputs: input.typedInputs ?? null,
+      wrongScans: input.wrongScans ?? null,
+      scanned: input.scanned,
+      weightGrams: input.weightGrams,
+      weightCheck: weight.check,
+      markers: input.markers ?? [],
+    })
     await auditPacking(tx, ctx, meta, now, 'packing.closed', carton.id, {
       code: carton.code,
       weightGrams: input.weightGrams,
@@ -458,7 +479,9 @@ export const unpackCarton = async (ctx: AuthContext, cartonId: string, input: { 
     if (carton.status !== 'selesai') throw invalid('Hanya kardus Selesai packing yang dapat dibatalkan.')
     if (carton.shipmentId) throw invalid('Kardus ini sudah Siap jalan (ada di surat jalan tercetak). Batalkan surat jalannya dulu.')
     if (carton.closedAt?.toISOString() !== input.packedAt) throw invalid('Rekaman packing telah berubah. Periksa kembali kardus ini.')
-    await tx.insert(packingCancellations).values({ id: newId(), cartonId: carton.id, cancelledBy: ctx.userId, cancelledAt: now, reason, recording: carton.recording })
+    const cancellationId = newId()
+    await tx.insert(packingCancellations).values({ id: cancellationId, cartonId: carton.id, cancelledBy: ctx.userId, cancelledAt: now, reason, recording: carton.recording })
+    if (carton.recording) await tx.update(recordings).set({ cancellationId }).where(eq(recordings.id, carton.recording.id))
     await tx
       .update(cartons)
       .set({ status: 'siap', ...RELEASED, closedBy: null, closedStation: null, closedAt: null, weightGrams: null, weightLabelGrams: null, weightCheck: null, weightConfirmedAt: null, scanned: null, wrongScans: null, typedInputs: null, recording: null })

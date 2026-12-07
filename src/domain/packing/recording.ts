@@ -2,6 +2,8 @@ import type { WeightCheckKind } from './weight'
 
 export type RecordingWeight = { check: WeightCheckKind; labelGrams: number | null; diffGrams: number | null; confirmedAt: string | null }
 
+export type RecordingMarker = { at: number; text: string }
+
 export type RecordingData = {
   id: string
   path: string

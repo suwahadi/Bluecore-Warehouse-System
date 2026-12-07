@@ -73,3 +73,10 @@ test('menulis pengumuman: Superadmin dan Admin, bukan Staf', () => {
   assert.equal(roleHas('staff', 'announcement.write'), false)
   assert.equal(PERMISSIONS['announcement.write'].label, 'Menulis pengumuman: Superadmin untuk Admin dan boleh menghapus pengumuman siapa pun, Admin untuk Staf produsennya')
 })
+
+test('arsip video: Superadmin dan Admin melihat dan menandai, Staf tidak', () => {
+  assert.deepEqual([PERMISSIONS['video.read'].phase, [...PERMISSIONS['video.read'].roles]], [1, ['superadmin', 'admin']])
+  assert.deepEqual(PERMISSIONS['video.hold'], { label: 'Menandai rekaman dengan Legal hold. Tanda Superadmin hanya dilepas Superadmin', phase: 1, roles: ['superadmin', 'admin'], stepUp: false })
+  assert.equal(roleHas('staff', 'video.read'), false)
+  assert.equal(roleHas('staff', 'video.hold'), false)
+})
