@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import type { S3ClientConfig } from '@aws-sdk/client-s3'
 import type { S3Settings } from '@/server/config'
-import { recordingMediaOrigin } from '@/server/storage/media-origin'
+import { objectUrl, recordingMediaOrigin } from '@/server/storage/media-origin'
 import { s3RecordingStore } from '@/server/storage/recordings-s3'
 import { fakeS3 } from '../support/fake-s3'
 
@@ -89,4 +89,9 @@ test('S3 yang tidak bisa dijangkau menjadi galat, bukan objek hilang', async () 
   const store = s3RecordingStore(SETTINGS, { requestHandler: refused })
   await assert.rejects(store.size(KEY), /ECONNREFUSED/)
   await assert.rejects(store.open(KEY, { start: 0, end: 1 }), /ECONNREFUSED/)
+})
+
+test('URL objek tanpa tanda tangan mengikuti gaya alamat', () => {
+  assert.equal(objectUrl({ endpoint: 'https://s3.example.test', bucket: 'bucket', forcePathStyle: true }, 'rekaman/_periksa/a b.webm'), 'https://s3.example.test/bucket/rekaman/_periksa/a%20b.webm')
+  assert.equal(objectUrl({ endpoint: 'https://s3.example.test', bucket: 'bucket', forcePathStyle: false }, 'rekaman/_periksa/a b.webm'), 'https://bucket.s3.example.test/rekaman/_periksa/a%20b.webm')
 })
