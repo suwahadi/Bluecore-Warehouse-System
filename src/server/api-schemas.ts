@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ACCOUNT_STATUSES } from '@/domain/account'
 import { USERNAME_PATTERN, USERNAME_RULE } from '@/domain/credentials'
 import { normalizePhone, PHONE_RULE } from '@/domain/phone'
+import { RECORDING_KINDS } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
 
 const NO_CONTROL_CHARS = /^[^\p{Cc}\p{Cf}]*$/u
@@ -297,3 +298,13 @@ export const shipmentReprintRequestBody = z.strictObject({
 })
 
 export const shipmentReprintBody = z.strictObject({ requestId: entityId })
+
+export const recordingListQuery = z.strictObject({
+  cari: z.string().max(120).optional(),
+  jenis: z.enum(RECORDING_KINDS).optional(),
+  stasiun: z.string().max(20).optional(),
+  packer: entityId.optional(),
+  tanggal: z.iso.date().optional(),
+  produsen: entityId.optional(),
+  halaman: z.coerce.number().int().min(1).max(10000).optional(),
+})

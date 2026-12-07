@@ -6,7 +6,13 @@ export const PENDING_UPLOAD_LIMIT = 200
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export type RecordingStatus = 'tersimpan' | 'menunggu' | 'terlalu-besar' | 'tidak-diunggah' | 'terhapus'
+export const RECORDING_KINDS = ['semua', 'packing', 'dibatalkan', 'manual', 'hold'] as const
+
+export type RecordingKind = (typeof RECORDING_KINDS)[number]
+
+export const RECORDING_STATUSES = ['tersimpan', 'menunggu', 'terlalu-besar', 'tidak-diunggah', 'terhapus'] as const
+
+export type RecordingStatus = (typeof RECORDING_STATUSES)[number]
 
 export type RecordingState = { storageKey: string | null; purgedAt: Date | null; bytes: number; startedAt: Date; heldAt: Date | null }
 

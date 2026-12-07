@@ -5,6 +5,7 @@ import { AppError } from '@/domain/errors'
 import { roleNeedsProducer, type Role } from '@/domain/roles'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor, type Transaction } from '../db/client'
+import { escapeLike } from '../db/like'
 import { rethrowDuplicate } from '../db-errors'
 import { auditEvents, producers, sessions, stations, users } from '../db/schema'
 import { requireStepUp } from '../guards'
@@ -105,8 +106,6 @@ const visibleTo = (ctx: AuthContext): SQL | undefined => {
   if (ctx.role === 'superadmin') return undefined
   return ctx.role === 'admin' && ctx.producer ? eq(users.producerId, ctx.producer.id) : sql`false`
 }
-
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, match => `\\${match}`)
 
 const encodeCursor = (name: string, id: string) => Buffer.from(JSON.stringify([name, id])).toString('base64url')
 

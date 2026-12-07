@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ACCOUNT_STATUSES } from '@/domain/account'
 import { ERROR_STATUS, type ErrorCode } from '@/domain/errors'
+import { RECORDING_STATUSES } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
 import { SHOWN_STATUSES } from '@/domain/po/status'
 import { SOURCE_KINDS } from '@/domain/sources/versions'
@@ -508,3 +509,53 @@ export const monitorEnvelope = z.strictObject({
 export const recordingUploadResponse = z.strictObject({ uploaded: z.boolean() })
 
 export const pendingRecordingsResponse = z.strictObject({ items: z.array(z.strictObject({ id: z.uuid(), path: z.string(), bytes: z.int() })) })
+
+const recordingListItem = z.strictObject({
+  id: z.uuid(),
+  producer: z.string(),
+  number: z.string(),
+  product: z.string(),
+  variant: z.string(),
+  cartonIndex: z.int(),
+  cartonTotal: z.int(),
+  cartonCode: z.string(),
+  startedAt: timestamp,
+  durationMs: z.int(),
+  packer: z.string().nullable(),
+  station: z.string().nullable(),
+  typedInputs: z.int().nullable(),
+  status: z.enum(RECORDING_STATUSES),
+  cancelled: z.boolean(),
+  held: z.boolean(),
+})
+
+const kindCounts = z.strictObject({ semua: z.int(), packing: z.int(), dibatalkan: z.int(), manual: z.int(), hold: z.int() })
+
+const namedRef = z.strictObject({ id: z.uuid(), name: z.string() })
+
+export const recordingPage = z.strictObject({
+  items: z.array(recordingListItem),
+  total: z.int(),
+  page: z.int(),
+  pageSize: z.literal(25),
+  counts: kindCounts,
+  options: z.strictObject({ stations: z.array(z.string()), packers: z.array(namedRef), producers: z.array(namedRef) }),
+})
+
+export const recordingDetailResponse = recordingListItem.extend({
+  bytes: z.int(),
+  sha256: z.string(),
+  deviceName: z.string(),
+  audio: z.boolean(),
+  scanned: z.int().nullable(),
+  wrongScans: z.int().nullable(),
+  weightGrams: z.int().nullable(),
+  weightCheck: z.enum(['sesuai', 'menyimpang', 'manual']).nullable(),
+  markers: z.array(z.strictObject({ at: z.int(), text: z.string() })),
+  items: z.array(z.strictObject({ product: z.string(), variant: z.string(), bn: z.string(), ed: z.string(), qty: z.int(), scanned: z.int().nullable() })),
+  cancellation: z.strictObject({ by: z.string(), reason: z.string(), at: timestamp }).nullable(),
+  hold: z.strictObject({ by: z.string(), role: z.enum(['superadmin', 'admin']), at: timestamp }).nullable(),
+  uploadedAt: timestamp.nullable(),
+  purgedAt: timestamp.nullable(),
+  canReleaseHold: z.boolean(),
+})
