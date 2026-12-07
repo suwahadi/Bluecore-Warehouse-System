@@ -44,8 +44,9 @@ test('stream yang putus tidak meninggalkan file', async () => {
 test('dua simpan bersamaan ke kunci sama tidak saling gagal', async () => {
   const root = await tempRoot()
   const store = diskRecordingStore(root)
-  await Promise.all([store.put(KEY, Readable.from([TEN]), 10), store.put(KEY, Readable.from([TEN]), 10)])
+  for (let round = 0; round < 20; round++) await Promise.all(Array.from({ length: 4 }, () => store.put(KEY, Readable.from([TEN]), 10)))
   assert.equal(await store.size(KEY), 10)
+  assert.deepEqual((await listAll(root)).filter(entry => entry.endsWith('.part')), [])
   await rm(root, { recursive: true, force: true })
 })
 

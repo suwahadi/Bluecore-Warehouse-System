@@ -19,9 +19,31 @@ export type RecordingStore = {
   playUrl(recordingId: string, key: string, now: Date): Promise<{ url: string; expiresAt: string }>
 }
 
-const missing = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: string }).code === 'ENOENT'
+const errorCode = (error: unknown): string | undefined => (typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined)
+
+const missing = (error: unknown): boolean => errorCode(error) === 'ENOENT'
+
+const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
+const RENAME_ATTEMPTS = 5
+
+const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
 export const playExpiry = (now: Date): string => new Date(now.getTime() + PLAY_URL_SECONDS * 1000).toISOString()
+
+const moveIntoPlace = async (part: string, destination: string, bytes: number, currentSize: () => Promise<number | null>): Promise<void> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await rename(part, destination)
+    } catch (error) {
+      if (!BUSY_CODES.has(errorCode(error) ?? '')) throw error
+      if (attempt >= RENAME_ATTEMPTS) {
+        if ((await currentSize()) !== bytes) throw error
+        return rm(part, { force: true })
+      }
+      await pause(attempt * 20)
+    }
+  }
+}
 
 export const diskRecordingStore = (root: string): RecordingStore => {
   const base = path.resolve(root)
@@ -39,13 +61,13 @@ export const diskRecordingStore = (root: string): RecordingStore => {
     }
   }
   return {
-    put: async (key, body) => {
+    put: async (key, body, bytes) => {
       const destination = target(key)
       const part = `${destination}.${randomUUID()}.part`
       await mkdir(path.dirname(destination), { recursive: true })
       try {
         await pipeline(body, createWriteStream(part, { flags: 'wx' }))
-        await rename(part, destination)
+        await moveIntoPlace(part, destination, bytes, () => size(key))
       } catch (error) {
         await rm(part, { force: true })
         throw error
