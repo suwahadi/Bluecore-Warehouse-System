@@ -38,15 +38,16 @@ const receivedUntilLength = (body: unknown, length: number, abortSignal: AbortSi
   })
 }
 
-export const fakeS3 = () => {
+export const fakeS3 = (options: { onPut?: (headers: Record<string, string>) => void } = {}) => {
   const objects = new Map<string, Uint8Array>()
   const requests: string[] = []
-  const handle = async (request: FakeRequest, options: { abortSignal?: AbortSignal } = {}): Promise<{ response: FakeResponse }> => {
+  const handle = async (request: FakeRequest, requestOptions: { abortSignal?: AbortSignal } = {}): Promise<{ response: FakeResponse }> => {
     requests.push(`${request.method} ${request.path}`)
     const key = decodeURIComponent(request.path.replace(/^\//, ''))
     const stored = objects.get(key)
     if (request.method === 'PUT') {
-      objects.set(key, await receivedUntilLength(request.body, Number(header(request.headers, 'content-length') ?? 0), options.abortSignal))
+      options.onPut?.(Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value])))
+      objects.set(key, await receivedUntilLength(request.body, Number(header(request.headers, 'content-length') ?? 0), requestOptions.abortSignal))
       return reply(200, '', { etag: '"uji"' })
     }
     if (request.method === 'DELETE') {

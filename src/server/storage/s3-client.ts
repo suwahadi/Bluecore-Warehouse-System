@@ -29,3 +29,12 @@ export const s3Client = (settings: S3Settings, options: S3ClientOptions = {}): S
   })
 
 export const isNotFound = (error: unknown): boolean => error instanceof S3ServiceException && (error.$metadata.httpStatusCode === 404 || error.name === 'NoSuchKey' || error.name === 'NotFound')
+
+export const nullWhenMissing = async <T>(work: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await work()
+  } catch (error) {
+    if (isNotFound(error)) return null
+    throw error
+  }
+}

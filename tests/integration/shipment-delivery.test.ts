@@ -12,9 +12,11 @@ import { config } from '@/server/config'
 import { db } from '@/server/db/client'
 import { shipmentFiles, shipments } from '@/server/db/schema'
 import { listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
-import { deliverShipment } from '@/server/services/shipment-delivery-service'
+import { deliverShipment, shipmentFile } from '@/server/services/shipment-delivery-service'
 import { printShipment, shipmentDetail } from '@/server/services/shipment-service'
 import { diskEvidenceStore, type EvidenceStore } from '@/server/storage/evidence'
+import { s3EvidenceStore } from '@/server/storage/evidence-s3'
+import { fakeS3 } from '../support/fake-s3'
 import { PACKING_NOW } from '../support/packing'
 import { deliverForm, EXE_BYTES, PDF_BYTES, PNG_BYTES, shippingSetup } from '../support/shipping'
 import { signedIn } from './flows'
@@ -126,6 +128,7 @@ test('semua file permintaan dihapus bila penulisan file kedua gagal', async () =
       await disk.write(relativePath, bytes)
     },
     read: disk.read,
+    size: disk.size,
     remove: disk.remove,
   }
   await assert.rejects(deliverShipment(admin, shipment.id, { version: shipment.version, cartonIds, note: null, files: [pdf('a.pdf'), pdf('b.pdf')] }, meta, PACKING_NOW, failing), { message: 'disk penuh' })
@@ -253,4 +256,31 @@ test('galat sesudah validasi tercatat membatalkan semuanya: tetap Siap jalan, ta
   assert.deepEqual(record, { status: 'siap_jalan', version: shipment.version })
   assert.deepEqual(await db().select().from(shipmentFiles).where(eq(shipmentFiles.shipmentId, shipment.id)), [])
   assert.deepEqual(await storedFiles(), [])
+})
+
+const S3_SETTINGS = { endpoint: 'https://s3.example.test', region: 'auto', bucket: 'bucket', accessKeyId: 'kunci', secretAccessKey: 'rahasia', forcePathStyle: true, playback: 'app' as const }
+
+test('surat jalan di S3: tersimpan di bawah surat-jalan/ dan dibuka lewat aplikasi', async () => {
+  const { admin, shipment, cartonIds } = await printedPo2()
+  const fake = fakeS3()
+  const store = s3EvidenceStore(S3_SETTINGS, { requestHandler: fake.handler })
+  await deliverShipment(admin, shipment.id, { version: shipment.version, cartonIds, note: null, files: [pdf()] }, meta, PACKING_NOW, store)
+  const [file] = await db().select().from(shipmentFiles).where(eq(shipmentFiles.shipmentId, shipment.id))
+  assert.ok(file)
+  assert.deepEqual([...fake.objects.keys()], [`bucket/surat-jalan/${file.storedPath}`])
+  assert.deepEqual(await storedFiles(), [])
+  const opened = await shipmentFile(admin, shipment.id, file.id, meta, store)
+  assert.deepEqual([...opened.bytes], [...PDF_BYTES])
+  assert.equal(opened.mime, 'application/pdf')
+})
+
+test('objek surat jalan yang tidak ada di bucket dijawab tidak ditemukan', async () => {
+  const { admin, shipment, cartonIds } = await printedPo2()
+  const fake = fakeS3()
+  const store = s3EvidenceStore(S3_SETTINGS, { requestHandler: fake.handler })
+  await deliverShipment(admin, shipment.id, { version: shipment.version, cartonIds, note: null, files: [pdf()] }, meta, PACKING_NOW, store)
+  const [file] = await db().select().from(shipmentFiles).where(eq(shipmentFiles.shipmentId, shipment.id))
+  assert.ok(file)
+  fake.objects.clear()
+  await assert.rejects(shipmentFile(admin, shipment.id, file.id, meta, store), (error: unknown) => error instanceof AppError && error.code === 'NOT_FOUND' && error.message === 'File surat jalan tidak ditemukan di server.')
 })

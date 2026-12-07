@@ -1,12 +1,14 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AppError } from '@/domain/errors'
 import { config } from '../config'
+import { s3EvidenceStore } from './evidence-s3'
 import { resolveInside } from './paths'
 
 export type EvidenceStore = {
   write(relativePath: string, bytes: Uint8Array): Promise<void>
   read(relativePath: string): Promise<Uint8Array | null>
+  size(relativePath: string): Promise<number | null>
   remove(relativePath: string): Promise<void>
 }
 
@@ -42,6 +44,15 @@ export const diskEvidenceStore = (root: string): EvidenceStore => {
         throw error
       }
     },
+    size: async relativePath => {
+      const target = insideRoot(base, relativePath)
+      try {
+        return (await stat(target)).size
+      } catch (error) {
+        if (missing(error)) return null
+        throw error
+      }
+    },
     remove: async relativePath => {
       await rm(insideRoot(base, relativePath), { force: true })
     },
@@ -49,7 +60,12 @@ export const diskEvidenceStore = (root: string): EvidenceStore => {
 }
 
 export const evidenceStore = (): EvidenceStore => {
-  const root = config().suratJalanDir
+  const settings = config()
+  if (settings.storageDriver === 's3') {
+    if (!settings.s3) throw new AppError('INTERNAL', { message: 'Isian S3_* belum lengkap.' })
+    return s3EvidenceStore(settings.s3)
+  }
+  const root = settings.suratJalanDir
   if (!root) throw new AppError('INTERNAL', { message: 'Folder file surat jalan belum diatur. Isi SURAT_JALAN_DIR di .env.' })
   return diskEvidenceStore(root)
 }
