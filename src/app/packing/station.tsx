@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { stationLabel } from '@/domain/packing/lock'
 import { recordingPath, recordingSidecar, type RecordingData } from '@/domain/packing/recording'
 import { classifyScan, type ScanInput } from '@/domain/packing/scan'
+import type { SopBundle } from '@/domain/sop/catalog'
 import { formatDiffGrams, formatGrams, formatKg, formatKgShort, MANUAL_WEIGHT_HINT, manualConfirmMessage } from '@/domain/packing/weight'
 import { apiGet, apiSend, errorMessageOf, retryable } from '@/lib/api-client'
 import type { StationOverview } from '@/server/services/packing-service'
@@ -45,6 +46,7 @@ type StationProps = {
   producer: string
   station: string
   initial: StationOverview
+  sop: SopBundle
 }
 
 function FillBar({ value, max }: { value: number; max: number }) {
@@ -73,7 +75,7 @@ const markerFor = (state: StationState, input: ScanInput, code: string): string 
   return input.kind === 'product' && input.ean13 === carton.ean13 ? `Pcs ${state.scanned + 1} dari ${carton.qty}` : `Barang salah: ${code}`
 }
 
-export function PackingStation({ packer, producer, station, initial }: StationProps) {
+export function PackingStation({ packer, producer, station, initial, sop }: StationProps) {
   const router = useRouter()
   const [state, dispatch] = useReducer(stationReducer, INITIAL_STATION)
   const [overview, setOverview] = useState(initial)
@@ -518,7 +520,7 @@ export function PackingStation({ packer, producer, station, initial }: StationPr
           </button>
         </div>
       </header>
-      <PackingGuide open={guideOpen} onOpenChange={setGuideOpen} className="with-packing-progress">
+      <PackingGuide open={guideOpen} onOpenChange={setGuideOpen} className="with-packing-progress" sop={sop}>
         <div className="packing-progress">
           <ol aria-label="Tahapan packing">
             {STEPS.map((label, index) => (

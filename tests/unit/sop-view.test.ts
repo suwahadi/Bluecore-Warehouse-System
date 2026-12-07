@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { GuideBody } from '@/app/packing/packing-guide'
 import { SopLibrary } from '@/app/sop/sop-library'
 import { SopArticle } from '@/components/sop/sop-article'
 import { SopInline } from '@/components/sop/sop-inline'
@@ -74,4 +75,21 @@ test('halaman SOP: Superadmin mendapat Kelola file SOP, Admin tidak', () => {
 test('halaman /sop dijaga izin sop.read', () => {
   const page = readFileSync(path.join(process.cwd(), 'src/app/sop/page.tsx'), 'utf8')
   for (const text of ["includes('sop.read')", "redirect('/login')", 'notFound()', "'SOP · Bluecore'", 'activeHref="/sop"', 'initialSopId(']) assert.ok(page.includes(text), text)
+})
+
+test('panduan kios menaruh SOP sebelum catatan stiker, dan tanpa SOP tetap utuh', () => {
+  const withSop = html(createElement(GuideBody, { sop: bundle(['sop-label']) }))
+  assert.ok(withSop.indexOf('class="sop-inline"') > -1)
+  assert.ok(withSop.indexOf('class="sop-inline"') < withSop.indexOf('class="workflow-callout"'))
+  const without = html(createElement(GuideBody, { sop: bundle([]) }))
+  assert.ok(!without.includes('sop-inline'))
+  assert.ok(without.includes('class="workflow-callout"'))
+})
+
+test('kerangka dan kios menghitung SOP dari peran dan path', () => {
+  const shell = readFileSync(path.join(process.cwd(), 'src/components/workspace/workspace-shell.tsx'), 'utf8')
+  for (const text of ['sopsForPage(session.role, activeHref)', '<SopPageButton']) assert.ok(shell.includes(text), text)
+  assert.ok(shell.indexOf('<SopPageButton') < shell.indexOf('<ThemeToggle'))
+  const kiosk = readFileSync(path.join(process.cwd(), 'src/app/packing/station-page.tsx'), 'utf8')
+  assert.ok(kiosk.includes("sopsForPage(session.role, '/packing')"))
 })

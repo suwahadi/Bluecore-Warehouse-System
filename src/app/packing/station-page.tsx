@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { AppError } from '@/domain/errors'
+import { sopsForPage } from '@/domain/sop/catalog'
 import type { AuthContext } from '@/server/sessions'
 import { stationOverview } from '@/server/services/packing-service'
+import { sopBundle } from '@/server/services/sop-service'
 import { PackingStation } from './station'
 import './packing.css'
 import './packing-adjust.css'
+import '@/components/sop/sop.css'
 
 export async function StationPage({ session }: { session: AuthContext }) {
   const overview = await stationOverview(session).catch((error: unknown) => {
@@ -25,5 +28,6 @@ export async function StationPage({ session }: { session: AuthContext }) {
       </main>
     )
   }
-  return <PackingStation packer={session.name} producer={session.producer?.name ?? ''} station={overview.station} initial={overview} />
+  const sop = await sopBundle(session.role, sopsForPage(session.role, '/packing').map(item => item.id))
+  return <PackingStation packer={session.name} producer={session.producer?.name ?? ''} station={overview.station} initial={overview} sop={sop} />
 }

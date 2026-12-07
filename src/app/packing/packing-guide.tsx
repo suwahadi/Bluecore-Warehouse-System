@@ -2,7 +2,9 @@
 
 import type { ReactNode } from 'react'
 import { ArrowRight, Info, X } from 'lucide-react'
+import { SopInline } from '@/components/sop/sop-inline'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import type { SopBundle } from '@/domain/sop/catalog'
 
 const ROUTE = ['Aktifkan Kamera', 'Mulai Packing', 'Scan tiap pcs', 'Timbang', 'Tutup kardus', 'Scan label lagi']
 
@@ -33,10 +35,44 @@ type PackingGuideProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   className: string
+  sop: SopBundle
   children: ReactNode
 }
 
-export function PackingGuide({ open, onOpenChange, className, children }: PackingGuideProps) {
+export function GuideBody({ sop }: { sop: SopBundle }) {
+  return (
+    <div className="workflow-body">
+      <SopInline bundle={sop} />
+      <p className="workflow-callout">
+        <b>Stiker:</b> tempel stiker PRODUKSI sebelum packing; tempel stiker FULFILLMENT setelah kardus ditutup. FULFILLMENT memuat EAN produk yang sama dengan botol, jadi bisa terhitung sebagai pcs bila ikut discan. Isi kardus penuh dulu; kardus yang
+        isinya tidak penuh dikerjakan terakhir. Scan barcode NOMOR PO untuk membuka kardus baru, lalu scan BARCODE KARDUS di stiker PRODUKSI untuk menutup.
+      </p>
+      <ol className="workflow-route" aria-label="Urutan alur">
+        {ROUTE.map((label, index) => (
+          <li key={label}>
+            <span>{label}</span>
+            {index < ROUTE.length - 1 && <ArrowRight size={17} aria-hidden="true" />}
+          </li>
+        ))}
+      </ol>
+      <ol className="workflow-steps">
+        {STEPS.map((step, index) => (
+          <li key={step.title}>
+            <span className="workflow-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            <div>
+              <h3>{step.title}</h3>
+              <p>{step.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+export function PackingGuide({ open, onOpenChange, className, sop, children }: PackingGuideProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <div className={`workflow-bar ${className}`}>
@@ -56,33 +92,7 @@ export function PackingGuide({ open, onOpenChange, className, children }: Packin
             <X size={20} />
           </DialogClose>
         </DialogHeader>
-        <div className="workflow-body">
-          <p className="workflow-callout">
-            <b>Stiker:</b> tempel stiker PRODUKSI sebelum packing; tempel stiker FULFILLMENT setelah kardus ditutup. FULFILLMENT memuat EAN produk yang sama dengan botol, jadi bisa terhitung sebagai pcs bila ikut discan. Isi kardus penuh dulu; kardus yang
-            isinya tidak penuh dikerjakan terakhir. Scan barcode NOMOR PO untuk membuka kardus baru, lalu scan BARCODE KARDUS di stiker PRODUKSI untuk menutup.
-          </p>
-          <ol className="workflow-route" aria-label="Urutan alur">
-            {ROUTE.map((label, index) => (
-              <li key={label}>
-                <span>{label}</span>
-                {index < ROUTE.length - 1 && <ArrowRight size={17} aria-hidden="true" />}
-              </li>
-            ))}
-          </ol>
-          <ol className="workflow-steps">
-            {STEPS.map((step, index) => (
-              <li key={step.title}>
-                <span className="workflow-number" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <GuideBody sop={sop} />
         <footer className="workflow-footer">
           <span />
           <DialogClose className="workflow-done">Mengerti</DialogClose>

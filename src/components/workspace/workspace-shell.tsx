@@ -3,10 +3,13 @@ import Link from 'next/link'
 import { FilePlus2 } from 'lucide-react'
 import { cookies } from 'next/headers'
 import { Logo } from '@/components/logo'
+import { SopPageButton } from '@/components/sop/sop-page-button'
 import { ROLE_LABEL } from '@/domain/roles'
+import { sopsForPage } from '@/domain/sop/catalog'
 import { initials } from '@/lib/format'
 import { THEME_COOKIE, parseTheme } from '@/lib/theme'
 import type { AuthContext } from '@/server/sessions'
+import { sopBundle } from '@/server/services/sop-service'
 import { navFor } from './nav'
 import { SidebarLegend } from './sidebar-legend'
 import { SidebarSignOut } from './sidebar-sign-out'
@@ -17,6 +20,7 @@ import './workspace.css'
 import './components.css'
 import './components-adjust.css'
 import './sidebar-po.css'
+import '@/components/sop/sop.css'
 
 const MENU_BUTTON_CLASS =
   'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground h-8 text-sm'
@@ -26,6 +30,7 @@ type WorkspaceShellProps = { session: AuthContext; activeHref: string; title: st
 export async function WorkspaceShell({ session, activeHref, title, children }: WorkspaceShellProps) {
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value)
   const avatar = initials(session.name) || 'BC'
+  const sop = await sopBundle(session.role, sopsForPage(session.role, activeHref).map(item => item.id))
   return (
     <div data-slot="sidebar-wrapper" className="group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar">
       <div className="workspace-shell">
@@ -80,6 +85,7 @@ export async function WorkspaceShell({ session, activeHref, title, children }: W
             <span className="sr-only">{title}</span>
             <div className="topbar-spacer" />
             <div className="topbar-actions">
+              <SopPageButton bundle={sop} />
               <ThemeToggle initialTheme={theme} />
               <div className="topbar-divider" />
               <span className="avatar" aria-label={session.name}>
