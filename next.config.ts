@@ -8,6 +8,7 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  output: 'standalone',
   poweredByHeader: false,
   serverExternalPackages: ['@node-rs/argon2', 'mysql2'],
   turbopack: { root: __dirname },

@@ -1,0 +1,13 @@
+.git
+node_modules
+.next
+storage
+tests
+deploy
+MEMORY.md
+.superpowers
+.playwright-mcp
+.env*
+*.tsbuildinfo
+Dockerfile
+.dockerignore
