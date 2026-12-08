@@ -17,10 +17,11 @@ USER node
 
 FROM node:24.23.0-bookworm-slim AS app
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 TZ=Asia/Jakarta
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 TZ=Asia/Jakarta NODE_OPTIONS="--require /app/http-timeouts.cjs"
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/src/server/http-timeouts.cjs ./http-timeouts.cjs
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

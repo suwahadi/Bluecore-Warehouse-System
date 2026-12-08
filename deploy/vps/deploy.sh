@@ -16,5 +16,6 @@ export APP_TAG
 "$dir/compose.sh" build app tools
 "$dir/compose.sh" up -d --wait db
 "$dir/compose.sh" run --rm tools tsx scripts/db-setup.ts
+"$dir/backup.sh"
 "$dir/compose.sh" run --rm tools tsx scripts/migrate.ts
 "$dir/activate.sh" "$APP_TAG"
