@@ -8,4 +8,7 @@ if [ -z "${APP_TAG:-}" ]; then
 fi
 export APP_TAG
 
+CADDYFILE_SHA=$(sha256sum "$dir/Caddyfile" | cut -c1-16)
+export CADDYFILE_SHA
+
 exec docker compose --project-directory "$dir" -f "$dir/compose.yml" --env-file "$dir/../storage/.env.storage" --env-file "$dir/.env" "$@"

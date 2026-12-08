@@ -7,7 +7,7 @@ Aplikasi, database, HTTPS, dan penyimpanan file berjalan di satu VPS Debian deng
 | File | Isi |
 |---|---|
 | `compose.yml` | Proyek `bluecore`: `caddy` (port 80 dan 443), `app` (Next.js), `db` (MySQL 8.4), `tools` (migrasi, purge, pemeriksa S3; hanya lewat `run`). Database dan aplikasi tanpa port ke host. |
-| `Caddyfile` | Situs `{$PUBLIC_IP}`, sertifikat IP Let's Encrypt, `reverse_proxy app:3000`. |
+| `Caddyfile` | Situs `{$PUBLIC_IP}`, sertifikat IP Let's Encrypt, `reverse_proxy app:3000`. `default_sni` wajib karena browser tidak mengirim SNI untuk alamat IP. Kontainer `caddy` dibuat ulang otomatis saat file ini berubah (label sidik file dari `compose.sh`). |
 | `.env.example` | Nama variabel `deploy/vps/.env`. File aslinya dibuat `setup.sh`. |
 | `setup.sh <ip-publik>` | Persiapan VPS sekali: firewall, zona waktu, rahasia acak, timer. Aman diulang; rahasia yang sudah ada tidak diganti. |
 | `deploy.sh` | Pasang atau update: tarik `main`, Garage + `init.sh`, build image bertanda commit, migrasi, nyalakan. |

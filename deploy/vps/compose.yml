@@ -22,6 +22,8 @@ services:
       - "443:443/udp"
     environment:
       PUBLIC_IP: ${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
+    labels:
+      bluecore.caddyfile: ${CADDYFILE_SHA:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
