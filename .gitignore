@@ -10,3 +10,5 @@ next-env.d.ts
 /storage/
 .env.storage-test
 deploy/storage/.env.storage
+deploy/vps/.env
+deploy/vps/.deployed

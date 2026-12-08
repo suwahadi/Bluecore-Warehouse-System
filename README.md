@@ -32,6 +32,8 @@ npm run dev
 
 Untuk dipakai di jaringan gudang, jalankan aplikasi di belakang reverse proxy HTTPS (misalnya nginx atau Caddy) dan isi `APP_ORIGIN` dengan alamat `https://`. Proxy wajib menimpa header `X-Forwarded-For` dengan IP asli klien. Tanpa proxy, klien bisa mengisi header itu sendiri, sehingga batas percobaan login per IP bisa diakali dan IP di log audit tidak bisa dipercaya. Batas per username tetap berlaku. Proxy juga harus menerima body sampai 80 MB, karena impor data memakai file sampai 80 MB dan validasi surat jalan mengirim sampai 51 MB. Bawaan nginx hanya 1 MB, jadi isi `client_max_body_size 80m;`. Tanpa itu unggahan gagal dengan galat jaringan umum.
 
+Deploy ke VPS dengan Docker (Caddy dengan HTTPS untuk alamat IP, MySQL, Garage, cadangan harian): lihat `deploy/vps/README.md`.
+
 ## Tes
 
 ```sh

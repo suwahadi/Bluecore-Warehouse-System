@@ -1,0 +1,8 @@
+[Unit]
+Description=Hapus rekaman Bluecore yang lewat masa simpan
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/bluecore/deploy/vps/purge.sh

@@ -1,0 +1,9 @@
+[Unit]
+Description=Hapus rekaman Bluecore yang lewat masa simpan setiap hari
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,96 @@
+name: bluecore
+
+x-app-env: &app-env
+  DATABASE_URL: mysql://bluecore_app:${MYSQL_APP_PASSWORD:?Isi MYSQL_APP_PASSWORD di deploy/vps/.env}@db:3306/bluecore_warehouse
+  APP_ORIGIN: https://${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
+  STORAGE_DRIVER: s3
+  S3_ENDPOINT: http://garage:3900
+  S3_REGION: garage
+  S3_BUCKET: ${GARAGE_BUCKET:?Isi GARAGE_BUCKET di deploy/storage/.env.storage}
+  S3_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY_ID:?Jalankan deploy/storage/init.sh lebih dulu}
+  S3_SECRET_ACCESS_KEY: ${GARAGE_SECRET_ACCESS_KEY:?Jalankan deploy/storage/init.sh lebih dulu}
+  S3_FORCE_PATH_STYLE: "true"
+  S3_PLAYBACK: app
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - frontend
+
+  app:
+    build:
+      context: ../..
+      target: app
+    image: bluecore-app:${APP_TAG:-latest}
+    restart: unless-stopped
+    environment: *app-env
+    networks:
+      - frontend
+      - backend
+      - storage
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: mysql:8.4.13
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=1G"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Isi MYSQL_ROOT_PASSWORD di deploy/vps/.env}
+      TZ: Asia/Jakarta
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  tools:
+    build:
+      context: ../..
+      target: tools
+    image: bluecore-tools:${APP_TAG:-latest}
+    profiles:
+      - tools
+    environment:
+      <<: *app-env
+      DATABASE_ADMIN_URL: mysql://root:${MYSQL_ROOT_PASSWORD:?Isi MYSQL_ROOT_PASSWORD di deploy/vps/.env}@db:3306/bluecore_warehouse
+      DATABASE_APP_HOSTS: 10.88.0.%
+    networks:
+      - backend
+      - storage
+
+networks:
+  frontend:
+  backend:
+    ipam:
+      config:
+        - subnet: 10.88.0.0/24
+  storage:
+    external: true
+    name: bluecore-storage_default
+
+volumes:
+  caddy-data:
+  caddy-config:
+  mysql-data:
