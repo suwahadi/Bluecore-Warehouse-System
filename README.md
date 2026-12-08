@@ -20,7 +20,7 @@ npm run db:migrate
 npm run bootstrap:superadmin -- --name "Nama Superadmin" --username superadmin
 ```
 
-`db:setup` membuat database dan user aplikasi. `db:migrate` menjalankan migrasi lalu memberi user aplikasi hak tabel: tabel `audit_events` hanya boleh dibaca dan ditambah. `bootstrap:superadmin` hanya berjalan bila belum ada superadmin aktif. Perintah ini menampilkan password sementara sekali saja, dan password itu wajib diganti saat login pertama. Produsen, admin, dan staf dibuat dari aplikasi oleh pengelolanya.
+`db:setup` membuat database dan user aplikasi. User itu hanya boleh masuk dari host di `DATABASE_APP_HOSTS` (dipisah koma); bila kosong, `localhost,127.0.0.1`. Isi bila aplikasi berjalan di host atau kontainer lain, misalnya `10.88.0.%` di compose VPS. `db:migrate` menjalankan migrasi lalu memberi user aplikasi hak tabel: tabel `audit_events` hanya boleh dibaca dan ditambah. `bootstrap:superadmin` hanya berjalan bila belum ada superadmin aktif. Perintah ini menampilkan password sementara sekali saja, dan password itu wajib diganti saat login pertama. Produsen, admin, dan staf dibuat dari aplikasi oleh pengelolanya.
 
 ## Menjalankan
 

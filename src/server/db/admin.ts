@@ -5,7 +5,15 @@ import mysql from 'mysql2/promise'
 import { connectionOptions } from './client'
 import { APP_TABLES, APPEND_ONLY_TABLES } from './schema'
 
-const APP_HOSTS = ['localhost', '127.0.0.1'] as const
+export const DEFAULT_APP_HOSTS: readonly string[] = ['localhost', '127.0.0.1']
+
+export const parseAppHosts = (value: string | undefined): string[] => {
+  if (!value) return [...DEFAULT_APP_HOSTS]
+  const hosts = value.split(',').map(host => host.trim()).filter(Boolean)
+  if (hosts.length === 0) throw new Error('DATABASE_APP_HOSTS harus berisi minimal satu host.')
+  if (!hosts.every(host => /^[A-Za-z0-9._%:-]+$/.test(host))) throw new Error('DATABASE_APP_HOSTS hanya boleh berisi host MySQL: huruf, angka, titik, minus, garis bawah, %, dan titik dua.')
+  return hosts
+}
 const MYSQL_NONEXISTING_TABLE_GRANT = 1147
 
 const ignoreMissingGrant = (error: unknown): void => {
@@ -39,24 +47,24 @@ const withConnection = async <T>(uri: string, work: (connection: mysql.Connectio
   }
 }
 
-export const setupDatabase = async (adminUrl: string, appUrl: string): Promise<void> => {
+export const setupDatabase = async (adminUrl: string, appUrl: string, hosts: readonly string[] = DEFAULT_APP_HOSTS): Promise<void> => {
   const account = appAccount(appUrl)
   await withConnection(serverUrl(adminUrl), async connection => {
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${account.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`)
-    for (const host of APP_HOSTS) {
+    for (const host of hosts) {
       await connection.query('CREATE USER IF NOT EXISTS ?@? IDENTIFIED BY ?', [account.user, host, account.password])
       await connection.query('ALTER USER ?@? IDENTIFIED BY ?', [account.user, host, account.password])
     }
   })
 }
 
-export const migrateDatabase = async (adminUrl: string, appUrl: string): Promise<void> => {
+export const migrateDatabase = async (adminUrl: string, appUrl: string, hosts: readonly string[] = DEFAULT_APP_HOSTS): Promise<void> => {
   const account = appAccount(appUrl)
   const target = new URL(serverUrl(adminUrl))
   target.pathname = `/${account.database}`
   await withConnection(target.toString(), async connection => {
     await migrate(drizzle(connection), { migrationsFolder: path.join(process.cwd(), 'drizzle') })
-    for (const host of APP_HOSTS) {
+    for (const host of hosts) {
       for (const table of APP_TABLES) {
         await connection.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON \`${account.database}\`.\`${table}\` TO ?@?`, [account.user, host])
       }
