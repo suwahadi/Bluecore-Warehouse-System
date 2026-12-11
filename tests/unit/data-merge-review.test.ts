@@ -30,10 +30,11 @@ const review = (problems: string[]): MergeReviewData => ({
 const render = (problems: string[]): string =>
   renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), busy: false, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
 
-test('layar gabung langsung menampilkan masalah yang membuat impor belum bisa disimpan', () => {
+test('layar gabung menampilkan banner Perubahan Belum Bisa Disimpan paling atas', () => {
   const markup = render([CASE_PROBLEM])
-  assert.match(markup, /<div role="alert" class="sa-error"><strong>Belum bisa disimpan\.<\/strong>/)
-  assert.ok(markup.includes(CASE_PROBLEM))
+  assert.match(markup, /^<section class="ds-merge"><div role="alert" class="sa-error save-problems"><p class="save-problems-title"><svg[^>]*>.*?<\/svg>Perubahan Belum Bisa Disimpan<\/p>/)
+  assert.ok(markup.indexOf(CASE_PROBLEM) > markup.indexOf('Perubahan Belum Bisa Disimpan'))
+  assert.ok(markup.indexOf('Perubahan Belum Bisa Disimpan') < markup.indexOf('Impor Master PO: menambah PO'))
 })
 
 test('layar gabung tanpa masalah tidak menampilkan blok galat', () => {

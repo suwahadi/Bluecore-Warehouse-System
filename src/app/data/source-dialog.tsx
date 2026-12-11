@@ -27,6 +27,8 @@ type View =
 
 const ORIGIN_LABEL = { impor: 'Impor file', aplikasi: 'Diubah di aplikasi', pulihkan: 'Pulihkan versi' } as const
 
+const IMPORT_SAVE_LABEL = 'Setujui Perubahan'
+
 const reviewFacts = (review: ImportReview): Array<[string, string]> => {
   const read: Array<[string, string]> = [
     ['Sumber', review.label],
@@ -242,6 +244,7 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
               onPassword={setPassword}
               onCancel={() => toMerge(view.review, view.replace)}
               onSave={note => save(`${base}/imports/${view.review.id}/apply`, note, chosenKeys(view.review.merge, view.replace))}
+              saveLabel={IMPORT_SAVE_LABEL}
             >
               <ReviewDiffs diff={confirmation.diff} />
             </ConfirmForm>
@@ -258,6 +261,7 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
               onPassword={setPassword}
               onCancel={back}
               onSave={note => save(`${base}/imports/${view.review.id}/apply`, note)}
+              saveLabel={IMPORT_SAVE_LABEL}
             >
               {!view.review.tabs && <ReviewDiffs diff={view.review} />}
             </ConfirmForm>

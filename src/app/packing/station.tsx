@@ -18,6 +18,7 @@ import { CAMERA_OFF, closeDevices, openDevices } from './camera'
 import { CameraPanel, clock, type CameraState } from './camera-panel'
 import { chooseFolder, folderReady, folderSupported, freeRecordingPath, hashBlob, loadFolder, writeRecording, type RecordingFolder } from './folder'
 import { beep } from './beep'
+import { ErrorNotice } from './error-notice'
 import { FolderSetup } from './folder-setup'
 import { BarcodeEntry, CartonEntry } from './manual-entry'
 import { PackingGuide } from './packing-guide'
@@ -716,11 +717,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
                         <p>Pilih kamera di panel kanan. Pastikan meja packing terlihat. →</p>
                       </div>
                     )}
-                    {idleError && (
-                      <p className="form-error" role="alert">
-                        {idleError}
-                      </p>
-                    )}
+                    {idleError && <ErrorNotice text={idleError} />}
                     {cameraReady && (
                       <div className="obk-manual-bar">
                         <CartonEntry id="manual-resi" label="Barcode gagal discan? Ketik nomor PO (penuh atau 0047)" field="Nomor PO" placeholder="0045 / PO.0045/CNTG/FLEXO/2026" onSubmit={text => void openWith(text, true)} />

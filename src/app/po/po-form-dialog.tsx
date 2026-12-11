@@ -9,7 +9,7 @@ import type { PoInput } from '@/domain/po/order-form'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
 import type { PoDetail, PoFormOptions, PoListItem } from '@/server/services/po-service'
-import { ConfirmForm } from '../data/import-review'
+import { ConfirmForm, SaveProblems } from '../data/import-review'
 import { digitsOnly } from './po-form-logic'
 
 type PoFormDialogProps = { options: PoFormOptions; edit: PoDetail | null; onClose: () => void; onSaved: (item: PoListItem) => void }
@@ -102,6 +102,7 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
             />
           ) : (
             <form className="ob-lots po-create" onSubmit={submit} noValidate>
+              <SaveProblems problems={check?.problems ?? []} className="po-create-wide" />
               {printed && <p className="ob-notice po-create-wide">Label kardus PO ini sudah dicetak. Hanya deadline kirim dan rencana terbit yang bisa diubah.</p>}
               {prepared && (
                 <p className="ob-notice po-create-wide">Admin produsen sudah mengisi tanggal produksi. Nomor PO terkunci; perubahan produk, qty, atau tanggal terbit membuat PO Perlu review sampai admin menyimpan ulang BN dan ED.</p>
@@ -187,16 +188,6 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
                   <dd>{totals ? `${totals.total.toLocaleString('id-ID')}${totals.rest ? ` (1 berisi ${totals.rest})` : ''}` : '—'}</dd>
                 </div>
               </dl>
-              {check && check.problems.length > 0 && (
-                <div role="alert" className="sa-error po-create-wide">
-                  <strong>Belum bisa disimpan.</strong>
-                  <ul>
-                    {check.problems.map(problem => (
-                      <li key={problem}>{problem}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
               {error && (
                 <p role="alert" className="op-error-text po-create-wide">
                   {error}

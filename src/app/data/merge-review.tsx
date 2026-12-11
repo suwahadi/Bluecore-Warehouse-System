@@ -78,6 +78,7 @@ export function MergeReview({ review, replace, busy, onReplace, onChoose, onCanc
   const chosen = chosenKeys(merge, replace).length
   return (
     <section className="ds-merge">
+      <SaveProblems problems={review.problems} />
       <h3>Impor Master PO: menambah PO</h3>
       <p>
         {review.totals.added} PO baru akan ditambahkan. {merge.same} PO sama persis dilewati. PO yang tidak ada di file tetap dipakai.
@@ -87,7 +88,6 @@ export function MergeReview({ review, replace, busy, onReplace, onChoose, onCanc
           Tab dibaca: {tabsText(review.tabs)}.{review.tabs.skipped.length > 0 && ` Tab lain dilewati: ${review.tabs.skipped.join(', ')}.`}
         </p>
       )}
-      <SaveProblems problems={review.problems} />
       {merge.missingColumns.map(message => (
         <p key={message} className="ds-warn">
           {message}

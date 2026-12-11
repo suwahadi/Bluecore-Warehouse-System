@@ -1,14 +1,22 @@
 'use client'
 
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { KeyRound } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { CircleAlert, KeyRound } from 'lucide-react'
 import type { DiffView } from '@/domain/sources/versions'
 
-export function SaveProblems({ problems }: { problems: string[] }) {
+export function SaveProblems({ problems, className }: { problems: string[]; className?: string }) {
+  const banner = useRef<HTMLDivElement>(null)
+  const shown = problems.join('\n')
+  useEffect(() => {
+    if (shown) banner.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [shown])
   if (problems.length === 0) return null
   return (
-    <div role="alert" className="sa-error">
-      <strong>Belum bisa disimpan.</strong>
+    <div ref={banner} role="alert" className={`sa-error save-problems${className ? ` ${className}` : ''}`}>
+      <p className="save-problems-title">
+        <CircleAlert size={24} aria-hidden="true" />
+        Perubahan Belum Bisa Disimpan
+      </p>
       <ul>
         {problems.map(problem => (
           <li key={problem}>{problem}</li>
@@ -51,6 +59,7 @@ export function ConfirmForm({ title, facts, children, problems, warnings, busy, 
   return (
     <form className="ds-confirm" onSubmit={submit}>
       {username !== undefined && <input type="text" name="username" autoComplete="username" value={username} readOnly hidden aria-hidden="true" tabIndex={-1} />}
+      <SaveProblems problems={problems} />
       <h3>{title}</h3>
       <dl>
         {facts.map(([label, value]) => (
@@ -61,7 +70,6 @@ export function ConfirmForm({ title, facts, children, problems, warnings, busy, 
         ))}
       </dl>
       {children}
-      <SaveProblems problems={problems} />
       {warnings.length > 0 && (
         <div className="ds-warn">
           <strong>Perlu diperhatikan</strong>

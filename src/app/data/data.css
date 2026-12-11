@@ -92,3 +92,7 @@ html body .sa-table.ds-table :is(.picking-sheets,.picking-sheet){height:auto!imp
 :is([data-theme="dark"], [data-theme="contrast"]) .ds-merge td small.ds-merge-lock {
   color: #ffe29a;
 }
+.sa-error.save-problems{color:#fff;background:#b3243a;border:2px solid #8d1425;border-radius:12px;scroll-margin-top:24px}
+.save-problems .save-problems-title{display:flex;align-items:center;gap:12px;margin:0;font-size:19px;font-weight:750;line-height:1.3}
+.save-problems .save-problems-title svg{flex-shrink:0}
+.sa-error.save-problems ul{margin:8px 0 0;padding-left:36px;font-size:15px;font-weight:600}
