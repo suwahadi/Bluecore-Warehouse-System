@@ -98,7 +98,7 @@ test('scan NOMOR PO tanpa kardus siap: dikerjakan staf lain, belum dicetak', asy
   await openCarton(other, { text: printed[1]!.barcode! }, meta, NOW)
   await assert.rejects(openCarton(staff, { text: '0001' }, meta, NOW), { message: 'Kardus PO.001/CNTG/FLEXO/2026 berikutnya sedang dikerjakan staf lain atau belum ada label tercetak. Lapor admin.' })
   const second = await openCarton(other, { text: printed[1]!.barcode! }, meta, NOW)
-  await closeCarton(other, second.carton.id, second.openId, { labelText: printed[1]!.barcode!, scanned: 15, weightGrams: 12550, recording: recordingFor(second.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+  await closeCarton(other, second.carton.id, second.openId, { labelText: printed[1]!.barcode!, scanned: 15, weightGrams: 12550, recording: recordingFor(second.carton, NOW), weightConfirmation: null }, meta, NOW)
   await assert.rejects(openCarton(staff, { text: '0001' }, meta, NOW), { message: 'Label kardus PO.001/CNTG/FLEXO/2026 berikutnya belum dicetak admin (2 dari 25 kardus selesai).' })
 })
 
@@ -107,7 +107,7 @@ test('scan BARCODE KARDUS yang sudah selesai membuka kardus berikutnya dan stike
   await packOne(staff, printed[0]!)
   const next = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   assert.deepEqual([next.carton.index, next.carton.label], [2, printed[0]!.barcode])
-  const closed = await closeCarton(staff, next.carton.id, next.openId, { labelText: spacedCartonBarcode(printed[0]!.barcode!), scanned: 15, weightGrams: 12550, recording: recordingFor(next.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+  const closed = await closeCarton(staff, next.carton.id, next.openId, { labelText: spacedCartonBarcode(printed[0]!.barcode!), scanned: 15, weightGrams: 12550, recording: recordingFor(next.carton, NOW), weightConfirmation: null }, meta, NOW)
   assert.equal(closed.message, 'Kardus 2 dari 25 tersimpan.')
 })
 
@@ -115,7 +115,7 @@ test('pindah ke kardus fisik lain dari PO yang sama saat menutup', async () => {
   const { staff, cantigaId, admin, printed } = await packingSetup()
   const other = await secondStaff(cantigaId, 'Staf Dua', 'ST-02')
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
-  const recording = recordingFor(one.carton.code, NOW)
+  const recording = recordingFor(one.carton, NOW)
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: printed[1]!.barcode!, scanned: 15, weightGrams: 12550, recording, weightConfirmation: null }, meta, NOW), { message: 'Untuk menutup, scan BARCODE KARDUS di stiker PRODUKSI kardus ini.' })
   await openCarton(other, { text: printed[2]!.barcode! }, meta, NOW)
   await assert.rejects(retargetCarton(staff, one.carton.id, { openId: one.openId, labelText: printed[2]!.barcode! }, meta, NOW), { message: 'Kardus ini sudah selesai dipacking atau sedang dikerjakan. Ambil stiker kardus lain.' })
@@ -129,7 +129,7 @@ test('pindah ke kardus fisik lain dari PO yang sama saat menutup', async () => {
   const [left] = await db().select({ status: cartons.status, packingBy: cartons.packingBy }).from(cartons).where(eq(cartons.id, one.carton.id))
   assert.deepEqual(left, { status: 'siap', packingBy: null })
   assert.equal((await db().select().from(cartonLacks)).length, 0)
-  await closeCarton(staff, moved.carton.id, moved.openId, { labelText: printed[1]!.barcode!, scanned: 15, weightGrams: 12550, recording: recordingFor(moved.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+  await closeCarton(staff, moved.carton.id, moved.openId, { labelText: printed[1]!.barcode!, scanned: 15, weightGrams: 12550, recording: recordingFor(moved.carton, NOW), weightConfirmation: null }, meta, NOW)
   assert.equal(await auditCount('packing.retargeted'), 1)
 })
 
@@ -175,7 +175,7 @@ test('batal mengembalikan kardus ke antrean; barang kurang tercatat', async () =
 test('tutup kardus: isi, berat, dan rekaman diperiksa, lalu Siap kirim', async () => {
   const { staff, printed } = await packingSetup()
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
-  const recording = recordingFor(one.carton.code, NOW)
+  const recording = recordingFor(one.carton, NOW)
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 14, weightGrams: 12550, recording, weightConfirmation: null }, meta, NOW), { message: 'Isi belum lengkap: 14 dari 15 pcs.' })
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 0, recording, weightConfirmation: null }, meta, NOW), { message: 'Isi berat kardus.' })
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: { ...recording, bytes: 0 }, weightConfirmation: null }, meta, NOW), { message: 'Rekaman belum tersimpan.' })
@@ -186,7 +186,7 @@ test('tutup kardus: isi, berat, dan rekaman diperiksa, lalu Siap kirim', async (
   const again = await closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording, weightConfirmation: null }, meta, NOW)
   assert.equal(again.message, closed.message)
   assert.equal(await auditCount('packing.closed'), 1)
-  await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton.code, NOW), weightConfirmation: null }, meta, NOW), { message: 'Kardus ini sudah selesai dipacking oleh Staf Satu dan siap kirim.' })
+  await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton, NOW), weightConfirmation: null }, meta, NOW), { message: 'Kardus ini sudah selesai dipacking oleh Staf Satu dan siap kirim.' })
   const overview = await stationOverview(staff, NOW)
   assert.deepEqual([overview.doneToday.map(row => [row.index, row.weightGrams]), overview.pendingTotal], [[[1, 12550]], 2])
 })
@@ -196,7 +196,7 @@ test('tutup dari layar lama atau akun lain ditolak; tutup setelah 25 menit tanpa
   const other = await secondStaff(cantigaId, 'Staf Dua', 'ST-02')
   const first = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   const second = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
-  const input = { scanned: 15, weightGrams: 12550, recording: recordingFor(first.carton.code, NOW), labelText: first.carton.barcode ?? '', weightConfirmation: null }
+  const input = { scanned: 15, weightGrams: 12550, recording: recordingFor(first.carton, NOW), labelText: first.carton.barcode ?? '', weightConfirmation: null }
   await assert.rejects(closeCarton(staff, first.carton.id, first.openId, input, meta, NOW), { message: 'Kardus ini tidak sedang dikerjakan akun Anda.' })
   await assert.rejects(closeCarton(other, second.carton.id, second.openId, input, meta, NOW), { message: 'Kardus ini tidak sedang dikerjakan akun Anda.' })
   const later = new Date(NOW.getTime() + 25 * 60_000)
@@ -207,7 +207,7 @@ test('semua kardus PO ditutup: PO Siap kirim dan Kardus selesai terisi', async (
   const { staff, admin, po, printed } = await packingSetup({ printTo: 25 })
   for (const sticker of printed) {
     const opened = await openCarton(staff, { text: sticker.barcode! }, meta, NOW)
-    await closeCarton(staff, opened.carton.id, opened.openId, { labelText: opened.carton.barcode ?? '', scanned: opened.carton.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+    await closeCarton(staff, opened.carton.id, opened.openId, { labelText: opened.carton.barcode ?? '', scanned: opened.carton.qty, weightGrams: 12550, recording: recordingFor(opened.carton, NOW), weightConfirmation: null }, meta, NOW)
   }
   const item = (await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)
   assert.deepEqual([item?.status, item?.cartonsDone, item?.cartonsLeft], ['Selesai packing', 25, 0])
@@ -218,7 +218,7 @@ test('detail PO memuat Hold, catatan, kolom Packing, dan status Proses', async (
   const { staff, admin, po, printed } = await packingSetup()
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   await reportHold(staff, one.carton.id, one.openId, { qty: 1, reason: 'botol penyok' }, meta, NOW)
-  await closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+  await closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton, NOW), weightConfirmation: null }, meta, NOW)
   const two = await openCarton(staff, { text: printed[1]!.barcode! }, meta, NOW)
   await cancelPacking(staff, two.carton.id, two.openId, { scanned: 12, lack: true }, meta, NOW)
   await openCarton(staff, { text: printed[2]!.barcode! }, meta, NOW)
@@ -243,7 +243,7 @@ test('beranda Staf menghitung kardus siap dipacking', async () => {
   assert.equal(await packableCount(staff), 3)
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   assert.equal(await packableCount(staff), 3)
-  await closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton.code, NOW), weightConfirmation: null }, meta, NOW)
+  await closeCarton(staff, one.carton.id, one.openId, { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12550, recording: recordingFor(one.carton, NOW), weightConfirmation: null }, meta, NOW)
   assert.equal(await packableCount(staff), 2)
 })
 
@@ -315,7 +315,7 @@ test('berat menyimpang harus dikonfirmasi dengan kasus dan berat label yang sama
   const { staff, admin, po, printed } = await packingSetup()
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   assert.equal(one.carton.labelWeightGrams, 12550)
-  const base = { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12900, recording: recordingFor(one.carton.code, NOW) }
+  const base = { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 12900, recording: recordingFor(one.carton, NOW) }
   const mismatch = { message: 'BERAT TIDAK SESUAI (selisih +350 g). Tampilkan isi kardus ke kamera dengan jelas, lalu tekan Enter.' }
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { ...base, weightConfirmation: null }, meta, NOW), mismatch)
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { ...base, weightConfirmation: { check: 'manual', labelGrams: null } }, meta, NOW), mismatch)
@@ -335,7 +335,7 @@ test('kardus yang dicetak tanpa berat masuk jalur manual dan tetap bisa ditutup'
   await db().update(cartonPrints).set({ weightGrams: null })
   const one = await openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW)
   assert.equal(one.carton.labelWeightGrams, null)
-  const base = { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 8400, recording: recordingFor(one.carton.code, NOW) }
+  const base = { labelText: one.carton.barcode ?? '', scanned: 15, weightGrams: 8400, recording: recordingFor(one.carton, NOW) }
   await assert.rejects(closeCarton(staff, one.carton.id, one.openId, { ...base, weightConfirmation: null }, meta, NOW), {
     message: 'Berat 8.400 gram. Pastikan angka timbangan dan isi kardus terlihat di kamera dan berat sudah ditulis di label, lalu tekan Enter sekali lagi.',
   })

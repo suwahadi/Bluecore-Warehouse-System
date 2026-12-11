@@ -35,9 +35,31 @@ const jakartaDate = (date: Date): string => new Intl.DateTimeFormat('en-CA', { t
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const recordingPath = (code: string, id: string, startedAt: Date, container: RecordingContainer = 'webm'): string => `${jakartaDate(startedAt)}/Packing_${code}_${id}.${container}`
+export type RecordingName = { number: string; index: number; ean13: string }
 
-export const recordingProblem = (data: RecordingData, code: string): string | null => {
+export type RecordingCarton = RecordingName & { code: string }
+
+const recordingBaseName = ({ number, index, ean13 }: RecordingName): string => [number.replace(/[^A-Za-z0-9.]+/g, '_'), String(index).padStart(3, '0'), ...(ean13 ? [ean13] : [])].join('-')
+
+export const recordingPath = (name: RecordingName, startedAt: Date, container: RecordingContainer, copy = 1): string =>
+  `${jakartaDate(startedAt)}/${recordingBaseName(name)}${copy > 1 ? `-${copy}` : ''}.${container}`
+
+export const legacyRecordingPath = (code: string, id: string, startedAt: Date, container: RecordingContainer = 'webm'): string => `${jakartaDate(startedAt)}/Packing_${code}_${id}.${container}`
+
+const COPY_SUFFIX = /^(?:-(?:[2-9]|[1-9]\d+))?$/
+
+const namedPathMatches = (path: string, carton: RecordingCarton, startedAt: Date, container: RecordingContainer): boolean => {
+  const base = recordingPath(carton, startedAt, container).slice(0, -`.${container}`.length)
+  const extension = `.${container}`
+  return path.startsWith(base) && path.endsWith(extension) && COPY_SUFFIX.test(path.slice(base.length, path.length - extension.length))
+}
+
+const pathMatches = (data: RecordingData, carton: RecordingCarton, startedAt: Date): boolean => {
+  const container = data.container ?? 'webm'
+  return data.path === legacyRecordingPath(carton.code, data.id, startedAt, container) || namedPathMatches(data.path, carton, startedAt, container)
+}
+
+export const recordingProblem = (data: RecordingData, carton: RecordingCarton): string | null => {
   const started = new Date(data.startedAt)
   const ended = new Date(data.endedAt)
   const valid =
@@ -45,7 +67,7 @@ export const recordingProblem = (data: RecordingData, code: string): string | nu
     !Number.isNaN(started.getTime()) &&
     !Number.isNaN(ended.getTime()) &&
     started.getTime() <= ended.getTime() &&
-    data.path === recordingPath(code, data.id, started, data.container ?? 'webm') &&
+    pathMatches(data, carton, started) &&
     data.bytes > 0 &&
     data.durationMs > 0 &&
     /^[0-9a-f]{64}$/.test(data.sha256) &&

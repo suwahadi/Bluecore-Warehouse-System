@@ -368,7 +368,7 @@ export const closeCarton = async (
     const weight = weightCheck(input.weightGrams, labelGrams)
     const confirmed = input.weightConfirmation?.check === weight.check && input.weightConfirmation.labelGrams === labelGrams
     if (weight.check !== 'sesuai' && !confirmed) throw invalid(weight.diffGrams === null ? manualConfirmMessage(input.weightGrams) : weightMismatchMessage(weight.diffGrams))
-    const problem = recordingProblem(input.recording, carton.code)
+    const problem = recordingProblem(input.recording, { code: carton.code, number: state.row.number, index: carton.index, ean13: state.row.ean13 ?? '' })
     if (problem) throw invalid(problem)
     const confirmedAt = weight.check === 'sesuai' ? null : now
     const recording: RecordingData = { ...input.recording, weight: { check: weight.check, labelGrams, diffGrams: weight.diffGrams, confirmedAt: confirmedAt?.toISOString() ?? null } }
@@ -404,6 +404,7 @@ export const closeCarton = async (
       bytes: recording.bytes,
       sha256: recording.sha256,
       container: recording.container ?? 'webm',
+      path: recording.path,
       audio: recording.audio,
       deviceName: recording.device.name,
       typedInputs: input.typedInputs ?? null,

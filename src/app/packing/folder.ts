@@ -1,3 +1,4 @@
+import { recordingPath, type RecordingContainer, type RecordingName } from '@/domain/packing/recording'
 import type { QueuedUpload, UploadQueueStore } from './upload-queue'
 
 export type DirectoryLike = {
@@ -76,6 +77,13 @@ export const readRecording = async (root: DirectoryLike, path: string): Promise<
   } catch (error) {
     if (notFound(error)) return null
     throw error
+  }
+}
+
+export const freeRecordingPath = async (root: DirectoryLike, name: RecordingName, startedAt: Date, container: RecordingContainer): Promise<string> => {
+  for (let copy = 1; ; copy += 1) {
+    const path = recordingPath(name, startedAt, container, copy)
+    if (!(await readRecording(root, path))) return path
   }
 }
 

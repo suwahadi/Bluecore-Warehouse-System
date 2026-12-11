@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { recordingPath } from '@/domain/packing/recording'
+import { legacyRecordingPath, recordingPath } from '@/domain/packing/recording'
 import { RECORDING_MAX_BYTES, recordingKey } from '@/domain/recordings/rules'
 import type { RequestMeta } from '@/server/audit'
 import { config, type S3Settings } from '@/server/config'
@@ -156,7 +156,7 @@ test('daftar tunggu hanya rekaman produsen sendiri yang masih bisa diunggah, ter
     items.map(item => item.id),
     [earlier, later],
   )
-  assert.equal(items[0]!.path, recordingPath(others[3]!.code, earlier!, RECENT))
+  assert.equal(items[0]!.path, recordingPath(others[3]!, RECENT, 'webm'))
   assert.equal(items[0]!.bytes, 2048)
   const elsewhere = await call(pendingRoute, { cookie: binaStaff.cookie })
   assert.deepEqual(await elsewhere.json(), { items: [] })
@@ -206,7 +206,7 @@ test('daftar tunggu mendahulukan rekaman stasiun sendiri supaya PC lain tidak te
 
 test('rekaman mp4 tercatat container mp4, muncul di daftar pending dan tersimpan dengan ekstensi .mp4', async () => {
   const setup = await packingSetup()
-  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, 'mp4')
+  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, { container: 'mp4' })
   const legacy = await packOne(setup.staff, setup.printed[1]!, RECENT)
   await db().update(recordings).set({ sha256: VIDEO_SHA }).where(eq(recordings.cartonId, carton.id))
   const rows = await db().select({ id: recordings.id, cartonId: recordings.cartonId, container: recordings.container }).from(recordings)
@@ -214,10 +214,27 @@ test('rekaman mp4 tercatat container mp4, muncul di daftar pending dan tersimpan
   assert.equal(mp4.container, 'mp4')
   assert.equal(rows.find(row => row.cartonId === legacy.id)?.container, 'webm')
   const pending = (await (await call(pendingRoute, { cookie: setup.staffCookie })).json()) as { items: Array<{ id: string; path: string }> }
-  assert.equal(pending.items.find(item => item.id === mp4.id)?.path, recordingPath(carton.code, mp4.id, RECENT, 'mp4'))
+  assert.equal(pending.items.find(item => item.id === mp4.id)?.path, recordingPath(carton, RECENT, 'mp4'))
   const response = await upload(setup.staffCookie, mp4.id)
   assert.equal(response.status, 200, await response.clone().text())
   const row = await storedRow(mp4.id)
   assert.equal(row?.storageKey, recordingKey('CNTG', mp4.id, RECENT, 'mp4'))
   assert.deepEqual(await storedFile(row!.storageKey!), VIDEO)
+})
+
+test('daftar pending memberi nama file persis seperti yang ditulis kios: nama kembar, nama lama, dan rekaman lama tanpa catatan nama', async () => {
+  const setup = await packingSetup({ printTo: 3 })
+  const twin = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, { container: 'mp4', copy: 2 })
+  const oldTab = await packOne(setup.staff, setup.printed[1]!, RECENT, {}, { container: 'mp4', legacy: true })
+  const backfilled = await packOne(setup.staff, setup.printed[2]!, RECENT)
+  const rowOf = async (cartonId: string) => (await db().select({ id: recordings.id, path: recordings.path }).from(recordings).where(eq(recordings.cartonId, cartonId)))[0]!
+  const [twinRow, oldTabRow, backfilledRow] = await Promise.all([twin, oldTab, backfilled].map(carton => rowOf(carton.id)))
+  assert.equal(twinRow!.path, recordingPath(twin, RECENT, 'mp4', 2))
+  assert.equal(oldTabRow!.path, legacyRecordingPath(oldTab.code, oldTabRow!.id, RECENT, 'mp4'))
+  await db().update(recordings).set({ path: null }).where(eq(recordings.id, backfilledRow!.id))
+  const { items } = (await (await call(pendingRoute, { cookie: setup.staffCookie })).json()) as { items: Array<{ id: string; path: string }> }
+  const pathOf = (id: string) => items.find(item => item.id === id)?.path
+  assert.equal(pathOf(twinRow!.id), recordingPath(twin, RECENT, 'mp4', 2))
+  assert.equal(pathOf(oldTabRow!.id), legacyRecordingPath(oldTab.code, oldTabRow!.id, RECENT, 'mp4'))
+  assert.equal(pathOf(backfilledRow!.id), legacyRecordingPath(backfilled.code, backfilledRow!.id, RECENT, 'webm'))
 })

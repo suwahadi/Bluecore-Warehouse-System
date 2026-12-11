@@ -373,6 +373,7 @@ export const recordings = mysqlTable(
     bytes: bigint('bytes', { mode: 'number', unsigned: true }).notNull(),
     sha256: char('sha256', { length: 64 }).notNull(),
     container: mysqlEnum('container', RECORDING_CONTAINERS).notNull().default('webm'),
+    path: varchar('path', { length: 200 }),
     audio: boolean('audio').notNull(),
     deviceName: varchar('device_name', { length: 60 }).notNull(),
     typedInputs: int('typed_inputs'),

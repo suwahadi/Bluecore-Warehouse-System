@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { and, asc, eq, gte, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { recordingPath } from '@/domain/packing/recording'
+import { legacyRecordingPath } from '@/domain/packing/recording'
 import { canUpload, PENDING_UPLOAD_LIMIT, RECORDING_MAX_BYTES, recordingKey, recordingStatus, retentionCutoff } from '@/domain/recordings/rules'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
@@ -85,7 +85,7 @@ const stationFirst = (stationCode: string | null) => sql`case when ${recordings.
 export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promise<Array<{ id: string; path: string; bytes: number }>> => {
   if (!ctx.producer) return []
   const rows = await db()
-    .select({ id: recordings.id, bytes: recordings.bytes, startedAt: recordings.startedAt, container: recordings.container, code: cartons.code })
+    .select({ id: recordings.id, bytes: recordings.bytes, startedAt: recordings.startedAt, container: recordings.container, path: recordings.path, code: cartons.code })
     .from(recordings)
     .innerJoin(cartons, eq(cartons.id, recordings.cartonId))
     .where(
@@ -99,5 +99,5 @@ export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promis
     )
     .orderBy(stationFirst(ctx.stationCode), asc(recordings.startedAt), asc(recordings.id))
     .limit(PENDING_UPLOAD_LIMIT)
-  return rows.map(row => ({ id: row.id, path: recordingPath(row.code, row.id, row.startedAt, row.container), bytes: row.bytes }))
+  return rows.map(row => ({ id: row.id, path: row.path ?? legacyRecordingPath(row.code, row.id, row.startedAt, row.container), bytes: row.bytes }))
 }

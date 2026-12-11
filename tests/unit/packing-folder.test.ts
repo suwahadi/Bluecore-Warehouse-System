@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hashBlob, readRecording, writeRecording, type DirectoryLike } from '@/app/packing/folder'
+import { freeRecordingPath, hashBlob, readRecording, writeRecording, type DirectoryLike } from '@/app/packing/folder'
 
 const memoryDirectory = (options: { failWith?: string } = {}) => {
   const files = new Map<string, Blob | string>()
@@ -74,4 +74,19 @@ test('rekaman mp4 ditulis bersama .json di folder tanggal', async () => {
     '2026-12-11/Packing_CNTG-26-0100-001_r1.mp4': 'video',
     '2026-12-11/Packing_CNTG-26-0100-001_r1.json': '{\n  "code": "CNTG-26-0100-001"\n}',
   })
+})
+
+test('nama video yang sudah ada di folder diberi akhiran -2, -3, dan seterusnya', async () => {
+  const root = memoryDirectory()
+  const name = { number: 'PO.00100/CNTG/FLEXO/2026', index: 2, ean13: '8992009010031' }
+  const started = new Date('2026-12-11T06:04:04Z')
+  const first = await freeRecordingPath(root, name, started, 'mp4')
+  assert.equal(first, '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031.mp4')
+  await writeRecording(root, first, new Blob(['satu']), {})
+  const second = await freeRecordingPath(root, name, started, 'mp4')
+  assert.equal(second, '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-2.mp4')
+  await writeRecording(root, second, new Blob(['dua']), {})
+  assert.equal(await freeRecordingPath(root, name, started, 'mp4'), '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-3.mp4')
+  assert.equal(await freeRecordingPath(root, name, started, 'webm'), '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031.webm')
+  assert.equal(await (await readRecording(root, first))?.text(), 'satu')
 })

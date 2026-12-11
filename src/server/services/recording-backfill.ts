@@ -18,6 +18,7 @@ const fromRecording = (data: RecordingData, owner: Owner): RecordingRow => ({
   bytes: data.bytes,
   sha256: data.sha256,
   container: data.container ?? 'webm',
+  path: data.path,
   audio: data.audio,
   deviceName: data.device.name,
   markers: [],

@@ -16,7 +16,7 @@ import { apiGet, apiSend, errorMessageOf, retryable } from '@/lib/api-client'
 import type { StationOverview } from '@/server/services/packing-service'
 import { CAMERA_OFF, closeDevices, openDevices } from './camera'
 import { CameraPanel, clock, type CameraState } from './camera-panel'
-import { chooseFolder, folderReady, folderSupported, hashBlob, loadFolder, writeRecording, type RecordingFolder } from './folder'
+import { chooseFolder, folderReady, folderSupported, freeRecordingPath, hashBlob, loadFolder, writeRecording, type RecordingFolder } from './folder'
 import { beep } from './beep'
 import { FolderSetup } from './folder-setup'
 import { BarcodeEntry, CartonEntry } from './manual-entry'
@@ -380,9 +380,11 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
       module => module.finalizeVideo(stopped.blob, container),
       () => stopped.blob,
     )
+    const name = { number: current.carton.number, index: current.carton.index, ean13: current.carton.ean13 }
+    const path = await freeRecordingPath(folder.handle, name, active.startedAt, container).catch(() => recordingPath(name, active.startedAt, container))
     const data: RecordingData = {
       id: active.id,
-      path: recordingPath(current.carton.code, active.id, active.startedAt, container),
+      path,
       container,
       bytes: blob.size,
       durationMs: Math.max(1, endedAt.getTime() - active.startedAt.getTime()),

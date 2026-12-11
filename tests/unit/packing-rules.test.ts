@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { ADMIN_STATION, lockHeld, stationLabel } from '@/domain/packing/lock'
 import { pickNextCarton, retargetProblem, type CartonStatusKey } from '@/domain/packing/next-carton'
 import { heldTotal, holdProblem, packingNotes } from '@/domain/packing/notes'
-import { recordingPath, recordingProblem, recordingSidecar, type RecordingData } from '@/domain/packing/recording'
+import { legacyRecordingPath, recordingPath, recordingProblem, recordingSidecar, type RecordingData } from '@/domain/packing/recording'
 import { formatGrams, parseWeightGrams } from '@/domain/packing/weight'
 
 test('berat diketik dalam gram bulat 50–60000, titik dan spasi ribuan boleh', () => {
@@ -65,16 +65,28 @@ test('catatan Hold dan kurang berurutan seperti prototipe', () => {
   assert.deepEqual(packingNotes({ holds: [], lacks: [] }), [])
 })
 
-test('path rekaman memakai tanggal Asia/Jakarta, dan data rekaman diperiksa', () => {
-  const id = '01a22b77-94f0-762a-bcb7-0a360bce74a1'
-  const path = recordingPath('CNTG-26-0002-001', id, new Date('2026-11-30T17:30:00Z'))
-  assert.equal(path, `2026-12-01/Packing_CNTG-26-0002-001_${id}.webm`)
+const RECORDING_ID = '01a22b77-94f0-762a-bcb7-0a360bce74a1'
+const PO002 = { code: 'CNTG-26-0002-001', number: 'PO.002/CNTG/FLEXO/2026', index: 1, ean13: '8991002050020' }
+const PO100 = { code: 'CNTG-26-0100-002', number: 'PO.00100/CNTG/FLEXO/2026', index: 2, ean13: '8992009010031' }
+
+test('nama video NO_PO-NO_KARDUS-NO_PRODUK di folder tanggal Asia/Jakarta', () => {
+  const started = new Date('2026-12-10T17:30:00Z')
+  assert.equal(recordingPath(PO100, started, 'mp4'), '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031.mp4')
+  assert.equal(recordingPath(PO100, started, 'mp4', 2), '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-2.mp4')
+  assert.equal(recordingPath({ ...PO100, index: 12 }, started, 'webm'), '2026-12-11/PO.00100_CNTG_FLEXO_2026-012-8992009010031.webm')
+  assert.equal(recordingPath({ number: 'PO 7\\A:B*C', index: 1, ean13: '' }, started, 'mp4'), '2026-12-11/PO_7_A_B_C-001.mp4')
+  assert.equal(legacyRecordingPath('CNTG-26-0002-001', RECORDING_ID, new Date('2026-11-30T17:30:00Z')), `2026-12-01/Packing_CNTG-26-0002-001_${RECORDING_ID}.webm`)
+})
+
+test('data rekaman diperiksa, dan sidecar memuat data kardus', () => {
+  const id = RECORDING_ID
+  const path = recordingPath(PO002, new Date('2026-11-30T17:30:00Z'), 'webm')
   const data: RecordingData = { id, path, bytes: 1024, durationMs: 60000, sha256: 'a'.repeat(64), startedAt: '2026-11-30T17:30:00.000Z', endedAt: '2026-11-30T17:31:00.000Z', audio: true, device: { id: 'pc-1', name: 'PC Packing Depan' } }
-  assert.equal(recordingProblem(data, 'CNTG-26-0002-001'), null)
-  assert.equal(recordingProblem(data, 'CNTG-26-0002-002'), 'Rekaman belum tersimpan.')
-  assert.equal(recordingProblem({ ...data, bytes: 0 }, 'CNTG-26-0002-001'), 'Rekaman belum tersimpan.')
-  assert.equal(recordingProblem({ ...data, sha256: 'xyz' }, 'CNTG-26-0002-001'), 'Rekaman belum tersimpan.')
-  assert.equal(recordingProblem({ ...data, device: { id: '', name: 'PC' } }, 'CNTG-26-0002-001'), 'Rekaman belum tersimpan.')
+  assert.equal(recordingProblem(data, PO002), null)
+  assert.equal(recordingProblem(data, { ...PO002, index: 2 }), 'Rekaman belum tersimpan.')
+  assert.equal(recordingProblem({ ...data, bytes: 0 }, PO002), 'Rekaman belum tersimpan.')
+  assert.equal(recordingProblem({ ...data, sha256: 'xyz' }, PO002), 'Rekaman belum tersimpan.')
+  assert.equal(recordingProblem({ ...data, device: { id: '', name: 'PC' } }, PO002), 'Rekaman belum tersimpan.')
   const sidecar = recordingSidecar({
     recording: data,
     carton: { code: 'CNTG-26-0002-001', number: 'PO.002/CNTG/FLEXO/2026', index: 1, total: 25, bn: 'PX/2/261125-01', ed: '25/11/28' },
@@ -92,15 +104,26 @@ test('qty Hold paling banyak sebesar qty PO', () => {
   assert.equal(holdProblem(375, 'botol penyok', 375), null)
 })
 
-test('path rekaman mengikuti container, dan path yang tidak sesuai container ditolak', () => {
-  const id = '01a22b77-94f0-762a-bcb7-0a360bce74a1'
+test('server menerima nama baru, nama kembar -2 dan seterusnya, serta nama lama dari tab kios lama', () => {
+  const id = RECORDING_ID
   const started = new Date('2026-12-11T06:04:04Z')
-  const mp4 = recordingPath('CNTG-26-0100-001', id, started, 'mp4')
-  assert.equal(mp4, `2026-12-11/Packing_CNTG-26-0100-001_${id}.mp4`)
-  assert.equal(recordingPath('CNTG-26-0100-001', id, started, 'webm'), `2026-12-11/Packing_CNTG-26-0100-001_${id}.webm`)
-  const legacy: RecordingData = { id, path: recordingPath('CNTG-26-0100-001', id, started), bytes: 1024, durationMs: 60000, sha256: 'a'.repeat(64), startedAt: started.toISOString(), endedAt: '2026-12-11T06:05:04.000Z', audio: true, device: { id: 'pc-1', name: 'Packing Depan' } }
-  const data: RecordingData = { ...legacy, path: mp4, container: 'mp4' }
-  assert.equal(recordingProblem(data, 'CNTG-26-0100-001'), null)
-  assert.equal(recordingProblem({ ...data, path: legacy.path }, 'CNTG-26-0100-001'), 'Rekaman belum tersimpan.')
-  assert.equal(recordingProblem(legacy, 'CNTG-26-0100-001'), null)
+  const base: RecordingData = { id, path: recordingPath(PO100, started, 'mp4'), container: 'mp4', bytes: 1024, durationMs: 60000, sha256: 'a'.repeat(64), startedAt: started.toISOString(), endedAt: '2026-12-11T06:05:04.000Z', audio: true, device: { id: 'pc-1', name: 'Packing Depan' } }
+  const check = (path: string) => recordingProblem({ ...base, path }, PO100)
+  for (const path of [base.path, recordingPath(PO100, started, 'mp4', 2), recordingPath(PO100, started, 'mp4', 13), legacyRecordingPath(PO100.code, id, started, 'mp4')]) assert.equal(check(path), null, path)
+  for (const path of [
+    '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-1.mp4',
+    '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-02.mp4',
+    '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031-x.mp4',
+    '2026-12-11/PO.00100_CNTG_FLEXO_2026-002-8992009010031.webm',
+    '2026-12-12/PO.00100_CNTG_FLEXO_2026-002-8992009010031.mp4',
+    recordingPath({ ...PO100, index: 3 }, started, 'mp4'),
+    recordingPath({ ...PO100, ean13: '8991002010024' }, started, 'mp4'),
+    legacyRecordingPath('CNTG-26-0100-003', id, started, 'mp4'),
+    legacyRecordingPath(PO100.code, id, started, 'webm'),
+  ])
+    assert.equal(check(path), 'Rekaman belum tersimpan.', path)
+  const { container, ...withoutContainer } = base
+  assert.equal(container, 'mp4')
+  assert.equal(recordingProblem({ ...withoutContainer, path: legacyRecordingPath(PO100.code, id, started) }, PO100), null)
+  assert.equal(recordingProblem({ ...withoutContainer, path: recordingPath(PO100, started, 'webm') }, PO100), null)
 })

@@ -60,7 +60,7 @@ test('penanda waktu dari kios ikut tersimpan', async () => {
   const { staff, printed } = await packingSetup()
   const opened = await openCarton(staff, { text: printed[0]!.barcode ?? '' }, meta, PACKING_NOW)
   const markers = [{ at: 1200, text: 'Label discan: CNTG-26-0001-001' }]
-  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null, markers }, meta, PACKING_NOW)
+  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null, markers }, meta, PACKING_NOW)
   const [row] = await db().select({ markers: recordings.markers }).from(recordings)
   assert.deepEqual(row?.markers, markers)
 })
@@ -68,7 +68,7 @@ test('penanda waktu dari kios ikut tersimpan', async () => {
 test('tutup ulang dengan rekaman yang sama tidak membuat baris kedua', async () => {
   const { staff, printed } = await packingSetup()
   const opened = await openCarton(staff, { text: printed[0]!.barcode ?? '' }, meta, PACKING_NOW)
-  const input = { scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null }
+  const input = { scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null }
   await closeCarton(staff, opened.carton.id, opened.openId, input, meta, PACKING_NOW)
   await closeCarton(staff, opened.carton.id, opened.openId, input, meta, PACKING_NOW)
   assert.equal((await db().select({ id: recordings.id }).from(recordings)).length, 1)
@@ -97,7 +97,7 @@ test('penanda terlalu banyak, terlalu panjang, atau negatif tetap menutup kardus
     method: 'POST',
     cookie: staffCookie,
     params: { id: opened.carton.id },
-    body: { openId: opened.openId, scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null, markers },
+    body: { openId: opened.openId, scanned: printed[0]!.qty, weightGrams: 12550, recording: recordingFor(opened.carton, PACKING_NOW), labelText: printed[0]!.barcode ?? '', weightConfirmation: null, markers },
   })
   assert.equal(response.status, 200, await response.clone().text())
   const [row] = await db().select({ markers: recordings.markers }).from(recordings)

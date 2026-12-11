@@ -25,7 +25,7 @@ const RECENT = new Date(Date.now() - DAY_MS)
 
 const recordedCarton = async (options: { upload?: boolean; container?: 'webm' | 'mp4' } = {}) => {
   const setup = await packingSetup()
-  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, options.container)
+  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, options.container ? { container: options.container } : {})
   await db()
     .update(recordings)
     .set({ sha256: createHash('sha256').update(VIDEO).digest('hex') })
