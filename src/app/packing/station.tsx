@@ -368,10 +368,11 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
     const active = recordingRef.current
     if (!current.carton || !current.openId || current.weightGrams === null || !active) return
     if (!folder) return setSaveError('Folder rekaman belum diatur.')
-    const { blob, endedAt, markers } = await active.stop()
+    const { blob, container, endedAt, markers } = await active.stop()
     const data: RecordingData = {
       id: active.id,
-      path: recordingPath(current.carton.code, active.id, active.startedAt),
+      path: recordingPath(current.carton.code, active.id, active.startedAt, container),
+      container,
       bytes: blob.size,
       durationMs: Math.max(1, endedAt.getTime() - active.startedAt.getTime()),
       sha256: await hashBlob(blob),

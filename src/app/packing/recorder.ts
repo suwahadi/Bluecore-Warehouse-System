@@ -1,11 +1,12 @@
-import type { RecordingMarker } from '@/domain/packing/recording'
+import type { RecordingContainer, RecordingMarker } from '@/domain/packing/recording'
+import { AUDIO_BITS_PER_SECOND, recordingFormat, VIDEO_BITS_PER_SECOND } from './video-format'
 
 export type CartonRecording = {
   id: string
   startedAt: Date
   mark(text: string): void
   healthy(): boolean
-  stop(): Promise<{ blob: Blob; endedAt: Date; markers: RecordingMarker[] }>
+  stop(): Promise<{ blob: Blob; container: RecordingContainer; endedAt: Date; markers: RecordingMarker[] }>
   discard(): void
 }
 
@@ -15,7 +16,8 @@ export const startRecording = (stream: MediaStream): CartonRecording => {
   const chunks: Blob[] = []
   const markers: RecordingMarker[] = []
   let broken = stream.getVideoTracks().every(track => track.readyState !== 'live')
-  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+  const format = recordingFormat(type => MediaRecorder.isTypeSupported(type), stream.getAudioTracks().length > 0)
+  const recorder = new MediaRecorder(stream, { mimeType: format.mimeType, videoBitsPerSecond: VIDEO_BITS_PER_SECOND, audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
   recorder.ondataavailable = event => {
     if (event.data.size > 0) chunks.push(event.data)
   }
@@ -31,7 +33,7 @@ export const startRecording = (stream: MediaStream): CartonRecording => {
     healthy: () => !broken && recorder.state === 'recording',
     stop: () =>
       new Promise(resolve => {
-        const finish = () => resolve({ blob: new Blob(chunks, { type: 'video/webm' }), endedAt: new Date(), markers: [...markers] })
+        const finish = () => resolve({ blob: new Blob(chunks, { type: `video/${format.container}` }), container: format.container, endedAt: new Date(), markers: [...markers] })
         if (recorder.state === 'inactive') return finish()
         recorder.onstop = finish
         recorder.stop()
