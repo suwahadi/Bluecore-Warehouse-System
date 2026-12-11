@@ -403,6 +403,7 @@ export const closeCarton = async (
       durationMs: recording.durationMs,
       bytes: recording.bytes,
       sha256: recording.sha256,
+      container: recording.container ?? 'webm',
       audio: recording.audio,
       deviceName: recording.device.name,
       typedInputs: input.typedInputs ?? null,

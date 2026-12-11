@@ -22,7 +22,7 @@ test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', asy
     assert.ok(route.handler.doc.summary.length > 5, label)
     assert.ok(route.handler.access.kind, label)
     const { success } = route.handler.doc
-    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file' && success.contentType !== 'video/webm') assert.ok(success.schema, `${label} tanpa skema respons`)
+    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file' && success.contentType !== 'video') assert.ok(success.schema, `${label} tanpa skema respons`)
   }
   const document = buildOpenApi(routes) as { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> }
   for (const route of routes.filter(item => item.handler.doc.success.contentType === 'file'))
@@ -41,6 +41,7 @@ test('unggah rekaman didokumentasikan sebagai isi biner dengan Content-Length', 
   const file = document.paths['/api/v1/recordings/{id}/file']?.get
   assert.deepEqual(Object.keys(file?.responses ?? {}).filter(status => status.startsWith('2') || status === '416'), ['200', '206', '416'])
   assert.ok(file?.parameters?.some(parameter => parameter.name === 'range' && parameter.in === 'header' && !parameter.required))
+  for (const status of ['200', '206']) assert.deepEqual(Object.keys((file?.responses[status] as { content?: Record<string, unknown> } | undefined)?.content ?? {}), ['video/mp4', 'video/webm'], status)
 })
 
 test('kontrak cetak surat jalan menerima catatan multibaris seperti server', async () => {

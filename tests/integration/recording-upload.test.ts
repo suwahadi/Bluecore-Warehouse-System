@@ -203,3 +203,21 @@ test('daftar tunggu mendahulukan rekaman stasiun sendiri supaya PC lain tidak te
     [ownRow!.id, recordingId],
   )
 })
+
+test('rekaman mp4 tercatat container mp4, muncul di daftar pending dan tersimpan dengan ekstensi .mp4', async () => {
+  const setup = await packingSetup()
+  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, 'mp4')
+  const legacy = await packOne(setup.staff, setup.printed[1]!, RECENT)
+  await db().update(recordings).set({ sha256: VIDEO_SHA }).where(eq(recordings.cartonId, carton.id))
+  const rows = await db().select({ id: recordings.id, cartonId: recordings.cartonId, container: recordings.container }).from(recordings)
+  const mp4 = rows.find(row => row.cartonId === carton.id)!
+  assert.equal(mp4.container, 'mp4')
+  assert.equal(rows.find(row => row.cartonId === legacy.id)?.container, 'webm')
+  const pending = (await (await call(pendingRoute, { cookie: setup.staffCookie })).json()) as { items: Array<{ id: string; path: string }> }
+  assert.equal(pending.items.find(item => item.id === mp4.id)?.path, recordingPath(carton.code, mp4.id, RECENT, 'mp4'))
+  const response = await upload(setup.staffCookie, mp4.id)
+  assert.equal(response.status, 200, await response.clone().text())
+  const row = await storedRow(mp4.id)
+  assert.equal(row?.storageKey, recordingKey('CNTG', mp4.id, RECENT, 'mp4'))
+  assert.deepEqual(await storedFile(row!.storageKey!), VIDEO)
+})

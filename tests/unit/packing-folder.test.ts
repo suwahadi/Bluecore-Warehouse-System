@@ -66,3 +66,12 @@ test('membaca rekaman dari folder, null bila tidak ada', async () => {
   }
   await assert.rejects(readRecording(broken, '2026-12-07/a.webm'), /izin ditolak/)
 })
+
+test('rekaman mp4 ditulis bersama .json di folder tanggal', async () => {
+  const root = memoryDirectory()
+  await writeRecording(root, '2026-12-11/Packing_CNTG-26-0100-001_r1.mp4', new Blob(['video']), { code: 'CNTG-26-0100-001' })
+  assert.deepEqual(await root.contents(), {
+    '2026-12-11/Packing_CNTG-26-0100-001_r1.mp4': 'video',
+    '2026-12-11/Packing_CNTG-26-0100-001_r1.json': '{\n  "code": "CNTG-26-0100-001"\n}',
+  })
+})

@@ -23,9 +23,9 @@ const VIDEO = Uint8Array.from({ length: 2048 }, (_, index) => index % 251)
 const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT = new Date(Date.now() - DAY_MS)
 
-const recordedCarton = async (options: { upload?: boolean } = {}) => {
+const recordedCarton = async (options: { upload?: boolean; container?: 'webm' | 'mp4' } = {}) => {
   const setup = await packingSetup()
-  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT)
+  const carton = await packOne(setup.staff, setup.printed[0]!, RECENT, {}, options.container)
   await db()
     .update(recordings)
     .set({ sha256: createHash('sha256').update(VIDEO).digest('hex') })
@@ -190,4 +190,15 @@ test('S3 yang mati saat video diputar menjadi galat server, bukan video belum te
   const refused = { handle: async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3900'), { code: 'ECONNREFUSED' }) }, updateHttpClientConfig: () => undefined, httpHandlerConfigs: () => ({}) } as unknown as NonNullable<S3ClientConfig['requestHandler']>
   const down = s3RecordingStore(S3_SETTINGS, { requestHandler: refused })
   await assert.rejects(recordingFile(ctx, recordingId, 'bytes=0-1', down), error => !(error instanceof AppError && error.code === 'NOT_FOUND'))
+})
+
+test('rekaman mp4 dilayani sebagai video/mp4, utuh dan per rentang', async () => {
+  const { adminCookie, recordingId } = await recordedCarton({ container: 'mp4' })
+  const full = await fileOf(adminCookie, recordingId)
+  assert.equal(full.status, 200)
+  assert.equal(full.headers.get('content-type'), 'video/mp4')
+  assert.deepEqual(new Uint8Array(await full.arrayBuffer()), VIDEO)
+  const middle = await fileOf(adminCookie, recordingId, 'bytes=100-199')
+  assert.equal(middle.status, 206)
+  assert.equal(middle.headers.get('content-type'), 'video/mp4')
 })

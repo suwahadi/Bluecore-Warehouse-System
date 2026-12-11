@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import { and, eq, isNotNull, isNull, type SQL } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { parseByteRange, recordingStatus } from '@/domain/recordings/rules'
+import { parseByteRange, recordingMime, recordingStatus } from '@/domain/recordings/rules'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
 import { recordings } from '../db/schema'
@@ -11,7 +11,7 @@ import { recordingDetail, recordingInScope, type RecordingDetail } from './recor
 
 const SUPERADMIN_HOLD_MESSAGE = 'Tanda ini dipasang Superadmin dan hanya bisa dilepas Superadmin.'
 
-const VIDEO_HEADERS = { 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }
+const videoHeaders = (key: string) => ({ 'content-type': recordingMime(key), 'accept-ranges': 'bytes', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
 
 const unavailable = (): AppError => new AppError('VALIDATION_FAILED', { message: 'Video belum tersedia untuk diputar.' })
 
@@ -28,14 +28,15 @@ export const recordingFile = async (ctx: AuthContext, id: string, rangeHeader: s
   const missing = new AppError('NOT_FOUND', { message: 'Video belum tersedia untuk diputar.' })
   if (!row.storageKey || row.purgedAt) throw missing
   const total = await store.size(row.storageKey)
+  const headers = videoHeaders(row.storageKey)
   if (total === null) throw missing
   const range = parseByteRange(rangeHeader, total)
-  if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...VIDEO_HEADERS, 'content-range': `bytes */${total}` } })
+  if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${total}` } })
   const body = await store.open(row.storageKey, range ?? undefined)
   if (!body) throw missing
   const stream = Readable.toWeb(body) as ReadableStream<Uint8Array>
-  if (!range) return new Response(stream, { status: 200, headers: { ...VIDEO_HEADERS, 'content-length': String(total) } })
-  return new Response(stream, { status: 206, headers: { ...VIDEO_HEADERS, 'content-length': String(range.end - range.start + 1), 'content-range': `bytes ${range.start}-${range.end}/${total}` } })
+  if (!range) return new Response(stream, { status: 200, headers: { ...headers, 'content-length': String(total) } })
+  return new Response(stream, { status: 206, headers: { ...headers, 'content-length': String(range.end - range.start + 1), 'content-range': `bytes ${range.start}-${range.end}/${total}` } })
 }
 
 const holderRole = (ctx: AuthContext): 'superadmin' | 'admin' => {

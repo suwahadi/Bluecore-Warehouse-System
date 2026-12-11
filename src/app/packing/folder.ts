@@ -90,5 +90,5 @@ export const writeRecording = async (root: DirectoryLike, path: string, video: B
     await writable.close()
   }
   await write(fileName, video)
-  await write(fileName.replace(/\.webm$/, '.json'), JSON.stringify(sidecar, null, 2))
+  await write(fileName.replace(/\.(webm|mp4)$/, '.json'), JSON.stringify(sidecar, null, 2))
 }

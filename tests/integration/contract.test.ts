@@ -179,7 +179,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(recipientUpdateRoute, await call(recipientUpdateRoute, { method: 'PUT', cookie, body: { version: 0, name: 'Gudang Uji', contact: 'Petugas Uji', address: 'Jl. Contoh No. 2, Tangerang', phone: '0800-0000-0002', note: 'Uji kontrak' } }))
   await conforms(recipientRoute, await call(recipientRoute, { cookie: producerAdmin }))
   const repacked = (await (await call(packingOpenRoute, { method: 'POST', cookie: packerCookie, body: { text: printRun.stickers[0]!.barcode } })).json()) as { openId: string; carton: { id: string; code: string; qty: number } }
-  const repackClose = await call(packingCloseRoute, { method: 'POST', cookie: packerCookie, params: { id: repacked.carton.id }, body: { openId: repacked.openId, scanned: repacked.carton.qty, weightGrams: 12550, recording: recordingFor(repacked.carton.code, new Date()), labelText: printRun.stickers[0]!.barcode, weightConfirmation: null } })
+  const repackClose = await call(packingCloseRoute, { method: 'POST', cookie: packerCookie, params: { id: repacked.carton.id }, body: { openId: repacked.openId, scanned: repacked.carton.qty, weightGrams: 12550, recording: recordingFor(repacked.carton.code, new Date(), 'mp4'), labelText: printRun.stickers[0]!.barcode, weightConfirmation: null } })
   assert.equal(repackClose.status, 200, await repackClose.clone().text())
   const printedShipment = (await conforms(shipmentPrintRoute, await call(shipmentPrintRoute, { method: 'POST', cookie: producerAdmin, body: { poIds: [probiomax.id], note: 'Uji kontrak' } }))).shipment
   await conforms(shipmentsRoute, await call(shipmentsRoute, { cookie }))

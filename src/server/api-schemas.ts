@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ACCOUNT_STATUSES } from '@/domain/account'
 import { USERNAME_PATTERN, USERNAME_RULE } from '@/domain/credentials'
-import { normalizeMarkers } from '@/domain/packing/recording'
+import { normalizeMarkers, RECORDING_CONTAINERS } from '@/domain/packing/recording'
 import { normalizePhone, PHONE_RULE } from '@/domain/phone'
 import { RECORDING_KINDS } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
@@ -232,6 +232,7 @@ export const cancelPackingBody = z.strictObject({ openId: z.string().max(36), sc
 const recordingBody = z.strictObject({
   id: z.string().max(36),
   path: z.string().max(200),
+  container: z.enum(RECORDING_CONTAINERS).optional(),
   bytes: z.int(),
   durationMs: z.int(),
   sha256: z.string().max(64),

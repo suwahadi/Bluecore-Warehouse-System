@@ -44,7 +44,7 @@ const verifying = (expected: { bytes: number; sha256: string }, onMismatch: () =
 const ownRecording = async (ctx: AuthContext, id: string) => {
   if (!ctx.producer) throw new AppError('NOT_FOUND')
   const [row] = await db()
-    .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, sha256: recordings.sha256, startedAt: recordings.startedAt, heldAt: recordings.heldAt })
+    .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, sha256: recordings.sha256, startedAt: recordings.startedAt, heldAt: recordings.heldAt, container: recordings.container })
     .from(recordings)
     .where(and(eq(recordings.id, id), eq(recordings.producerId, ctx.producer.id)))
   if (!row || row.purgedAt) throw new AppError('NOT_FOUND')
@@ -63,7 +63,7 @@ export const uploadRecording = async (ctx: AuthContext, id: string, stream: Stre
   }
   if (!canUpload(row, now)) return refuse(recordingStatus(row, now) === 'tidak-diunggah' ? new AppError('VALIDATION_FAILED', { message: RETENTION_PASSED_MESSAGE }) : mismatch())
   if (stream.bytes !== row.bytes) return refuse(mismatch())
-  const key = recordingKey(row.producerCode, row.id, row.startedAt)
+  const key = recordingKey(row.producerCode, row.id, row.startedAt, row.container)
   let contentDiffers = false
   const verified = stream.body.pipeThrough(verifying(row, () => (contentDiffers = true)))
   try {
@@ -85,7 +85,7 @@ const stationFirst = (stationCode: string | null) => sql`case when ${recordings.
 export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promise<Array<{ id: string; path: string; bytes: number }>> => {
   if (!ctx.producer) return []
   const rows = await db()
-    .select({ id: recordings.id, bytes: recordings.bytes, startedAt: recordings.startedAt, code: cartons.code })
+    .select({ id: recordings.id, bytes: recordings.bytes, startedAt: recordings.startedAt, container: recordings.container, code: cartons.code })
     .from(recordings)
     .innerJoin(cartons, eq(cartons.id, recordings.cartonId))
     .where(
@@ -99,5 +99,5 @@ export const pendingUploads = async (ctx: AuthContext, now = new Date()): Promis
     )
     .orderBy(stationFirst(ctx.stationCode), asc(recordings.startedAt), asc(recordings.id))
     .limit(PENDING_UPLOAD_LIMIT)
-  return rows.map(row => ({ id: row.id, path: recordingPath(row.code, row.id, row.startedAt), bytes: row.bytes }))
+  return rows.map(row => ({ id: row.id, path: recordingPath(row.code, row.id, row.startedAt, row.container), bytes: row.bytes }))
 }

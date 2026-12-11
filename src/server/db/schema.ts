@@ -1,7 +1,7 @@
 import { bigint, boolean, char, date, datetime, index, int, json, mysqlEnum, mysqlTable, primaryKey, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 import { ACCOUNT_STATUSES } from '../../domain/account'
 import { ROLES } from '../../domain/roles'
-import type { RecordingData, RecordingMarker } from '../../domain/packing/recording'
+import { RECORDING_CONTAINERS, type RecordingData, type RecordingMarker } from '../../domain/packing/recording'
 import type { Lot } from '../../domain/po/lots'
 import type { JobSnapshot } from '../../domain/po/status'
 import type { ShipmentSheet } from '../../domain/shipping/sheet'
@@ -372,6 +372,7 @@ export const recordings = mysqlTable(
     durationMs: int('duration_ms').notNull(),
     bytes: bigint('bytes', { mode: 'number', unsigned: true }).notNull(),
     sha256: char('sha256', { length: 64 }).notNull(),
+    container: mysqlEnum('container', RECORDING_CONTAINERS).notNull().default('webm'),
     audio: boolean('audio').notNull(),
     deviceName: varchar('device_name', { length: 60 }).notNull(),
     typedInputs: int('typed_inputs'),

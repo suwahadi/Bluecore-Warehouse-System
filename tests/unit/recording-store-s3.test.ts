@@ -95,3 +95,14 @@ test('URL objek tanpa tanda tangan mengikuti gaya alamat', () => {
   assert.equal(objectUrl({ endpoint: 'https://s3.example.test', bucket: 'bucket', forcePathStyle: true }, 'rekaman/_periksa/a b.webm'), 'https://s3.example.test/bucket/rekaman/_periksa/a%20b.webm')
   assert.equal(objectUrl({ endpoint: 'https://s3.example.test', bucket: 'bucket', forcePathStyle: false }, 'rekaman/_periksa/a b.webm'), 'https://bucket.s3.example.test/rekaman/_periksa/a%20b.webm')
 })
+
+test('Content-Type objek dan tautan putar langsung mengikuti ekstensi kunci', async () => {
+  const types: string[] = []
+  const fake = fakeS3({ onPut: headers => types.push(headers['content-type'] ?? '') })
+  const store = s3RecordingStore(SETTINGS, { requestHandler: fake.handler })
+  await store.put('CNTG/2026-12/r1.mp4', Readable.from([TEN]), TEN.byteLength)
+  await store.put(KEY, Readable.from([TEN]), TEN.byteLength)
+  assert.deepEqual(types, ['video/mp4', 'video/webm'])
+  const direct = await store.playUrl('r1', 'CNTG/2026-12/r1.mp4', new Date('2026-12-07T03:00:00.000Z'))
+  assert.match(direct.url, /response-content-type=video%2Fmp4/)
+})

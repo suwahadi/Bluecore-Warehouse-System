@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { LotInput } from '@/domain/po/lots'
-import { recordingPath, type RecordingData } from '@/domain/packing/recording'
+import { recordingPath, type RecordingContainer, type RecordingData } from '@/domain/packing/recording'
 import type { SourceKind } from '@/domain/sources/versions'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
@@ -61,13 +61,13 @@ export const packingSetup = async (options: { printTo?: number; eanExtra?: Fixtu
   return { cantigaId, superadminCtx, admin, adminCookie: adminAccount.cookie, staff: staff.ctx, staffCookie: staff.cookie, po, printed }
 }
 
-export const recordingFor = (code: string, at: Date): RecordingData => {
+export const recordingFor = (code: string, at: Date, container?: RecordingContainer): RecordingData => {
   const id = newId()
-  return { id, path: recordingPath(code, id, at), bytes: 2048, durationMs: 90_000, sha256: 'b'.repeat(64), startedAt: at.toISOString(), endedAt: new Date(at.getTime() + 90_000).toISOString(), audio: false, device: { id: 'pc-uji', name: 'PC Uji' } }
+  return { id, path: recordingPath(code, id, at, container), ...(container ? { container } : {}), bytes: 2048, durationMs: 90_000, sha256: 'b'.repeat(64), startedAt: at.toISOString(), endedAt: new Date(at.getTime() + 90_000).toISOString(), audio: false, device: { id: 'pc-uji', name: 'PC Uji' } }
 }
 
-export const packOne = async (staff: AuthContext, printed: StickerData, at = PACKING_NOW, counts: { wrongScans?: number; typedInputs?: number } = {}) => {
+export const packOne = async (staff: AuthContext, printed: StickerData, at = PACKING_NOW, counts: { wrongScans?: number; typedInputs?: number } = {}, container?: RecordingContainer) => {
   const opened = await openCarton(staff, { text: printed.barcode ?? '' }, meta, at)
-  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at), labelText: printed.barcode ?? '', weightConfirmation: null, ...counts }, meta, at)
+  await closeCarton(staff, opened.carton.id, opened.openId, { scanned: printed.qty, weightGrams: 12550, recording: recordingFor(opened.carton.code, at, container), labelText: printed.barcode ?? '', weightConfirmation: null, ...counts }, meta, at)
   return opened.carton
 }

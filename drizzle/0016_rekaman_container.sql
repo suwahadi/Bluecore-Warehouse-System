@@ -1,0 +1,1 @@
+ALTER TABLE `recordings` ADD `container` enum('webm','mp4') DEFAULT 'webm' NOT NULL;

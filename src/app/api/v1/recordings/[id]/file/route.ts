@@ -25,7 +25,7 @@ export const GET = defineRoute({
     summary: 'Membuka isi video rekaman untuk diputar di browser',
     description:
       'Dipakai tautan putar pada storage disk dan S3 dengan S3_PLAYBACK=app; aplikasi membaca isi dari disk atau bucket. Mendukung satu rentang lewat header Range (206, atau 416 bila di luar ukuran file) agar pemutar bisa lompat waktu. Tidak dicatat di audit; permintaan tautan putar yang dicatat. Rekaman produsen lain dijawab tidak ditemukan.',
-    success: { status: 200, contentType: 'video/webm' },
+    success: { status: 200, contentType: 'video' },
   },
   handler: async ({ ctx, params, request }) => recordingFile(ctx, pathId(params), request.headers.get('range')),
 })
