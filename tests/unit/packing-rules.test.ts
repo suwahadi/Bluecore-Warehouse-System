@@ -91,3 +91,16 @@ test('qty Hold paling banyak sebesar qty PO', () => {
   assert.equal(holdProblem(376, 'botol penyok', 375), 'Qty Hold paling banyak 375 pcs.')
   assert.equal(holdProblem(375, 'botol penyok', 375), null)
 })
+
+test('path rekaman mengikuti container, dan path yang tidak sesuai container ditolak', () => {
+  const id = '01a22b77-94f0-762a-bcb7-0a360bce74a1'
+  const started = new Date('2026-12-11T06:04:04Z')
+  const mp4 = recordingPath('CNTG-26-0100-001', id, started, 'mp4')
+  assert.equal(mp4, `2026-12-11/Packing_CNTG-26-0100-001_${id}.mp4`)
+  assert.equal(recordingPath('CNTG-26-0100-001', id, started, 'webm'), `2026-12-11/Packing_CNTG-26-0100-001_${id}.webm`)
+  const legacy: RecordingData = { id, path: recordingPath('CNTG-26-0100-001', id, started), bytes: 1024, durationMs: 60000, sha256: 'a'.repeat(64), startedAt: started.toISOString(), endedAt: '2026-12-11T06:05:04.000Z', audio: true, device: { id: 'pc-1', name: 'Packing Depan' } }
+  const data: RecordingData = { ...legacy, path: mp4, container: 'mp4' }
+  assert.equal(recordingProblem(data, 'CNTG-26-0100-001'), null)
+  assert.equal(recordingProblem({ ...data, path: legacy.path }, 'CNTG-26-0100-001'), 'Rekaman belum tersimpan.')
+  assert.equal(recordingProblem(legacy, 'CNTG-26-0100-001'), null)
+})

@@ -1,3 +1,5 @@
+import type { RecordingContainer } from '@/domain/packing/recording'
+
 export const RECORDING_RETENTION_DAYS = 90
 export const RECORDING_MAX_BYTES = 2 * 1024 ** 3
 export const PLAY_URL_SECONDS = 900
@@ -26,7 +28,9 @@ export const RECORDING_STATUS_LABEL: Record<RecordingStatus, string> = {
 
 const jakartaMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' })
 
-export const recordingKey = (producerCode: string, id: string, startedAt: Date): string => `${producerCode}/${jakartaMonth.format(startedAt)}/${id}.webm`
+export const recordingKey = (producerCode: string, id: string, startedAt: Date, container: RecordingContainer = 'webm'): string => `${producerCode}/${jakartaMonth.format(startedAt)}/${id}.${container}`
+
+export const recordingMime = (key: string): 'video/mp4' | 'video/webm' => (key.toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'video/webm')
 
 export const retentionCutoff = (now: Date): Date => new Date(now.getTime() - RECORDING_RETENTION_DAYS * DAY_MS)
 

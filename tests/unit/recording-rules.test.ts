@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canUpload, parseByteRange, RECORDING_MAX_BYTES, recordingKey, recordingStatus, retentionExpired, wibDayBounds, type RecordingState } from '@/domain/recordings/rules'
+import { canUpload, parseByteRange, RECORDING_MAX_BYTES, recordingKey, recordingMime, recordingStatus, retentionExpired, wibDayBounds, type RecordingState } from '@/domain/recordings/rules'
 
 const NOW = new Date('2026-12-05T00:00:00Z')
 const RECENT = new Date('2026-12-01T00:00:00Z')
@@ -59,4 +59,13 @@ test('rentang byte untuk lompat waktu video', () => {
   assert.equal(parseByteRange('bytes=-', 2048), null)
   assert.equal(parseByteRange('bytes=2048-', 2048), 'unsatisfiable')
   assert.equal(parseByteRange('bytes=-0', 2048), 'unsatisfiable')
+})
+
+test('kunci objek memakai ekstensi container, dan MIME dibaca dari ekstensi kunci', () => {
+  assert.equal(recordingKey('CNTG', 'r1', new Date('2026-12-11T06:04:04Z'), 'mp4'), 'CNTG/2026-12/r1.mp4')
+  assert.equal(recordingKey('CNTG', 'r1', new Date('2026-12-11T06:04:04Z'), 'webm'), 'CNTG/2026-12/r1.webm')
+  assert.equal(recordingMime('CNTG/2026-12/r1.mp4'), 'video/mp4')
+  assert.equal(recordingMime('CNTG/2026-12/r1.MP4'), 'video/mp4')
+  assert.equal(recordingMime('CNTG/2026-12/r1.webm'), 'video/webm')
+  assert.equal(recordingMime('CNTG/2026-12/r1'), 'video/webm')
 })

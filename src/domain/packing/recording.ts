@@ -13,9 +13,14 @@ export const normalizeMarkers = (markers: RecordingMarker[]): RecordingMarker[] 
   return [...cleaned.slice(0, MARKER_LIMIT / 2), ...cleaned.slice(-MARKER_LIMIT / 2)]
 }
 
+export const RECORDING_CONTAINERS = ['webm', 'mp4'] as const
+
+export type RecordingContainer = (typeof RECORDING_CONTAINERS)[number]
+
 export type RecordingData = {
   id: string
   path: string
+  container?: RecordingContainer
   bytes: number
   durationMs: number
   sha256: string
@@ -30,7 +35,7 @@ const jakartaDate = (date: Date): string => new Intl.DateTimeFormat('en-CA', { t
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const recordingPath = (code: string, id: string, startedAt: Date): string => `${jakartaDate(startedAt)}/Packing_${code}_${id}.webm`
+export const recordingPath = (code: string, id: string, startedAt: Date, container: RecordingContainer = 'webm'): string => `${jakartaDate(startedAt)}/Packing_${code}_${id}.${container}`
 
 export const recordingProblem = (data: RecordingData, code: string): string | null => {
   const started = new Date(data.startedAt)
@@ -40,7 +45,7 @@ export const recordingProblem = (data: RecordingData, code: string): string | nu
     !Number.isNaN(started.getTime()) &&
     !Number.isNaN(ended.getTime()) &&
     started.getTime() <= ended.getTime() &&
-    data.path === recordingPath(code, data.id, started) &&
+    data.path === recordingPath(code, data.id, started, data.container ?? 'webm') &&
     data.bytes > 0 &&
     data.durationMs > 0 &&
     /^[0-9a-f]{64}$/.test(data.sha256) &&
