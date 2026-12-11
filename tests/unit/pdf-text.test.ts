@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PDF_LOCKED, PDF_NOT_PDF, readPdf } from '@/app/pengiriman/pdf-text'
 import { dropArchiveCopy, readSjDocument } from '@/domain/shipping/sj-text'
-import { buildPdf, chromeRun, flate, glyphCodes, jpegHeader, toUnicode } from '../support/pdf-fixtures'
+import { buildPdf, chromeRun, flate, glyphCodes, toUnicode } from '../support/pdf-fixtures'
 
 const latin1 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'latin1'))
 
@@ -65,18 +65,6 @@ test('font sederhana, string literal dengan escape, TJ dengan jarak besar, dan T
     { id: 6, dict: '<< >>', stream: latin1(content) },
   ])
   assert.equal(readPdf(pdf).text, 'Kotak (DARI)\nNama Barang\n\f')
-})
-
-test('gambar JPEG minimal 400×400 diambil untuk OCR, gambar kecil dilewati', () => {
-  const pdf = buildPdf([
-    { id: 2, dict: '<< /Type /Pages /Kids [3 0 R] >>' },
-    { id: 3, dict: '<< /Type /Page /Parent 2 0 R >>' },
-    { id: 4, dict: '<< /Type /XObject /Subtype /Image /Width 1200 /Height 1600 /Filter /DCTDecode >>', stream: jpegHeader },
-    { id: 5, dict: '<< /Type /XObject /Subtype /Image /Width 80 /Height 80 /Filter /DCTDecode >>', stream: jpegHeader },
-  ])
-  const read = readPdf(pdf)
-  assert.equal(read.images.length, 1)
-  assert.deepEqual([...(read.images[0] ?? [])], [...jpegHeader])
 })
 
 test('PDF cetakan Chrome dari lembar surat jalan web terbaca utuh', () => {

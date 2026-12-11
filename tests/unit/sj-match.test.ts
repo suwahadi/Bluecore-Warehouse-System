@@ -208,3 +208,13 @@ test('foto buram yang terbaca sebagai huruf acak tanpa judul ikut mendapat pesan
   const judged = judgeSjDocument(readSjDocument('Xkjsd lorem ipsum gelap buram tidak terbaca sama sekali'), { ocr: true, ownCode: 'CNTG', problem: null, detail: null })
   assert.deepEqual(judged.problems, ['Bukan surat jalan: judul SURAT JALAN tidak ditemukan.', SJ_BLURRY])
 })
+
+test('awalan PO yang terbaca P0O atau PO0 dan huruf O yang terbaca 0 (OCR PDF printer Adobe) tetap cocok', () => {
+  for (const prefix of ['P0O.', 'PO0.', 'P00.']) {
+    const read = readSjDocument(`SURAT JALAN ${NUMBER}\nProduk Uji 250 ml Kardus 1-2/2 ${prefix}0031/CNTG/FLEX0O/2026`)
+    assert.equal(read.poNumbers.length, 1, prefix)
+    const judged = judgeSjDocument(read, { ocr: true, ownCode: 'CNTG', problem: null, detail })
+    assert.deepEqual(judged.problems.filter(problem => problem.startsWith('Nomor PO') || problem.startsWith('PO ')), [], prefix)
+    assert.deepEqual(matchSjCartons(detail, read).matched, ['b1', 'b2'], prefix)
+  }
+})

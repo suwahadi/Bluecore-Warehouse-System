@@ -41,7 +41,7 @@ const normalizeSjText = (text: string): string =>
     .replace(/\s*\/\s*/g, '/')
     .replace(/(\d)\s*-\s*(\d)/g, '$1-$2')
     .replace(/\bS\s*J\s*\//gi, 'SJ/')
-    .replace(/\bP\s*[O0]\s*\.\s*/gi, 'PO.')
+    .replace(/\bP\s*[O0]\s*[O0]?\s*\.\s*/gi, 'PO.')
 
 export const canonicalPo = (value: string): string =>
   value

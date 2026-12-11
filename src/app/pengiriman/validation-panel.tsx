@@ -10,6 +10,7 @@ import { readSjDocument } from '@/domain/shipping/sj-text'
 import { apiGet, apiSendForm, errorMessageOf } from '@/lib/api-client'
 import { formatDeliveryTime } from '@/lib/format'
 import { ocrImages } from './ocr'
+import { renderPdfPages } from './pdf-render'
 import { readProblem, readSjFiles } from './read-files'
 import { fileResult, lookupResult, lookupTarget, readingProof, rejectedResult, type SjResult } from './sj-result'
 import { SjResultView } from './sj-result-view'
@@ -64,7 +65,7 @@ function ValidationForm({ rows, ownCode, lastDelivery, onDelivered, onSessionLos
     const names = files.map(file => file.name).join(', ')
     setProgress({ names, percent: null })
     try {
-      const reading = await readSjFiles(files, ocrImages, percent => setProgress({ names, percent }))
+      const reading = await readSjFiles(files, { ocr: ocrImages, render: renderPdfPages }, percent => setProgress({ names, percent }))
       const doc = readSjDocument(reading.text)
       const target = resolveSjNumber(doc.numbers, rows, ownCode)
       const wanted = target.row && !target.problem ? target.row : null

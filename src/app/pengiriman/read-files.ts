@@ -4,6 +4,10 @@ import { PDF_LOCKED, PDF_NOT_PDF, readPdf } from './pdf-text'
 
 export type OcrRun = (images: Blob[], onProgress: (percent: number) => void) => Promise<string[]>
 
+export type PdfRender = (pdf: Uint8Array) => Promise<Blob[]>
+
+export type SjReaders = { ocr: OcrRun; render: PdfRender }
+
 export type SjReadMethod = 'pdf' | 'ocr'
 
 export type SjReading = { text: string; pages: number; method: SjReadMethod }
@@ -26,27 +30,24 @@ type Piece = { kind: 'text'; pages: string[] } | { kind: 'scan'; images: Blob[] 
 
 const letters = (text: string): number => (text.match(/[A-Za-z]/g) ?? []).length
 
-const pieceOf = async (file: Blob): Promise<Piece> => {
+const pieceOf = async (file: Blob, render: PdfRender): Promise<Piece> => {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const kind = evidenceKind(bytes)
   if (!kind) throw new Error(NOT_READABLE)
   if (kind !== 'pdf') return { kind: 'scan', images: [file] }
   const pdf = readPdf(bytes)
-  const images = pdf.images.map(image => new Blob([new Uint8Array(image)], { type: 'image/jpeg' }))
   const pages = pdf.text.split('\f').slice(0, pdf.pages)
-  if (letters(pdf.text) < MIN_PDF_LETTERS) {
-    if (images.length === 0) throw new Error(PDF_EMPTY)
-    return { kind: 'scan', images }
-  }
-  if (SJ_TITLE.test(pdf.text) || images.length === 0) return { kind: 'text', pages }
-  return { kind: 'either', pages, images }
+  if (SJ_TITLE.test(pdf.text)) return { kind: 'text', pages }
+  const images = await render(bytes)
+  if (images.length === 0) throw new Error(PDF_EMPTY)
+  return letters(pdf.text) < MIN_PDF_LETTERS ? { kind: 'scan', images } : { kind: 'either', pages, images }
 }
 
-export const readSjFiles = async (files: readonly Blob[], ocr: OcrRun, onProgress: (percent: number) => void): Promise<SjReading> => {
+export const readSjFiles = async (files: readonly Blob[], readers: SjReaders, onProgress: (percent: number) => void): Promise<SjReading> => {
   const pieces: Piece[] = []
-  for (const file of files) pieces.push(await pieceOf(file))
+  for (const file of files) pieces.push(await pieceOf(file, readers.render))
   const images = pieces.flatMap(piece => (piece.kind === 'text' ? [] : piece.images))
-  const recognized = images.length > 0 ? await ocr(images, onProgress) : []
+  const recognized = images.length > 0 ? await readers.ocr(images, onProgress) : []
   let next = 0
   const results = pieces.map(piece => {
     if (piece.kind === 'text') return { pages: piece.pages, ocr: false }

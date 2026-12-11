@@ -10,8 +10,6 @@ type CMap = { codes: Map<number, string>; width: number }
 
 type Font = { cmap: CMap | null }
 
-const MIN_IMAGE_SIDE = 400
-
 const byteString = (bytes: Uint8Array): string => {
   let text = ''
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
@@ -282,15 +280,7 @@ const pageFonts = (objects: Map<number, PdfObject>, resources: string, cache: Ma
   return fonts
 }
 
-const pageImages = (objects: Map<number, PdfObject>): Uint8Array[] =>
-  [...objects.values()].flatMap(object => {
-    if (!object.data || !/\/Subtype\s*\/Image\b/.test(object.dict) || !/\/DCTDecode\b/.test(object.dict)) return []
-    const width = Number(/\/Width\s+(\d+)/.exec(object.dict)?.[1] ?? 0)
-    const height = Number(/\/Height\s+(\d+)/.exec(object.dict)?.[1] ?? 0)
-    return width >= MIN_IMAGE_SIDE && height >= MIN_IMAGE_SIDE ? [object.data] : []
-  })
-
-export const readPdf = (bytes: Uint8Array): { text: string; pages: number; images: Uint8Array[] } => {
+export const readPdf = (bytes: Uint8Array): { text: string; pages: number } => {
   if (!byteString(bytes.subarray(0, 1024)).includes('%PDF')) throw new Error(PDF_NOT_PDF)
   const text = byteString(bytes)
   if (/\/Encrypt\b/.test(text.slice(Math.max(0, text.length - 4096)))) throw new Error(PDF_LOCKED)
@@ -306,5 +296,5 @@ export const readPdf = (bytes: Uint8Array): { text: string; pages: number; image
       .join('\n')
     return `${contentText(contents, fonts)}\f`
   })
-  return { text: pageTexts.join(''), pages: pages.length, images: pageImages(objects) }
+  return { text: pageTexts.join(''), pages: pages.length }
 }
