@@ -61,6 +61,8 @@ function FillBar({ value, max }: { value: number; max: number }) {
   )
 }
 
+const loadFinalizer = () => import('./finalize-video')
+
 const cartonLabel = (row: { number: string; index: number; total: number }): string => `${row.number} · Kardus ${row.index}/${row.total}`
 
 const markerFor = (state: StationState, input: ScanInput, code: string): string | null => {
@@ -161,6 +163,10 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
       if (streamRef.current) closeDevices(streamRef.current)
     }
   }, [connect])
+
+  useEffect(() => {
+    void loadFinalizer().catch(() => null)
+  }, [])
 
   useEffect(() => {
     const available = folderSupported()
@@ -368,7 +374,12 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
     const active = recordingRef.current
     if (!current.carton || !current.openId || current.weightGrams === null || !active) return
     if (!folder) return setSaveError('Folder rekaman belum diatur.')
-    const { blob, container, endedAt, markers } = await active.stop()
+    const stopped = await active.stop()
+    const { container, endedAt, markers } = stopped
+    const blob = await loadFinalizer().then(
+      module => module.finalizeVideo(stopped.blob, container),
+      () => stopped.blob,
+    )
     const data: RecordingData = {
       id: active.id,
       path: recordingPath(current.carton.code, active.id, active.startedAt, container),
