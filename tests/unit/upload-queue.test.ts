@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { RECORDING_MAX_BYTES } from '@/domain/recordings/rules'
-import { MISSING_FILE, processQueue, shouldQueue, uploadOutcome, uploadStatusText, type QueuedUpload, type UploadQueueStore, recentVideos } from '@/app/packing/upload-queue'
+import { canQueueUploads, inFlight, MISSING_FILE, processQueue, runExclusive, shouldQueue, UPLOAD_LOCK, uploadOutcome, uploadStatusText, type LockManagerLike, type QueuedUpload, type UploadQueueStore, recentVideos } from '@/app/packing/upload-queue'
 import { NETWORK_ERROR, type ApiResult } from '@/lib/api-client'
 
 const memoryQueue = (items: QueuedUpload[]): UploadQueueStore & { ids(): string[] } => {
@@ -121,4 +121,52 @@ test('kios hanya menyimpan dua video terakhir di memori, sisanya dibaca ulang da
   videos.retain(new Set(['r3']))
   assert.equal(videos.get('r2'), undefined)
   assert.equal(videos.get('r3'), third)
+})
+
+test('antrean unggah hanya jalan untuk akun packing yang punya produsen', () => {
+  const producer = { id: 'p1', code: 'CNTG', name: 'Cantiga' }
+  const packer = { producer, permissions: ['floor.packing' as const], mustChangePassword: false }
+  assert.equal(canQueueUploads(packer), true)
+  assert.equal(canQueueUploads(null), false)
+  assert.equal(canQueueUploads({ ...packer, producer: null }), false)
+  assert.equal(canQueueUploads({ ...packer, permissions: ['video.read' as const] }), false)
+  assert.equal(canQueueUploads({ ...packer, mustChangePassword: true }), false)
+})
+
+const fakeLocks = (available: boolean): LockManagerLike & { names: string[] } => {
+  const names: string[] = []
+  return {
+    names,
+    request: async (name, _options, callback) => {
+      names.push(name)
+      await callback(available ? {} : null)
+    },
+  }
+}
+
+test('hanya satu tab yang memproses antrean pada satu waktu', async () => {
+  let runs = 0
+  const work = async () => {
+    runs += 1
+  }
+  const free = fakeLocks(true)
+  assert.equal(await runExclusive(free, work), true)
+  assert.deepEqual(free.names, [UPLOAD_LOCK])
+  assert.equal(await runExclusive(fakeLocks(false), work), false)
+  assert.equal(runs, 1)
+  assert.equal(await runExclusive(undefined, work), true)
+  assert.equal(runs, 2)
+})
+
+test('unggahan yang sedang berjalan tercatat sampai selesai atau gagal', async () => {
+  const sending = inFlight()
+  assert.equal(sending.active(), false)
+  let finish: (value: string) => void = () => undefined
+  const running = sending.track(() => new Promise<string>(resolve => (finish = resolve)))
+  assert.equal(sending.active(), true)
+  finish('ok')
+  assert.equal(await running, 'ok')
+  assert.equal(sending.active(), false)
+  await assert.rejects(sending.track(() => Promise.reject(new Error('putus'))), /putus/)
+  assert.equal(sending.active(), false)
 })

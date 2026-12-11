@@ -1,4 +1,5 @@
 import { RECORDING_MAX_BYTES } from '@/domain/recordings/rules'
+import type { Permission } from '@/domain/permissions'
 import { errorMessageOf, type ApiResult } from '@/lib/api-client'
 
 export type QueuedUpload = { id: string; path: string; bytes: number; queuedAt: string }
@@ -60,4 +61,41 @@ export const recentVideos = (limit = RECENT_VIDEO_LIMIT) => {
 export const uploadStatusText = (pending: number, lastError: string | null): string | null => {
   if (pending === 0) return lastError ? `Unggahan rekaman: ${lastError}` : null
   return `Unggahan rekaman: ${pending} tertunda${lastError ? `. ${lastError}` : ''}`
+}
+
+export type UploadSession = { producer: { id: string } | null; permissions: readonly Permission[]; mustChangePassword: boolean }
+
+export const canQueueUploads = (session: UploadSession | null): boolean => Boolean(session && !session.mustChangePassword && session.producer && session.permissions.includes('floor.packing'))
+
+export const UPLOAD_LOCK = 'bluecore-recording-upload'
+
+export type LockManagerLike = { request(name: string, options: { ifAvailable: true }, callback: (lock: object | null) => Promise<void>): Promise<void> }
+
+export const runExclusive = async (locks: LockManagerLike | undefined, work: () => Promise<void>): Promise<boolean> => {
+  if (!locks) {
+    await work()
+    return true
+  }
+  let ran = false
+  await locks.request(UPLOAD_LOCK, { ifAvailable: true }, async lock => {
+    if (!lock) return
+    ran = true
+    await work()
+  })
+  return ran
+}
+
+export const inFlight = () => {
+  let count = 0
+  return {
+    track: async <T>(work: () => Promise<T>): Promise<T> => {
+      count += 1
+      try {
+        return await work()
+      } finally {
+        count -= 1
+      }
+    },
+    active: (): boolean => count > 0,
+  }
 }

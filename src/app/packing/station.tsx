@@ -87,7 +87,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
   const [supported, setSupported] = useState(true)
   const [folder, setFolder] = useState<RecordingFolder | null>(null)
   const [granted, setGranted] = useState(false)
-  const uploads = useRecordingUploads(granted ? folder : null)
+  const uploads = useRecordingUploads()
   const uploadStatus = uploadStatusText(uploads.pending, uploads.lastError)
   const [opening, setOpening] = useState(false)
   const [idleError, setIdleError] = useState('')
@@ -822,10 +822,17 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
                 .then(chosen => {
                   setFolder(chosen)
                   setGranted(true)
+                  uploads.resume()
                 })
                 .catch(() => undefined)
             }
-            onAllow={() => folder && void folderReady(folder, true).then(setGranted)}
+            onAllow={() =>
+              folder &&
+              void folderReady(folder, true).then(allowed => {
+                setGranted(allowed)
+                if (allowed) uploads.resume()
+              })
+            }
             onUploadOld={uploads.uploadOld}
           />
           {carton ? (
