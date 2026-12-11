@@ -26,6 +26,14 @@ export const fragmentedMp4 = (): Promise<Blob> => recorded(new Mp4OutputFormat({
 
 export const bytesOf = async (blob: Blob): Promise<Buffer> => Buffer.from(await blob.arrayBuffer())
 
+export const withBrokenFragment = async (blob: Blob): Promise<Blob> => {
+  const bytes = await bytesOf(blob)
+  const fragments: number[] = []
+  for (let at = bytes.indexOf('moof'); at >= 0; at = bytes.indexOf('moof', at + 1)) fragments.push(at)
+  bytes.write('zzzz', fragments[Math.floor(fragments.length / 2)] ?? 0, 'latin1')
+  return new Blob([new Uint8Array(bytes)], { type: blob.type })
+}
+
 export const offsetOf = (bytes: Buffer, hex: string, end = bytes.length): number => bytes.subarray(0, end).indexOf(Buffer.from(hex, 'hex'))
 
 export const packetsOf = async (blob: Blob): Promise<string[]> => {

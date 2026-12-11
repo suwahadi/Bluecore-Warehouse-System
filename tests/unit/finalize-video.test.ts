@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FINALIZE_MAX_BYTES, finalizeVideo } from '@/app/packing/finalize-video'
-import { bytesOf, fragmentedMp4, offsetOf, packetsOf, webmWithoutIndex } from '../support/video-fixtures'
+import { FINALIZE_MAX_BYTES, FINALIZE_TIMEOUT_MS, finalizeVideo, settleWithin } from '@/app/packing/finalize-video'
+import { bytesOf, fragmentedMp4, offsetOf, packetsOf, webmWithoutIndex, withBrokenFragment } from '../support/video-fixtures'
 
 const DURATION = '4489'
 const SEEK_HEAD = '114d9b74'
@@ -42,11 +42,22 @@ test('file yang tidak bisa disusun ulang tetap dipakai apa adanya', async () => 
   assert.equal(await finalizeVideo(empty, 'webm'), empty)
 })
 
-test('file di atas 512 MiB dikembalikan apa adanya tanpa dibaca', async () => {
-  assert.equal(FINALIZE_MAX_BYTES, 512 * 1024 ** 2)
+test('file di atas 200 MiB dikembalikan apa adanya tanpa dibaca', async () => {
+  assert.equal(FINALIZE_MAX_BYTES, 200 * 1024 ** 2)
   const unread = () => {
     throw new Error('isi file tidak boleh dibaca')
   }
   const huge = Object.defineProperties(new Blob([], { type: 'video/mp4' }), { size: { value: FINALIZE_MAX_BYTES + 1 }, slice: { value: unread }, stream: { value: unread }, arrayBuffer: { value: unread } })
   assert.equal(await finalizeVideo(huge, 'mp4'), huge)
+})
+
+test('fragmen rusak di tengah: rekaman asli dipakai, bukan hasil yang terpotong', async () => {
+  const broken = await withBrokenFragment(await fragmentedMp4())
+  assert.equal(await finalizeVideo(broken, 'mp4'), broken)
+})
+
+test('penyusunan yang tidak selesai dalam batas waktu memakai rekaman asli', async () => {
+  assert.equal(FINALIZE_TIMEOUT_MS, 20_000)
+  assert.equal(await settleWithin(new Promise<string>(() => undefined), 10, 'asli'), 'asli')
+  assert.equal(await settleWithin(Promise.resolve('hasil'), 1000, 'asli'), 'hasil')
 })
