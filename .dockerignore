@@ -11,3 +11,4 @@ MEMORY.md
 *.tsbuildinfo
 Dockerfile
 .dockerignore
+public/ocr

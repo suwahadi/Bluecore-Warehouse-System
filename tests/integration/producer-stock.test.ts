@@ -7,7 +7,7 @@ import { producerStockPage } from '@/server/services/producer-stock-service'
 import { deliverShipment } from '@/server/services/shipment-delivery-service'
 import { printShipment, shipmentDetail } from '@/server/services/shipment-service'
 import { packingSetup, PACKING_NOW } from '../support/packing'
-import { PDF_BYTES, shippingSetup } from '../support/shipping'
+import { PDF_BYTES, readingOf, shippingSetup } from '../support/shipping'
 import { createProducer, useTestDatabase } from './harness'
 
 useTestDatabase()
@@ -26,7 +26,7 @@ test('Stok Produsen: dipesan, dipacking, terkirim per produk dari PO dan kardus'
   const cartonIds = (await shipmentDetail(admin, sheet.shipment.id)).pos[0]?.cartons.map(carton => carton.id) ?? []
   assert.equal(cartonIds.length, 5)
   try {
-    await deliverShipment(admin, sheet.shipment.id, { version: sheet.shipment.version, cartonIds, note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
+    await deliverShipment(admin, sheet.shipment.id, { reading: readingOf(sheet.shipment.number), version: sheet.shipment.version, cartonIds, note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
   } finally {
     await rm(evidenceRoot(), { recursive: true, force: true })
   }

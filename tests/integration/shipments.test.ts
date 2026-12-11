@@ -136,6 +136,16 @@ test('detail mengelompokkan kardus per PO dari salinan beku', async () => {
   )
 })
 
+test('detail membawa pcs per kardus dari hasil scan packing', async () => {
+  const { admin, po2, printed2 } = await shippingSetup()
+  const { shipment } = await printShipment(admin, { poIds: [po2.id], note: null }, meta, PACKING_NOW)
+  const detail = await shipmentDetail(admin, shipment.id)
+  assert.deepEqual(
+    detail.pos[0]?.cartons.map(carton => carton.pcs),
+    printed2.map(sticker => sticker.qty),
+  )
+})
+
 test('PO siap cetak dikelompokkan per tanggal terbit dengan jumlah kardus yang belum masuk surat jalan', async () => {
   const { admin, po, po2, superadminCtx } = await shippingSetup()
   const before = await readyBatches(admin)

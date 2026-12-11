@@ -184,7 +184,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   const printedShipment = (await conforms(shipmentPrintRoute, await call(shipmentPrintRoute, { method: 'POST', cookie: producerAdmin, body: { poIds: [probiomax.id], note: 'Uji kontrak' } }))).shipment
   await conforms(shipmentsRoute, await call(shipmentsRoute, { cookie }))
   await conforms(monitorRoute, await call(monitorRoute, { cookie: producerAdmin }))
-  const shipmentView = (await conforms(shipmentDetailRoute, await call(shipmentDetailRoute, { cookie: producerAdmin, params: { id: printedShipment.id } }))).shipment as { version: number; pos: Array<{ cartons: Array<{ id: string }> }> }
+  const shipmentView = (await conforms(shipmentDetailRoute, await call(shipmentDetailRoute, { cookie: producerAdmin, params: { id: printedShipment.id } }))).shipment as { number: string; version: number; pos: Array<{ cartons: Array<{ id: string }> }> }
   const deliveredShipment = (
     await conforms(
       deliverRoute,
@@ -192,7 +192,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
         method: 'POST',
         cookie: producerAdmin,
         params: { id: printedShipment.id },
-        form: deliverForm({ version: shipmentView.version, cartonIds: shipmentView.pos.flatMap(po => po.cartons.map(carton => carton.id)), note: 'Uji kontrak', files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }),
+        form: deliverForm({ number: shipmentView.number, version: shipmentView.version, cartonIds: shipmentView.pos.flatMap(po => po.cartons.map(carton => carton.id)), note: 'Uji kontrak', files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }),
       }),
     )
   ).shipment

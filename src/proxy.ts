@@ -23,6 +23,7 @@ export const contentSecurityPolicy = (nonce: string, env: PolicyEnv = process.en
     "font-src 'self'",
     mediaSources(env),
     "connect-src 'self'",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -48,7 +49,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: '/((?!api|_next/static|_next/image|fonts|brand/|produk/|favicon.ico).*)',
+      source: '/((?!api|_next/static|_next/image|fonts|brand/|produk/|ocr/|favicon.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

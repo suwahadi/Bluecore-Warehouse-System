@@ -29,17 +29,7 @@ export type ShipmentDetail = {
   status: ShipmentStatus
   version: number
   files: ShipmentFile[]
-  pos: Array<{ number: string; product: string; variant: string; total: number; cartons: Array<{ id: string; index: number; code: string; state: ShipmentCartonState }> }>
-}
-
-export const checkSummary = (detail: ShipmentDetail, checked: ReadonlySet<string>): { checked: number; total: number; missing: string[] } => {
-  const open = detail.pos.flatMap(po =>
-    po.cartons
-      .filter(carton => carton.state === 'dicetak')
-      .sort((a, b) => a.index - b.index)
-      .map(carton => ({ id: carton.id, label: `Kardus ${carton.index}/${po.total}` })),
-  )
-  return { checked: open.filter(carton => checked.has(carton.id)).length, total: open.length, missing: open.filter(carton => !checked.has(carton.id)).map(carton => carton.label) }
+  pos: Array<{ number: string; product: string; variant: string; total: number; cartons: Array<{ id: string; index: number; code: string; state: ShipmentCartonState; pcs: number }> }>
 }
 
 export const printedMessage = (number: string, poCount: number): string => `Surat jalan ${number} siap dicetak: ${poCount} PO, 2 lembar (Asli – Penerima, Arsip – Pengirim).`

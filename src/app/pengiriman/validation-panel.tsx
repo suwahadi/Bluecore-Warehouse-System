@@ -1,107 +1,145 @@
 'use client'
 
-import { useEffect, useState, type ChangeEvent } from 'react'
-import { FileCheck2, Upload, X } from 'lucide-react'
+import { useImperativeHandle, useState, type ChangeEvent, type FormEvent, type Ref } from 'react'
+import { FileCheck2, Upload } from 'lucide-react'
 import type { Role } from '@/domain/roles'
 import { pickEvidence } from '@/domain/shipping/evidence'
 import { deliveredMessage, type ShipmentDetail, type ShipmentRow } from '@/domain/shipping/shipment'
+import { resolveSjNumber } from '@/domain/shipping/sj-match'
+import { readSjDocument } from '@/domain/shipping/sj-text'
 import { apiGet, apiSendForm, errorMessageOf } from '@/lib/api-client'
-import { formatDeliveryTime, formatFileSize } from '@/lib/format'
-import { CartonChecklist, CheckSummary, openCartonIds } from './carton-checklist'
+import { formatDeliveryTime } from '@/lib/format'
+import { ocrImages } from './ocr'
+import { readProblem, readSjFiles } from './read-files'
+import { fileResult, lookupResult, lookupTarget, readingProof, rejectedResult, type SjResult } from './sj-result'
+import { SjResultView } from './sj-result-view'
 
 const ACCEPT = 'application/pdf,.pdf,image/png,image/jpeg,.png,.jpg,.jpeg'
 
-const optionText = (row: ShipmentRow): string => [row.number, row.batch, `${row.cartons.open} kardus`].filter(Boolean).join(' · ')
-
 const lastText = (last: { at: string; by: string } | null): string => (last ? `Terakhir diupdate ${formatDeliveryTime(last.at)} oleh ${last.by}` : 'Belum pernah diupdate')
 
-type Loaded = { detail: ShipmentDetail; checked: Set<string> }
-
-export const readyRowOf = (rows: readonly ShipmentRow[], selectedId: string): ShipmentRow | null => rows.find(row => row.id === selectedId && row.status === 'siap_jalan') ?? null
-
-export const freshDetail = <T extends { detail: { id: string; version: number } }>(loaded: T | null, row: ShipmentRow | null): T | null =>
-  loaded && row && loaded.detail.id === row.id && loaded.detail.version === row.version ? loaded : null
+export type ValidationHandle = { lookup: (number: string) => void }
 
 type ValidationPanelProps = {
   role: Role
   rows: ShipmentRow[]
+  ownCode: string
   lastDelivery: { at: string; by: string } | null
-  selectedId: string
-  onSelect: (id: string) => void
   onDelivered: (message: string) => void
   onSessionLost: () => void
   onStale: () => void
+  ref?: Ref<ValidationHandle>
 }
 
-function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered, onSessionLost, onStale }: Omit<ValidationPanelProps, 'role'>) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [files, setFiles] = useState<File[]>([])
+function ValidationForm({ rows, ownCode, lastDelivery, onDelivered, onSessionLost, onStale, ref }: Omit<ValidationPanelProps, 'role'>) {
+  const [result, setResult] = useState<SjResult | null>(null)
+  const [progress, setProgress] = useState<{ names: string; percent: number | null } | null>(null)
+  const [number, setNumber] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [errorFor, setErrorFor] = useState('')
-  const ready = rows.filter(row => row.status === 'siap_jalan')
-  const selected = readyRowOf(rows, selectedId)
-  const activeId = selected?.id ?? ''
-  const activeVersion = selected?.version ?? 0
-  const current = freshDetail(loaded, selected)
+  const [inputKey, setInputKey] = useState(0)
+  const hasReady = rows.some(row => row.status === 'siap_jalan')
 
-  if (errorFor !== activeId) {
-    setErrorFor(activeId)
-    setError('')
-  }
-
-  useEffect(() => {
-    if (!activeId) return
-    let active = true
-    void apiGet(`/api/v1/shipments/${activeId}`).then(result => {
-      if (!active) return
-      if (result.status === 401) return onSessionLost()
-      if (!result.ok) return setError(errorMessageOf(result))
-      const detail: ShipmentDetail = result.data.shipment
-      setLoaded({ detail, checked: new Set(openCartonIds(detail)) })
-      if (detail.version !== activeVersion) onStale()
-    })
-    return () => {
-      active = false
+  const loadDetail = async (row: ShipmentRow): Promise<ShipmentDetail | null> => {
+    const response = await apiGet(`/api/v1/shipments/${row.id}`)
+    if (response.status === 401) {
+      onSessionLost()
+      return null
     }
-  }, [activeId, activeVersion, onSessionLost, onStale])
-
-  const reset = () => {
-    setFiles([])
-    setNote('')
-    setError('')
-    onSelect('')
+    if (!response.ok) {
+      setError(errorMessageOf(response))
+      return null
+    }
+    const detail: ShipmentDetail = response.data.shipment
+    if (detail.version !== row.version) onStale()
+    if (detail.status === 'siap_jalan') return detail
+    setError(`Surat jalan ${detail.number} tidak lagi Siap jalan.`)
+    return null
   }
 
-  const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const picked = pickEvidence(files, [...(event.target.files ?? [])])
+  const readFiles = async (files: File[]) => {
+    setBusy(true)
+    setResult(null)
+    const names = files.map(file => file.name).join(', ')
+    setProgress({ names, percent: null })
+    try {
+      const reading = await readSjFiles(files, ocrImages, percent => setProgress({ names, percent }))
+      const doc = readSjDocument(reading.text)
+      const target = resolveSjNumber(doc.numbers, rows, ownCode)
+      const wanted = target.row && !target.problem ? target.row : null
+      const detail = wanted ? await loadDetail(wanted) : null
+      if (wanted && !detail) return
+      setResult(fileResult({ files, reading, doc, target, detail, ownCode }))
+    } catch (caught) {
+      setResult(rejectedResult(files, readProblem(caught)))
+    } finally {
+      setBusy(false)
+      setProgress(null)
+    }
+  }
+
+  const pickFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = pickEvidence([], [...(event.target.files ?? [])])
     event.target.value = ''
     setError(picked.error)
-    setFiles(picked.files)
+    if (picked.files.length > 0) void readFiles(picked.files)
+  }
+
+  const search = async (value: string) => {
+    if (busy) return
+    const found = lookupTarget(rows, value, result)
+    if ('error' in found) return setError(found.error)
+    setError('')
+    setBusy(true)
+    const detail = await loadDetail(found.row)
+    setBusy(false)
+    if (detail) setResult(lookupResult(result, found.row, detail))
+  }
+
+  useImperativeHandle(ref, () => ({
+    lookup: (value: string) => {
+      setNumber(value)
+      void search(value)
+    },
+  }))
+
+  const reset = () => {
+    setResult(null)
+    setNumber('')
+    setNote('')
+    setError('')
+    setInputKey(key => key + 1)
   }
 
   const update = async () => {
-    if (!current || busy) return
+    const proof = result ? readingProof(result) : null
+    if (!result?.detail || !result.match || !proof || busy) return
     setBusy(true)
     setError('')
     const form = new FormData()
-    for (const file of files) form.append('files', file)
-    form.append('version', String(current.detail.version))
-    form.append('cartonIds', JSON.stringify([...current.checked]))
+    for (const file of result.files) form.append('files', file)
+    form.append('reading', JSON.stringify(proof))
+    form.append('version', String(result.detail.version))
+    form.append('cartonIds', JSON.stringify(result.match.matched))
     form.append('note', note.trim())
-    const result = await apiSendForm(`/api/v1/shipments/${current.detail.id}/deliver`, form)
+    const response = await apiSendForm(`/api/v1/shipments/${result.detail.id}/deliver`, form)
     setBusy(false)
-    if (result.status === 401) return onSessionLost()
-    if (!result.ok) {
-      setError(errorMessageOf(result))
+    if (response.status === 401) return onSessionLost()
+    if (!response.ok) {
+      setError(errorMessageOf(response))
       return onStale()
     }
     reset()
-    onDelivered(deliveredMessage(result.data.delivered, result.data.returned))
+    onDelivered(deliveredMessage(response.data.delivered, response.data.returned))
   }
 
-  if (ready.length === 0)
+  const submitNumber = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void search(number)
+  }
+
+  if (!hasReady)
     return (
       <>
         <p className="ds-hint">Belum ada surat jalan Siap jalan.</p>
@@ -109,76 +147,44 @@ function ValidationForm({ rows, lastDelivery, selectedId, onSelect, onDelivered,
       </>
     )
 
-  const checkedCount = current ? current.checked.size : 0
+  const fileNames = progress?.names ?? result?.files.map(file => file.name).join(', ') ?? ''
   return (
     <>
-      <label className="sj-batch-date">
-        Surat jalan
-        <select value={activeId} disabled={busy} onChange={event => onSelect(event.target.value)}>
-          <option value="">Pilih surat jalan</option>
-          {ready.map(row => (
-            <option key={row.id} value={row.id}>
-              {optionText(row)}
-            </option>
-          ))}
-        </select>
-      </label>
       <div className="sj-file">
-        <span className="sj-file-label">Surat jalan bertanda tangan: PDF atau foto (PNG/JPG)</span>
-        <label className={files.length > 0 ? 'sj-drop has-file' : 'sj-drop'}>
+        <span className="sj-file-label">Surat jalan: PDF atau foto (PNG/JPG)</span>
+        <label className={fileNames ? 'sj-drop has-file' : 'sj-drop'}>
           <Upload size={28} aria-hidden="true" />
           <span>
-            <strong>Pilih atau tarik PDF / foto surat jalan ke sini</strong>
-            <small>PDF atau foto, sampai 5 file, masing-masing paling besar 10 MB. Foto semua halaman bila surat jalan lebih dari satu halaman. Disimpan di server sebagai bukti serah-terima.</small>
+            <strong>{fileNames || 'Pilih atau tarik PDF / foto surat jalan ke sini'}</strong>
+            <small>
+              {fileNames
+                ? 'Klik atau tarik berkas lain untuk mengganti'
+                : 'PDF atau foto, sampai 5 file, masing-masing paling besar 10 MB. Dibaca di browser ini (foto lewat OCR), lalu disimpan di server sebagai bukti saat Update.'}
+            </small>
           </span>
-          <input type="file" multiple accept={ACCEPT} aria-label="Pilih atau tarik PDF atau foto surat jalan" disabled={busy} onChange={addFiles} />
+          <input key={inputKey} type="file" multiple accept={ACCEPT} aria-label="Pilih atau tarik PDF atau foto surat jalan" disabled={busy} onChange={pickFiles} />
         </label>
-        {files.length > 0 && (
-          <ul className="sj-files">
-            {files.map((file, at) => (
-              <li key={`${file.name}-${at}`}>
-                <span>{file.name}</span>
-                <small>{formatFileSize(file.size)}</small>
-                <button type="button" aria-label={`Keluarkan ${file.name}`} disabled={busy} onClick={() => setFiles(current => current.filter((_, index) => index !== at))}>
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
+      <form className="sj-number" onSubmit={submitNumber}>
+        <label>
+          Atau nomor surat jalan cetakan sistem
+          <input value={number} autoComplete="off" placeholder={`SJ/${ownCode || 'KODE'}/MM-YYYY/NNN`} disabled={busy} onChange={event => setNumber(event.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          Cari
+        </button>
+      </form>
+      {progress && (
+        <p className="sj-ocr" role="status">
+          {progress.percent === null ? 'Membaca surat jalan…' : `Membaca surat jalan… ${progress.percent}%`}
+        </p>
+      )}
       {error && (
         <p role="alert" className="sa-error">
           {error}
         </p>
       )}
-      {activeId && !current && !error && (
-        <p className="ds-hint" role="status">
-          Memuat surat jalan…
-        </p>
-      )}
-      {current ? (
-        <>
-          <CartonChecklist detail={current.detail} checked={current.checked} disabled={busy} onChange={checked => setLoaded({ detail: current.detail, checked })} />
-          <CheckSummary detail={current.detail} checked={current.checked} />
-          <label className="sj-update-note">
-            Catatan (opsional, tampil di riwayat)
-            <input value={note} maxLength={300} autoComplete="off" placeholder="Mis. 1 kardus penyok, diterima" onChange={event => setNote(event.target.value)} />
-          </label>
-          <div className="ds-buttons">
-            <button type="button" disabled={busy} onClick={reset}>
-              Batal
-            </button>
-            <button type="button" className="is-primary" disabled={busy || files.length === 0 || checkedCount === 0} onClick={() => void update()}>
-              <FileCheck2 size={16} aria-hidden="true" />
-              {busy ? 'Menyimpan…' : `Update (${checkedCount} kardus)`}
-            </button>
-          </div>
-          <p className="sj-last">{lastText(lastDelivery)}</p>
-        </>
-      ) : (
-        <p className="sj-last">{lastText(lastDelivery)}</p>
-      )}
+      <SjResultView result={result} busy={busy} note={note} last={lastText(lastDelivery)} onNote={setNote} onCancel={reset} onUpdate={() => void update()} />
     </>
   )
 }

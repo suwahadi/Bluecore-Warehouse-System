@@ -117,21 +117,41 @@
 :is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger{color:#ffb8c4;border-color:#9a4a5a}
 :is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger:hover:not(:disabled){background:#3d1d26;border-color:#ffb8c4}
 :is(.sj-batch-date,.sj-page-wrap .ob-inline) select{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:44px;color:inherit;border-radius:8px;padding:8px 12px;font-size:14px}
-.sj-count{margin:0;font-size:14px;font-weight:600}
-.sj-po li label{cursor:pointer;flex-wrap:wrap;align-items:center;gap:8px;display:flex}
-.sj-files{flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;display:flex}
-.sj-files li{border:1px solid var(--border,#d1d3d5);border-radius:8px;align-items:center;gap:8px;padding:4px 4px 4px 12px;font-size:14px;display:flex}
-.sj-files li span{overflow-wrap:anywhere;flex:1}
-.sj-files small{color:#5e656b;white-space:nowrap;font-size:13px}
-.sj-files button{color:inherit;cursor:pointer;background:0 0;border:0;border-radius:8px;place-items:center;width:36px;height:36px;display:inline-grid}
-.sj-files button:hover:not(:disabled){background:#fbe9ec}
-.sj-files button:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
 .ds-scroll .ds-buttons.sj-actions{flex-wrap:wrap}
 .sj-history td strong{display:block}
 .sj-old-files{font-size:14px}
 .sj-old-files summary{cursor:pointer}
 .sj-old-files ul{margin:4px 0 0;padding-left:16px}
 .ob-cancel-dialog form.ob-lots>.ds-buttons{justify-content:flex-end;padding-top:8px}
-:is([data-theme=dark],[data-theme=contrast]) :is(.sj-po h3 small,.sj-last,.sj-files small,.sj-drop small){color:#b8c4cf}
-:is([data-theme=dark],[data-theme=contrast]) .sj-files button:hover:not(:disabled){background:#3d1d26}
+:is([data-theme=dark],[data-theme=contrast]) :is(.sj-po h3 small,.sj-last,.sj-drop small,.sj-row-name small){color:#b8c4cf}
 :is(.sj-print-form textarea,.sj-update-note input){background:var(--card,#fff);color:inherit;min-height:44px;font-size:14px}
+.sj-number{flex-wrap:wrap;align-items:end;gap:8px;display:flex}
+.sj-number label{flex-direction:column;flex:1;gap:8px;min-width:220px;font-size:14px;font-weight:700;display:flex}
+.sj-number input{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:48px;color:inherit;border-radius:8px;width:100%;min-width:0;padding:8px 16px;font-size:16px;font-weight:400}
+.sj-number button{color:#fff;cursor:pointer;background:#024c90;border:0;border-radius:8px;min-height:48px;padding:8px 24px;font-size:14px;font-weight:700}
+.sj-number button:hover:not(:disabled){background:#013a6e}
+.sj-number button:focus-visible{outline-offset:2px;outline:3px solid #2c6eac}
+.sj-number button:disabled{cursor:not-allowed;opacity:.5}
+@media (max-width:600px){.sj-number label,.sj-number button{width:100%}}
+.sj-ocr{color:#0b4f8a;background:#e6f0f8;border-radius:8px;margin:0;padding:8px 12px;font-size:14px;font-weight:700}
+.sj-note{overflow-wrap:anywhere;margin:0;font-size:14px}
+.sj-reject{color:#7a1626;background:#fde8eb;border:1px solid #d0263f;border-radius:10px;flex-direction:column;gap:8px;padding:12px 14px;display:flex}
+.sj-reject h3{margin:0;font-size:16px;font-weight:700}
+.sj-reject ul{margin:0;padding-left:20px;font-size:14px;list-style:disc}
+.sj-reject p{margin:0;font-size:14px}
+.sj-reject .sj-checks{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 12px;padding:0;list-style:none;display:grid}
+.sj-checks .is-ok{color:#1f6b3a}
+.sj-checks .is-bad{color:#a52236;font-weight:700}
+.sj-po li{flex-wrap:wrap}
+.sj-po li svg{flex-shrink:0}
+.sj-po li.is-bad{color:#8d1425;background:#fbe9ec}
+.sj-row-name{flex-wrap:wrap;align-items:baseline;gap:8px;display:flex}
+.sj-row-name small{color:#5e656b;font-size:13px}
+.sj-block{color:#8d1425;margin:0;font-size:14px;font-weight:600}
+:is([data-theme=dark],[data-theme=contrast]) .sj-number button{background:#2c6eac}
+:is([data-theme=dark],[data-theme=contrast]) .sj-ocr{color:#cfe5fa;background:#16283a}
+:is([data-theme=dark],[data-theme=contrast]) .sj-reject{color:#ffd6dd;background:#3d1d26;border-color:#c25466}
+:is([data-theme=dark],[data-theme=contrast]) .sj-checks .is-ok{color:#b6efc9}
+:is([data-theme=dark],[data-theme=contrast]) :is(.sj-checks .is-bad,.sj-block){color:#ffb8c4}
+:is([data-theme=dark],[data-theme=contrast]) .sj-po li.is-bad{color:#ffb8c4;background:#3d1d26}
+:is([data-theme=dark],[data-theme=contrast]) .sj-missing{color:#ffe3a3;background:#3a2f12}

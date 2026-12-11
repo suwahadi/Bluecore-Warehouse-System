@@ -14,7 +14,7 @@ import { diskEvidenceStore } from '@/server/storage/evidence'
 import { s3EvidenceStore } from '@/server/storage/evidence-s3'
 import { fakeS3 } from '../support/fake-s3'
 import { PACKING_NOW } from '../support/packing'
-import { PDF_BYTES, shippingSetup } from '../support/shipping'
+import { PDF_BYTES, readingOf, shippingSetup } from '../support/shipping'
 import { useTestDatabase } from './harness'
 
 useTestDatabase()
@@ -30,7 +30,7 @@ const deliveredOnDisk = async () => {
   const { shipment } = await printShipment(setup.admin, { poIds: [setup.po2.id], note: null }, meta, PACKING_NOW)
   const cartonIds = (await shipmentDetail(setup.admin, shipment.id)).pos[0]?.cartons.map(carton => carton.id) ?? []
   const files = ['baik.pdf', 'rusak.pdf', 'hilang.pdf'].map(name => ({ name, bytes: PDF_BYTES }))
-  await deliverShipment(setup.admin, shipment.id, { version: shipment.version, cartonIds, note: null, files }, meta, PACKING_NOW, from)
+  await deliverShipment(setup.admin, shipment.id, { reading: readingOf(shipment.number), version: shipment.version, cartonIds, note: null, files }, meta, PACKING_NOW, from)
   const rows = await db().select().from(shipmentFiles).where(eq(shipmentFiles.shipmentId, shipment.id))
   const byName = (name: string) => {
     const row = rows.find(item => item.originalName === name)

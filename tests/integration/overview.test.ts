@@ -13,7 +13,7 @@ import { cancelShipment } from '@/server/services/shipment-actions-service'
 import { deliverShipment } from '@/server/services/shipment-delivery-service'
 import { printShipment, shipmentDetail } from '@/server/services/shipment-service'
 import { contextOf, packingSetup, packOne, PACKING_NOW } from '../support/packing'
-import { PDF_BYTES, shippingSetup } from '../support/shipping'
+import { PDF_BYTES, readingOf, shippingSetup } from '../support/shipping'
 import { MAXICURE_EAN_ROW } from '../support/source-files'
 import { confirmStepUp, signedIn } from './flows'
 import { call, createProducer, useTestDatabase } from './harness'
@@ -93,7 +93,7 @@ test('Siap jalan hari ini mengabaikan surat jalan batal dan kardus tidak ikut', 
   assert.equal(await readyToday(), 5)
   const cartonIds = (await shipmentDetail(admin, first.shipment.id)).pos[0]?.cartons.map(carton => carton.id) ?? []
   try {
-    await deliverShipment(admin, first.shipment.id, { version: first.shipment.version, cartonIds: cartonIds.slice(0, 3), note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
+    await deliverShipment(admin, first.shipment.id, { reading: readingOf(first.shipment.number), version: first.shipment.version, cartonIds: cartonIds.slice(0, 3), note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
   } finally {
     await rm(evidenceRoot(), { recursive: true, force: true })
   }

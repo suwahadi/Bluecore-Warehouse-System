@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, max, sql, type SQL } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { cartonTotals } from '@/domain/po/cartons'
+import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
 import type { JobSnapshot } from '@/domain/po/status'
 import { batchLabel, NO_BATCH_LABEL, shipmentNumber, shipmentPeriod } from '@/domain/shipping/numbering'
 import { cartonRanges, recipientReady, senderName, senderReady, type SenderContact, type ShipmentSheet, type SheetRow } from '@/domain/shipping/sheet'
@@ -28,6 +28,8 @@ const invalid = (message: string): AppError => new AppError('VALIDATION_FAILED',
 const byPoNumber = (a: string, b: string): number => a.localeCompare(b, 'id', { numeric: true })
 
 const contactOf = (row: typeof producers.$inferSelect): SenderContact => ({ name: row.sjName, address: row.sjAddress, phone: row.sjPhone })
+
+const plannedPcs = (snapshot: JobSnapshot, index: number): number => (snapshot.perBox ? pcsInCarton(snapshot.qty, snapshot.perBox, index) : 0)
 
 const jobCartonTotal = (snapshot: JobSnapshot, indexes: readonly number[]): number => (snapshot.perBox ? cartonTotals(snapshot.qty, snapshot.perBox).total : Math.max(0, ...indexes))
 
@@ -126,7 +128,7 @@ export const listShipments = async (ctx: AuthContext): Promise<ShipmentRow[]> =>
 export const shipmentDetail = async (ctx: AuthContext, id: string): Promise<ShipmentDetail> => {
   const record = await visibleShipment(db(), ctx, id)
   const links = await db()
-    .select({ cartonId: shipmentCartons.cartonId, jobId: shipmentCartons.jobId, index: shipmentCartons.cartonIndex, state: shipmentCartons.state, code: cartons.code })
+    .select({ cartonId: shipmentCartons.cartonId, jobId: shipmentCartons.jobId, index: shipmentCartons.cartonIndex, state: shipmentCartons.state, code: cartons.code, scanned: cartons.scanned })
     .from(shipmentCartons)
     .innerJoin(cartons, eq(cartons.id, shipmentCartons.cartonId))
     .where(eq(shipmentCartons.shipmentId, id))
@@ -144,7 +146,7 @@ export const shipmentDetail = async (ctx: AuthContext, id: string): Promise<Ship
           job.snapshot,
           jobLinks.map(link => link.index),
         ),
-        cartons: jobLinks.map(link => ({ id: link.cartonId, index: link.index, code: link.code, state: link.state })),
+        cartons: jobLinks.map(link => ({ id: link.cartonId, index: link.index, code: link.code, state: link.state, pcs: link.scanned ?? plannedPcs(job.snapshot, link.index) })),
       }
     })
     .sort((a, b) => byPoNumber(a.number, b.number))

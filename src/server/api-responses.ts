@@ -474,7 +474,7 @@ export const shipmentDetailEnvelope = z.strictObject({
         product: z.string(),
         variant: z.string(),
         total: z.int(),
-        cartons: z.array(z.strictObject({ id: z.string(), index: z.int(), code: z.string(), state: z.enum(['dicetak', 'diterima', 'tidak_ikut']) })),
+        cartons: z.array(z.strictObject({ id: z.string(), index: z.int(), code: z.string(), state: z.enum(['dicetak', 'diterima', 'tidak_ikut']), pcs: z.int() })),
       }),
     ),
   }),

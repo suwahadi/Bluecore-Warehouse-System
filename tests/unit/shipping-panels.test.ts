@@ -3,12 +3,11 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cancelDescription, cancelReady } from '@/app/pengiriman/cancel-dialog'
-import { CheckSummary } from '@/app/pengiriman/carton-checklist'
 import { ContactForm, ContactSummary } from '@/app/pengiriman/contact-panel'
 import { HistoryTable } from '@/app/pengiriman/history-panel'
-import { freshDetail, readyRowOf, ValidationPanel } from '@/app/pengiriman/validation-panel'
+import { ValidationPanel } from '@/app/pengiriman/validation-panel'
 import type { Role } from '@/domain/roles'
-import type { ShipmentDetail, ShipmentRow } from '@/domain/shipping/shipment'
+import type { ShipmentRow } from '@/domain/shipping/shipment'
 import type { SenderView } from '@/server/services/shipping-contact-service'
 
 const noop = () => undefined
@@ -35,16 +34,6 @@ const history = (rows: ShipmentRow[], admin = true): string =>
 
 const file = (id: string, current: boolean) => ({ id, name: `bukti-${id}.pdf`, size: 2048, at: '2026-12-03T05:00:00.000Z', current })
 
-test('ringkasan validasi menyebut jumlah dan kardus yang tidak dicentang', () => {
-  const cartons = Array.from({ length: 25 }, (_, at) => ({ id: `k-${at + 1}`, index: at + 1, code: `CNTG-26-0002-${String(at + 1).padStart(3, '0')}`, state: 'dicetak' as const }))
-  const detail: ShipmentDetail = { id: 'sj-1', number: 'SJ/CNTG/12-2026/001', batch: null, status: 'siap_jalan', version: 1, files: [], pos: [{ number: 'PO.002/CNTG/FLEXO/2026', product: 'Probiomax', variant: '500 ml', total: 25, cartons }] }
-  const checked = new Set(cartons.slice(0, 23).map(carton => carton.id))
-  const markup = renderToStaticMarkup(createElement(CheckSummary, { detail, checked }))
-  assert.ok(markup.includes('23 dari 25 kardus dicentang.'))
-  const missing = (markup.split('class="sj-missing"')[1] ?? '').split('</p>')[0] ?? ''
-  assert.ok(missing.includes('Tidak dicentang (2): Kardus 24/25, Kardus 25/25. Kardus ini kembali ke Selesai packing dan bisa masuk surat jalan berikutnya.'))
-})
-
 test('Riwayat Terkirim sebagian menampilkan diterima dari dicetak dan file bukti bernomor', () => {
   const delivered = { at: '2026-12-03T05:00:00.000Z', by: 'Admin Uji', note: null }
   const markup = history([row({ status: 'terkirim', cartons: { printed: 5, delivered: 3, open: 0 }, delivered, files: [file('f-1', true), file('f-2', true), file('f-0', false)] })])
@@ -58,31 +47,26 @@ test('Riwayat Terkirim sebagian menampilkan diterima dari dicetak dan file bukti
   assert.ok(markup.includes('bukti-f-0.pdf'))
 })
 
-test('Riwayat dan pilihan validasi menghitung kardus yang tersisa sesudah batal validasi sebagian', () => {
-  const reopened = row({ cartons: { printed: 5, delivered: 0, open: 3 } })
-  assert.ok(history([reopened]).includes('3<small>dari 5</small>'))
+test('Riwayat menghitung kardus yang tersisa sesudah batal validasi sebagian', () => {
+  assert.ok(history([row({ cartons: { printed: 5, delivered: 0, open: 3 } })]).includes('3<small>dari 5</small>'))
   assert.ok(history([row()]).includes('<td>5</td>'))
-  const panel = renderToStaticMarkup(createElement(ValidationPanel, { role: 'admin', rows: [reopened], lastDelivery: null, selectedId: '', onSelect: noop, onDelivered: noop, onSessionLost: noop, onStale: noop }))
-  assert.ok(panel.includes('SJ/CNTG/12-2026/001 · Batch 1 · 17 Nov 2026 · 3 kardus'))
 })
 
-test('panel validasi melepas surat jalan yang tidak lagi Siap jalan, misalnya dibatalkan di tab lain', () => {
-  const ready = row({ id: 'sj-1', version: 4 })
-  const cancelled = row({ id: 'sj-2', number: 'SJ/CNTG/12-2026/002', status: 'batal' })
-  assert.equal(readyRowOf([ready, cancelled], 'sj-2'), null)
-  assert.equal(readyRowOf([ready], 'sj-hilang'), null)
-  assert.equal(readyRowOf([ready, cancelled], 'sj-1'), ready)
-  const panel = renderToStaticMarkup(createElement(ValidationPanel, { role: 'admin', rows: [ready, cancelled], lastDelivery: null, selectedId: 'sj-2', onSelect: noop, onDelivered: noop, onSessionLost: noop, onStale: noop }))
-  assert.ok(panel.includes('<option value="" selected="">Pilih surat jalan</option>'))
-  assert.ok(!panel.includes('Memuat surat jalan'))
+const panel = (role: Role, rows: ShipmentRow[]): string =>
+  renderToStaticMarkup(createElement(ValidationPanel, { role, rows, ownCode: 'CNTG', lastDelivery: null, onDelivered: noop, onSessionLost: noop, onStale: noop }))
+
+test('panel validasi Admin: file surat jalan dibaca atau nomor dicari, tanpa daftar pilihan dan centang', () => {
+  const markup = panel('admin', [row()])
+  for (const text of ['Surat jalan: PDF atau foto (PNG/JPG)', 'Dibaca di browser ini (foto lewat OCR)', 'Atau nomor surat jalan cetakan sistem', 'placeholder="SJ/CNTG/MM-YYYY/NNN"', '>Cari</button>', 'Belum pernah diupdate'])
+    assert.ok(markup.includes(text), text)
+  for (const text of ['<select', 'type="checkbox"', 'Update (']) assert.ok(!markup.includes(text), text)
 })
 
-test('detail validasi dari versi lama tidak dipakai, supaya sesudah konflik versi detail dimuat ulang', () => {
-  const ready = row({ id: 'sj-1', version: 4 })
-  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 3 } }, ready), null)
-  assert.equal(freshDetail({ detail: { id: 'sj-2', version: 4 } }, ready), null)
-  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 4 } }, null), null)
-  assert.equal(freshDetail({ detail: { id: 'sj-1', version: 4 } }, ready)?.detail.version, 4)
+test('panel validasi tanpa surat jalan Siap jalan, dan untuk Superadmin hanya lihat', () => {
+  assert.ok(panel('admin', [row({ status: 'terkirim' })]).includes('Belum ada surat jalan Siap jalan.'))
+  const readOnly = panel('superadmin', [row()])
+  assert.ok(readOnly.includes('Lihat saja. Upload surat jalan dan Update dilakukan Admin produsen.'))
+  assert.ok(!readOnly.includes('type="file"'))
 })
 
 test('aksi Riwayat per peran dan status', () => {

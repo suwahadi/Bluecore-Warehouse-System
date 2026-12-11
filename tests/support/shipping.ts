@@ -50,8 +50,11 @@ export const JPG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 
 
 export const EXE_BYTES = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0])
 
-export const deliverForm = (input: { version: number; cartonIds: string[]; note?: string; files: Array<{ name: string; bytes: Uint8Array }> }): FormData => {
+export const readingOf = (number: string) => ({ method: 'pdf' as const, pages: 1, number })
+
+export const deliverForm = (input: { number: string; version: number; cartonIds: string[]; note?: string; files: Array<{ name: string; bytes: Uint8Array }>; reading?: string }): FormData => {
   const form = new FormData()
+  form.append('reading', input.reading ?? JSON.stringify(readingOf(input.number)))
   form.append('version', String(input.version))
   form.append('cartonIds', JSON.stringify(input.cartonIds))
   if (input.note !== undefined) form.append('note', input.note)

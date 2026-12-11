@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PageHeading } from '@/components/workspace/page-heading'
 import type { ReprintView } from '@/domain/po/reprint'
@@ -14,7 +14,7 @@ import { ContactPanel } from './contact-panel'
 import { HistoryPanel } from './history-panel'
 import { PrintPanel, printRoundKey } from './print-panel'
 import { SheetPrint } from './sheet-print'
-import { ValidationPanel } from './validation-panel'
+import { ValidationPanel, type ValidationHandle } from './validation-panel'
 
 type Flash = { tone: 'ok' | 'error'; text: string }
 
@@ -25,7 +25,7 @@ export function PengirimanView({ data, role, username }: PengirimanViewProps) {
   const [flash, setFlash] = useState<Flash | null>(null)
   const [busy, setBusy] = useState(false)
   const [sheet, setSheet] = useState<ShipmentSheet | null>(null)
-  const [validateId, setValidateId] = useState('')
+  const validation = useRef<ValidationHandle>(null)
   const [asking, setAsking] = useState<ShipmentRow | null>(null)
   const [cancelling, setCancelling] = useState<ShipmentRow | null>(null)
 
@@ -80,7 +80,8 @@ export function PengirimanView({ data, role, username }: PengirimanViewProps) {
   }
 
   const validate = (id: string) => {
-    setValidateId(id)
+    const row = data.shipments.find(item => item.id === id)
+    if (row) validation.current?.lookup(row.number)
     document.getElementById('validasi')?.scrollIntoView({ block: 'start' })
   }
 
@@ -111,7 +112,16 @@ export function PengirimanView({ data, role, username }: PengirimanViewProps) {
           busy={busy}
           onPrint={(poIds, note) => void print(poIds, note)}
         />
-        <ValidationPanel role={role} rows={data.shipments} lastDelivery={data.lastDelivery} selectedId={validateId} onSelect={setValidateId} onDelivered={done} onSessionLost={sessionLost} onStale={refresh} />
+        <ValidationPanel
+          ref={validation}
+          role={role}
+          rows={data.shipments}
+          ownCode={data.sender?.producer.code ?? ''}
+          lastDelivery={data.lastDelivery}
+          onDelivered={done}
+          onSessionLost={sessionLost}
+          onStale={refresh}
+        />
       </div>
       <HistoryPanel
         role={role}

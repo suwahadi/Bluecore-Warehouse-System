@@ -288,6 +288,7 @@ export const shipmentPrintBody = z.strictObject({
 })
 
 export const deliverFields = z.strictObject({
+  reading: z.string({ error: 'Baca file surat jalan dulu sebelum Update.' }).max(500, 'Hasil pembacaan surat jalan tidak valid. Baca ulang file.'),
   version: z.string({ error: 'Versi data wajib dikirim.' }).regex(/^\d{1,9}$/, 'Versi data tidak valid.'),
   cartonIds: z.string({ error: 'Pilihan kardus tidak cocok dengan surat jalan. Muat ulang halaman.' }).max(200_000, 'Pilihan kardus tidak cocok dengan surat jalan. Muat ulang halaman.'),
   note: z.string().max(300, 'Catatan paling banyak 300 karakter.').regex(NO_CONTROL_CHARS, 'Catatan berisi karakter yang tidak diizinkan.').optional(),

@@ -31,6 +31,18 @@ const jsonOrNull = (text: string): unknown => {
   }
 }
 
+export const READING_INVALID = 'Hasil pembacaan surat jalan tidak valid. Baca ulang file.'
+
+const readingProof = z.strictObject({ method: z.enum(['pdf', 'ocr']), pages: z.int().min(1).max(50), number: z.string().min(1).max(40) })
+
+export type ReadingProof = z.infer<typeof readingProof>
+
+export const parseReading = (text: string): ReadingProof => {
+  const parsed = readingProof.safeParse(jsonOrNull(text))
+  if (!parsed.success) throw invalid(READING_INVALID)
+  return parsed.data
+}
+
 export const parseCartonIds = (text: string): string[] => {
   const parsed = cartonIdList.safeParse(jsonOrNull(text))
   if (!parsed.success) throw invalid(CARTON_MISMATCH)
@@ -46,7 +58,7 @@ export const contentDisposition = (name: string): string => `inline; filename="$
 export const deliverShipment = async (
   ctx: AuthContext,
   id: string,
-  input: { version: number; cartonIds: string[]; note: string | null; files: UploadedFile[] },
+  input: { reading: ReadingProof; version: number; cartonIds: string[]; note: string | null; files: UploadedFile[] },
   meta: RequestMeta,
   now = new Date(),
   store?: EvidenceStore,
@@ -57,6 +69,7 @@ export const deliverShipment = async (
   if (problem) throw invalid(problem)
   const target = await visibleShipment(db(), ctx, id)
   if (target.status !== 'siap_jalan') throw invalid(SHIPMENT_MISSING)
+  if (input.reading.number !== target.number) throw invalid(`File yang dibaca adalah surat jalan ${input.reading.number}, bukan ${target.number}. Upload surat jalan yang benar.`)
   const [producer] = await db().select({ code: producers.code }).from(producers).where(eq(producers.id, producerId))
   if (!producer) throw new AppError('NOT_FOUND', { message: SHIPMENT_MISSING })
   const jobNumbers = await db()
@@ -147,7 +160,7 @@ export const deliverShipment = async (
           targetType: 'shipment',
           targetId: id,
           reason: note,
-          after: { number: locked.number, delivered: chosen.length, returned: returned.length, files: prepared.map(file => ({ name: file.originalName, sha256: file.sha256 })) },
+          after: { number: locked.number, delivered: chosen.length, returned: returned.length, files: prepared.map(file => ({ name: file.originalName, sha256: file.sha256 })), reading: input.reading },
         },
         now,
       )

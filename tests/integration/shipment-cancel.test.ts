@@ -11,7 +11,7 @@ import { cancelShipment, reprintShipment, requestShipmentReprint } from '@/serve
 import { deliverShipment, shipmentFile } from '@/server/services/shipment-delivery-service'
 import { listShipments, printShipment, shipmentDetail } from '@/server/services/shipment-service'
 import { contextOf, PACKING_NOW } from '../support/packing'
-import { PDF_BYTES, shippingSetup } from '../support/shipping'
+import { PDF_BYTES, readingOf, shippingSetup } from '../support/shipping'
 import { confirmStepUp, signedIn } from './flows'
 import { createProducer, useTestDatabase } from './harness'
 
@@ -58,7 +58,7 @@ test('batal Siap jalan: kardus kembali Selesai packing, nomor tetap, pengajuan d
 
 test('batal validasi lalu batal surat jalan; pengajuan tidak disentuh saat batal validasi', async () => {
   const { admin, po2, shipment, cartonIds } = await freshSetup()
-  const delivered = await deliverShipment(admin, shipment.id, { version: shipment.version, cartonIds, note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
+  const delivered = await deliverShipment(admin, shipment.id, { reading: readingOf(shipment.number), version: shipment.version, cartonIds, note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
   const request = await requestShipmentReprint(admin, shipment.id, { reason: 'arsip hilang' }, meta, PACKING_NOW)
   const first = await cancelShipment(admin, shipment.id, { version: delivered.shipment.version, reason: 'kardus salah hitung' }, meta, PACKING_NOW)
   assert.equal(first.outcome, 'unvalidated')
@@ -79,7 +79,7 @@ test('batal validasi lalu batal surat jalan; pengajuan tidak disentuh saat batal
 
 test('batal validasi tidak menyentuh kardus tidak_ikut yang sudah masuk surat jalan lain', async () => {
   const { admin, po2, shipment, cartonIds } = await freshSetup()
-  const delivered = await deliverShipment(admin, shipment.id, { version: shipment.version, cartonIds: cartonIds.slice(0, 3), note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
+  const delivered = await deliverShipment(admin, shipment.id, { reading: readingOf(shipment.number), version: shipment.version, cartonIds: cartonIds.slice(0, 3), note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
   const second = await printShipment(admin, { poIds: [po2.id], note: null }, meta, PACKING_NOW)
   const reopened = await cancelShipment(admin, shipment.id, { version: delivered.shipment.version, reason: 'validasi keliru' }, meta, PACKING_NOW)
   assert.deepEqual(reopened.shipment.cartons, { printed: 5, delivered: 0, open: 3 })
