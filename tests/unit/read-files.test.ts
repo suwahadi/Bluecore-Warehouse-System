@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { glyphReference, type GlyphReference } from '@/app/pengiriman/glyph-shapes'
 import { PDF_LOCKED } from '@/app/pengiriman/pdf-text'
-import { NOT_READABLE, OCR_FAILED, PDF_EMPTY, READ_FAILED, readProblem, readSjFiles, type OcrRun, type PdfRender } from '@/app/pengiriman/read-files'
+import { NOT_READABLE, OCR_FAILED, PDF_EMPTY, READ_FAILED, readProblem, readSjFiles, type GlyphLoad, type OcrRun, type PdfRender } from '@/app/pengiriman/read-files'
+import { readSjDocument } from '@/domain/shipping/sj-text'
+import { adobeSuratJalan, liberationFonts } from '../support/drawn-font-pdf'
 import { buildPdf, jpegHeader } from '../support/pdf-fixtures'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
@@ -11,9 +14,12 @@ const chromePdf = () => new File([new Uint8Array(readFileSync(new URL('../suppor
 
 const RENDERED = new Blob([PNG], { type: 'image/png' })
 
-const recorder = (texts: string[], pageCount = 1) => {
+const REFERENCE: GlyphReference = glyphReference(liberationFonts())
+
+const recorder = (texts: string[], pageCount = 1, glyphs: GlyphLoad = async () => REFERENCE) => {
   const calls: Blob[][] = []
   const rendered: Uint8Array[] = []
+  let glyphLoads = 0
   const ocr: OcrRun = async (images, onProgress) => {
     calls.push(images)
     onProgress(55)
@@ -23,16 +29,21 @@ const recorder = (texts: string[], pageCount = 1) => {
     rendered.push(pdf)
     return Array.from({ length: pageCount }, () => RENDERED)
   }
-  return { calls, rendered, readers: { ocr, render } }
+  const countedGlyphs: GlyphLoad = () => {
+    glyphLoads += 1
+    return glyphs()
+  }
+  return { calls, rendered, glyphLoads: () => glyphLoads, readers: { ocr, render, glyphs: countedGlyphs } }
 }
 
 test('PDF digital dibaca dari teksnya tanpa OCR, salinan Arsip dibuang', async () => {
-  const { calls, rendered, readers } = recorder([])
+  const { calls, rendered, glyphLoads, readers } = recorder([])
   const reading = await readSjFiles([chromePdf()], readers, () => undefined)
   assert.equal(reading.method, 'pdf')
   assert.equal(reading.pages, 2)
   assert.equal(calls.length, 0)
   assert.equal(rendered.length, 0)
+  assert.equal(glyphLoads(), 0)
   assert.ok(reading.text.includes('Asli – Penerima'))
   assert.ok(!reading.text.includes('Arsip – Pengirim'))
 })
@@ -105,7 +116,7 @@ test('PDF berteks bukan surat jalan tetap memakai teksnya bila OCR halamannya ju
   assert.ok(reading.text.includes('INVOICE nomor faktur'))
 })
 
-test('PDF dari printer Adobe PDF dengan huruf Type3 tanpa ToUnicode dibaca OCR dari halaman yang digambar', async () => {
+test('huruf Type3 yang bentuknya tidak bisa dibaca tetap dibaca OCR dari halaman yang digambar', async () => {
   const type3 = '<< /Type /Font /Subtype /Type3 /Encoding << /Type /Encoding /Differences [0 /0 /1 /2 /3 /4 /5 /6 /7 /8 /9] >> /FontMatrix [1 0 0 1 0 0] >>'
   const glyphs = '!"#$%&\'\\(\\)*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ'
   const { calls, readers } = recorder(['SURAT JALAN\nNo. Surat SJ/CNTG/12-2026/003'], 2)
@@ -113,4 +124,38 @@ test('PDF dari printer Adobe PDF dengan huruf Type3 tanpa ToUnicode dibaca OCR d
   assert.equal(reading.method, 'ocr')
   assert.equal(calls[0]?.length, 2)
   assert.ok(reading.text.includes('SJ/CNTG/12-2026/003'))
+})
+
+const adobePdf = () => new File([adobeSuratJalan()], 'Surat jalan.pdf', { type: 'application/pdf' })
+
+test('PDF printer Adobe dibaca persis dari bentuk hurufnya tanpa menggambar halaman dan tanpa OCR', async () => {
+  const { calls, rendered, glyphLoads, readers } = recorder(['tidak dipakai'])
+  const reading = await readSjFiles([adobePdf()], readers, () => undefined)
+  assert.equal(reading.method, 'pdf')
+  assert.equal(reading.pages, 1)
+  assert.equal(glyphLoads(), 1)
+  assert.equal(rendered.length, 0)
+  assert.equal(calls.length, 0)
+  const doc = readSjDocument(reading.text)
+  assert.deepEqual(
+    { title: doc.title, parties: doc.parties, table: doc.table, numbers: doc.numbers, poNumbers: doc.poNumbers },
+    { title: true, parties: true, table: true, numbers: ['SJ/CNTG/12-2026/005'], poNumbers: ['PO.0068/CNTG/FLEXO/2026'] },
+  )
+  assert.deepEqual([...new Set(doc.ranges.map(range => `${range.index}/${range.total}`))], ['1/5', '3/5'])
+})
+
+test('PDF printer Adobe yang sama selalu menghasilkan teks yang sama', async () => {
+  const texts = new Set<string>()
+  for (let attempt = 0; attempt < 3; attempt += 1) texts.add((await readSjFiles([adobePdf()], recorder([]).readers, () => undefined)).text)
+  assert.equal(texts.size, 1)
+})
+
+test('bila acuan bentuk huruf gagal dimuat, PDF printer Adobe dibaca OCR dari halaman yang digambar', async () => {
+  const { calls, rendered, readers } = recorder(['SURAT JALAN hasil OCR'], 1, async () => {
+    throw new Error('jaringan putus')
+  })
+  const reading = await readSjFiles([adobePdf()], readers, () => undefined)
+  assert.deepEqual(reading, { text: 'SURAT JALAN hasil OCR', pages: 1, method: 'ocr' })
+  assert.equal(rendered.length, 1)
+  assert.equal(calls.length, 1)
 })

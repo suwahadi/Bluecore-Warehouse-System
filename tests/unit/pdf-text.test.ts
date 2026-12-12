@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { glyphReference } from '@/app/pengiriman/glyph-shapes'
 import { PDF_LOCKED, PDF_NOT_PDF, readPdf } from '@/app/pengiriman/pdf-text'
-import { dropArchiveCopy, readSjDocument } from '@/domain/shipping/sj-text'
+import { dropArchiveCopy, readSjDocument, SJ_TITLE } from '@/domain/shipping/sj-text'
+import { adobeSuratJalan, liberationFonts } from '../support/drawn-font-pdf'
 import { buildPdf, chromeRun, flate, glyphCodes, toUnicode } from '../support/pdf-fixtures'
 
 const latin1 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'latin1'))
@@ -99,4 +101,26 @@ test('panjang stream berupa referensi objek (Firefox, macOS) tidak memotong isi 
     { id: 13, dict: String(stream.byteLength) },
   ])
   assert.equal(readPdf(pdf).text, 'SURAT JALAN\nSJ/CNTG/12-2026/008\n\f')
+})
+
+test('PDF printer Adobe dengan huruf Type3 berupa gambar vektor terbaca persis dari bentuk hurufnya', () => {
+  const pdf = adobeSuratJalan()
+  const plain = readPdf(pdf)
+  assert.equal(plain.drawnFonts, true)
+  assert.equal(SJ_TITLE.test(plain.text), false)
+  const lines = readPdf(pdf, glyphReference(liberationFonts())).text.replace(/\f$/, '').split('\n')
+  for (const expected of [
+    'CANTIGA',
+    'Jl. Contoh Uji No. 1, Kota Uji · 0800-0000-0001 SURAT JALAN',
+    'No. Surat SJ/CNTG/12-2026/005',
+    'DARI (Pengirim) KEPADA (Penerima)',
+    'No Nama Barang Jumlah Satuan Kardus Nomor PO',
+    '1 Amino Grow 1000 ml 2 Kardus 1, 3/5 PO.0068/CNTG/FLEXO/2026',
+    'SJ/CNTG/12-2026/005 · Asli – Penerima · Halaman 1 / 1',
+  ])
+    assert.ok(lines.includes(expected), `${expected}\n${lines.join('\n')}`)
+})
+
+test('PDF berhuruf biasa tidak ditandai berhuruf gambar', () => {
+  assert.equal(readPdf(new Uint8Array(readFileSync(new URL('../support/surat-jalan-chrome.pdf', import.meta.url)))).drawnFonts, false)
 })
