@@ -9,6 +9,7 @@ import { resolveSjNumber } from '@/domain/shipping/sj-match'
 import { readSjDocument } from '@/domain/shipping/sj-text'
 import { apiGet, apiSendForm, errorMessageOf } from '@/lib/api-client'
 import { formatDeliveryTime } from '@/lib/format'
+import { namedEvidence } from './evidence-files'
 import { loadGlyphReference } from './glyph-fonts'
 import { ocrImages } from './ocr'
 import { renderPdfPages } from './pdf-render'
@@ -120,7 +121,7 @@ function ValidationForm({ rows, ownCode, lastDelivery, onDelivered, onSessionLos
     setBusy(true)
     setError('')
     const form = new FormData()
-    for (const file of result.files) form.append('files', file)
+    for (const file of await namedEvidence(result.files, result.detail.number)) form.append('files', file)
     form.append('reading', JSON.stringify(proof))
     form.append('version', String(result.detail.version))
     form.append('cartonIds', JSON.stringify(result.match.matched))

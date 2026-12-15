@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { documentNonce } from '@/components/workspace/document-nonce'
+import { sjFileBase } from '@/domain/shipping/evidence'
 import { batchCell, SHEET_COPIES, sheetDate, sheetPages, type ShipmentSheet } from '@/domain/shipping/sheet'
 
 const KOP = '/surat-jalan/kop.jpg'
@@ -189,9 +190,11 @@ export function SheetPrint({ sheet, onDone }: { sheet: ShipmentSheet | null; onD
     let active = true
     const root = document.documentElement
     const pageStyle = document.createElement('style')
+    const title = document.title
     const finish = () => {
       if (!active) return
       active = false
+      document.title = title
       window.removeEventListener('afterprint', finish)
       done.current()
     }
@@ -208,6 +211,7 @@ export function SheetPrint({ sheet, onDone }: { sheet: ShipmentSheet | null; onD
         pageStyle.textContent = '@page{size:A4 portrait;margin:0}'
         document.head.append(pageStyle)
         root.dataset.print = 'surat-jalan'
+        document.title = sjFileBase(sheet.number)
         window.addEventListener('afterprint', finish)
         try {
           window.print()
@@ -217,6 +221,7 @@ export function SheetPrint({ sheet, onDone }: { sheet: ShipmentSheet | null; onD
       })
     return () => {
       active = false
+      document.title = title
       pageStyle.remove()
       delete root.dataset.print
       window.removeEventListener('afterprint', finish)

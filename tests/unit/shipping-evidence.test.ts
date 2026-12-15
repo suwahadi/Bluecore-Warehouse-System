@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EVIDENCE_LIMITS, evidenceKind, evidenceProblem, pickEvidence } from '@/domain/shipping/evidence'
+import { EVIDENCE_LIMITS, evidenceFileName, evidenceKind, evidenceProblem, pickEvidence, sjFileBase } from '@/domain/shipping/evidence'
 
 const bytes = (...values: number[]) => new Uint8Array(values)
 const PDF = new TextEncoder().encode('%PDF-1.7\n')
@@ -43,4 +43,10 @@ test('pilihan file berhenti di 5 file dan file tepat 10 MB masih diterima', () =
   assert.deepEqual(result.files.map(file => file.name), ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf'])
   assert.equal(result.error, 'Paling banyak 5 file.')
   assert.deepEqual(pickEvidence([], [picked('a.pdf', 1)]), { files: [picked('a.pdf', 1)], error: '' })
+})
+
+test('nama file surat jalan baku dari nomornya: garis miring menjadi garis bawah, urutan file bila lebih dari satu', () => {
+  assert.equal(sjFileBase('SJ/CNTG/12-2026/005'), 'SJ_CNTG_12-2026_005')
+  assert.equal(evidenceFileName('SJ/CNTG/12-2026/005', 'pdf', 1, 1), 'SJ_CNTG_12-2026_005.pdf')
+  assert.equal(evidenceFileName('SJ/CNTG/12-2026/005', 'jpg', 2, 3), 'SJ_CNTG_12-2026_005-2.jpg')
 })

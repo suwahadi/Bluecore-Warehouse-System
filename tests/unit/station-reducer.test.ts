@@ -96,6 +96,13 @@ test('timbang, ubah berat, menyimpan menolak scan, batal menjaga Terakhir tersim
   assert.deepEqual([cancelled.phase, cancelled.carton, cancelled.lastSaved], ['idle', null, { number: 'X', index: 2, total: 3 }])
 })
 
+test('tersimpan: timeline sampai Rekaman tersimpan selama jendela sukses tampil, lalu kembali ke Mulai Packing', () => {
+  const saved = stationReducer(scan(closing, OWN_BARCODE), { type: 'saved', message: 'Kardus 1 dari 2 tersimpan.', next: null, poDone: false })
+  assert.equal(stationStep(saved, true), 7)
+  assert.equal(stationStep(saved, false), 7)
+  assert.equal(stationStep(stationReducer(saved, { type: 'clear-saved' }), true), 2)
+})
+
 test('tersimpan: jendela sukses dengan kardus berikutnya, atau PO selesai', () => {
   const savingState = scan(closing, OWN_BARCODE)
   const next = stationReducer(savingState, { type: 'saved', message: 'Kardus 1 dari 2 tersimpan.', next: 'Berikutnya: Kardus 2/2 · scan NOMOR PO', poDone: false })

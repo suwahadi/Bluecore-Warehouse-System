@@ -98,7 +98,11 @@ const STEPS: Record<Exclude<StationPhase, 'idle'>, 3 | 4 | 5 | 6> = {
   saving: 6,
 }
 
-export const stationStep = (state: StationState, cameraReady: boolean): 1 | 2 | 3 | 4 | 5 | 6 => (state.phase === 'idle' ? (cameraReady ? 2 : 1) : STEPS[state.phase])
+const ALL_STEPS_DONE = 7
+
+const idleStep = (state: StationState, cameraReady: boolean): 1 | 2 | typeof ALL_STEPS_DONE => (state.saved ? ALL_STEPS_DONE : cameraReady ? 2 : 1)
+
+export const stationStep = (state: StationState, cameraReady: boolean): 1 | 2 | 3 | 4 | 5 | 6 | typeof ALL_STEPS_DONE => (state.phase === 'idle' ? idleStep(state, cameraReady) : STEPS[state.phase])
 
 const withNotice = (state: StationState, tone: StationNotice['tone'], text: string): StationState => ({ ...state, notice: { tone, text } })
 

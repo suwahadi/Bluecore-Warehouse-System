@@ -547,7 +547,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
               </li>
             ))}
           </ol>
-          <span className="sr-only" role="status">{`Tahap ${step + 1} dari ${STEPS.length}: ${STEPS[step]}`}</span>
+          <span className="sr-only" role="status">{STEPS[step] ? `Tahap ${step + 1} dari ${STEPS.length}: ${STEPS[step]}` : 'Rekaman tersimpan. Semua tahap selesai.'}</span>
         </div>
       </PackingGuide>
       {carton && state.phase !== 'saving' && (

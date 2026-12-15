@@ -12,6 +12,10 @@ const SIGNATURES: ReadonlyArray<[EvidenceKind, readonly number[]]> = [
 
 export const evidenceKind = (bytes: Uint8Array): EvidenceKind | null => SIGNATURES.find(([, signature]) => signature.every((value, at) => bytes[at] === value))?.[0] ?? null
 
+export const sjFileBase = (number: string): string => number.replace(/[^A-Za-z0-9.-]+/g, '_')
+
+export const evidenceFileName = (number: string, kind: EvidenceKind, index: number, total: number): string => `${sjFileBase(number)}${total > 1 ? `-${index}` : ''}.${kind}`
+
 const tooLarge = (name: string): string => `File ${name} terlalu besar. Paling besar 10 MB.`
 
 const tooMany = `Paling banyak ${EVIDENCE_LIMITS.maxFiles} file.`
