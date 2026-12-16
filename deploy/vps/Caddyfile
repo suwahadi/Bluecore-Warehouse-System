@@ -2,11 +2,15 @@
 	default_sni {$PUBLIC_IP}
 }
 
+{$PUBLIC_DOMAIN} {
+	reverse_proxy app:3000
+}
+
 {$PUBLIC_IP} {
 	tls {
 		issuer acme {
 			profile shortlived
 		}
 	}
-	reverse_proxy app:3000
+	redir https://{$PUBLIC_DOMAIN}{uri} permanent
 }

@@ -2,7 +2,7 @@ name: bluecore
 
 x-app-env: &app-env
   DATABASE_URL: mysql://bluecore_app:${MYSQL_APP_PASSWORD:?Isi MYSQL_APP_PASSWORD di deploy/vps/.env}@db:3306/bluecore_warehouse
-  APP_ORIGIN: https://${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
+  APP_ORIGIN: https://${PUBLIC_DOMAIN:?Isi PUBLIC_DOMAIN di deploy/vps/.env}
   STORAGE_DRIVER: s3
   S3_ENDPOINT: http://garage:3900
   S3_REGION: garage
@@ -22,6 +22,7 @@ services:
       - "443:443/udp"
     environment:
       PUBLIC_IP: ${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Isi PUBLIC_DOMAIN di deploy/vps/.env}
     labels:
       bluecore.caddyfile: ${CADDYFILE_SHA:-}
     volumes:

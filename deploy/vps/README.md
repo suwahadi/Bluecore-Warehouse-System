@@ -1,15 +1,15 @@
 # Deploy VPS dengan Docker
 
-Aplikasi, database, HTTPS, dan penyimpanan file berjalan di satu VPS Debian dengan Docker Compose. Alamatnya `https://<IP-publik>` tanpa domain: Caddy meminta sertifikat Let's Encrypt untuk alamat IP (profil `shortlived`, berlaku sekitar 6 hari, diperpanjang otomatis).
+Aplikasi, database, HTTPS, dan penyimpanan file berjalan di satu VPS Debian dengan Docker Compose. Aplikasi dibuka di `https://<domain>` (`PUBLIC_DOMAIN`); Caddy meminta dan memperpanjang sertifikat Let's Encrypt-nya otomatis. Alamat `https://<IP-publik>` (`PUBLIC_IP`) hanya mengalihkan permanen ke domain dengan path yang sama; sertifikatnya sertifikat IP Let's Encrypt (profil `shortlived`, berlaku sekitar 6 hari, diperpanjang otomatis).
 
 ## Isi folder
 
 | File | Isi |
 |---|---|
 | `compose.yml` | Proyek `bluecore`: `caddy` (port 80 dan 443), `app` (Next.js), `db` (MySQL 8.4), `tools` (migrasi, purge, pemeriksa S3; hanya lewat `run`). Database dan aplikasi tanpa port ke host. |
-| `Caddyfile` | Situs `{$PUBLIC_IP}`, sertifikat IP Let's Encrypt, `reverse_proxy app:3000`. `default_sni` wajib karena browser tidak mengirim SNI untuk alamat IP. Kontainer `caddy` dibuat ulang otomatis saat file ini berubah (label sidik file dari `compose.sh`). |
+| `Caddyfile` | Situs `{$PUBLIC_DOMAIN}` dengan `reverse_proxy app:3000`. Situs `{$PUBLIC_IP}` (sertifikat IP) mengalihkan ke `https://{$PUBLIC_DOMAIN}{uri}`. `default_sni` wajib karena browser tidak mengirim SNI untuk alamat IP. Kontainer `caddy` dibuat ulang otomatis saat file ini berubah (label sidik file dari `compose.sh`). |
 | `.env.example` | Nama variabel `deploy/vps/.env`. File aslinya dibuat `setup.sh`. |
-| `setup.sh <ip-publik>` | Persiapan VPS sekali: firewall, zona waktu, rahasia acak, timer. Aman diulang; rahasia yang sudah ada tidak diganti. |
+| `setup.sh <ip-publik> <domain>` | Persiapan VPS sekali: firewall, zona waktu, rahasia acak, timer. Aman diulang; rahasia yang sudah ada tidak diganti, dan `PUBLIC_DOMAIN` ditambahkan ke `.env` lama yang belum punya. |
 | `deploy.sh` | Pasang atau update: tarik `main`, Garage + `init.sh`, build image bertanda commit, cadangan database, migrasi, nyalakan. |
 | `activate.sh <tag>` | Menyalakan image dengan tag tertentu (ditolak bila image tag itu tidak ada di VPS). Bila tidak sehat dalam 180 detik, kembali ke tag sebelumnya. Menyimpan tag ini dan satu versi lain terbaru; image lain dihapus. |
 | `compose.sh` | `docker compose` untuk proyek ini dengan file env yang benar. Contoh: `compose.sh ps`, `compose.sh logs -f app`. |
@@ -21,11 +21,11 @@ Garage berjalan sebagai proyek terpisah `bluecore-storage` dari `deploy/storage/
 
 ## Menyalakan dari nol
 
-Kebutuhan: Debian 13, Docker Engine dengan plugin compose, `git`, akses root. Port 80/tcp, 443/tcp, dan 443/udp harus terbuka juga di firewall panel penyedia VPS, karena Let's Encrypt memeriksa port 80 dari internet.
+Kebutuhan: Debian 13, Docker Engine dengan plugin compose, `git`, akses root, dan A record domain yang sudah menunjuk ke IP VPS. Port 80/tcp, 443/tcp, dan 443/udp harus terbuka juga di firewall panel penyedia VPS, karena Let's Encrypt memeriksa port 80 dari internet.
 
 ```bash
 git clone https://github.com/suwahadi/Bluecore-Warehouse-System.git /opt/bluecore
-bash /opt/bluecore/deploy/vps/setup.sh <ip-publik>
+bash /opt/bluecore/deploy/vps/setup.sh <ip-publik> <domain>
 bash /opt/bluecore/deploy/vps/deploy.sh
 ```
 
@@ -44,6 +44,14 @@ bash /opt/bluecore/deploy/vps/deploy.sh
 ```
 
 Bila build atau migrasi gagal, versi yang berjalan tidak disentuh. Cadangan database dibuat tepat sebelum migrasi. Bila versi baru tidak sehat, `activate.sh` menyalakan lagi versi sebelumnya dan perintah keluar dengan galat. Database tidak ikut dikembalikan, jadi migrasi harus tetap cocok dengan kode versi sebelumnya (hanya menambah). Tag yang sedang jalan ada di `deploy/vps/.deployed`. Kembali manual ke tag lain: `bash deploy/vps/activate.sh <tag>` (lihat tag dengan `docker image ls bluecore-app`).
+
+## Ganti domain
+
+1. Arahkan A record domain baru ke IP VPS dan tunggu sampai `dig +short A <domain>` menjawab IP itu.
+2. Pastikan tidak ada rekaman yang menunggu unggahan di kios (`SELECT COUNT(*) FROM recordings WHERE storage_key IS NULL` lewat `db-root.sh mysql`), karena antrean unggah tersimpan di browser per alamat situs.
+3. Ubah `PUBLIC_DOMAIN` di `deploy/vps/.env`, lalu `bash deploy/vps/compose.sh up -d caddy app`.
+
+Browser menganggap alamat baru sebagai situs baru: pengguna login ulang, kios memilih ulang folder rekaman dan mengizinkan kamera lagi, dan lebar kolom tabel kembali bawaan.
 
 ## Keadaan dan log
 
@@ -71,4 +79,4 @@ Skrip ini membuat cadangan pengaman dari isi sekarang, menghentikan aplikasi, me
 
 ## Akun
 
-Bila database diisi dari salinan dev, akun demo ikut dengan password yang mudah ditebak. Ganti password semua akun demo lewat aplikasi segera setelah deploy, karena alamat IP bisa dibuka dari internet.
+Bila database diisi dari salinan dev, akun demo ikut dengan password yang mudah ditebak. Ganti password semua akun demo lewat aplikasi segera setelah deploy, karena aplikasi bisa dibuka dari internet.

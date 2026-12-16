@@ -3,7 +3,8 @@ set -euo pipefail
 
 dir=$(cd "$(dirname "$0")" && pwd)
 storage=$(cd "$dir/../storage" && pwd)
-public_ip=${1:?Pakai: setup.sh <ip-publik>}
+public_ip=${1:?Pakai: setup.sh <ip-publik> <domain>}
+public_domain=${2:?Pakai: setup.sh <ip-publik> <domain>}
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Jalankan sebagai root." >&2
@@ -42,8 +43,11 @@ if [ ! -f "$storage/.env.storage" ]; then
   echo "Rahasia Garage dibuat di deploy/storage/.env.storage."
 fi
 if [ ! -f "$dir/.env" ]; then
-  printf 'PUBLIC_IP=%s\nMYSQL_ROOT_PASSWORD=%s\nMYSQL_APP_PASSWORD=%s\n' "$public_ip" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > "$dir/.env"
+  printf 'PUBLIC_IP=%s\nPUBLIC_DOMAIN=%s\nMYSQL_ROOT_PASSWORD=%s\nMYSQL_APP_PASSWORD=%s\n' "$public_ip" "$public_domain" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > "$dir/.env"
   echo "Rahasia database dibuat di deploy/vps/.env."
+elif ! grep -q '^PUBLIC_DOMAIN=' "$dir/.env"; then
+  printf 'PUBLIC_DOMAIN=%s\n' "$public_domain" >> "$dir/.env"
+  echo "PUBLIC_DOMAIN ditambahkan ke deploy/vps/.env."
 fi
 
 install -d -m 700 /var/backups/bluecore
