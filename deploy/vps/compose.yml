@@ -27,6 +27,7 @@ services:
       bluecore.caddyfile: ${CADDYFILE_SHA:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:

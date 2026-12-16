@@ -7,7 +7,8 @@ Aplikasi, database, HTTPS, dan penyimpanan file berjalan di satu VPS Debian deng
 | File | Isi |
 |---|---|
 | `compose.yml` | Proyek `bluecore`: `caddy` (port 80 dan 443), `app` (Next.js), `db` (MySQL 8.4), `tools` (migrasi, purge, pemeriksa S3; hanya lewat `run`). Database dan aplikasi tanpa port ke host. |
-| `Caddyfile` | Situs `{$PUBLIC_DOMAIN}` dengan `reverse_proxy app:3000`. Situs `{$PUBLIC_IP}` (sertifikat IP) mengalihkan ke `https://{$PUBLIC_DOMAIN}{uri}`. `default_sni` wajib karena browser tidak mengirim SNI untuk alamat IP. Kontainer `caddy` dibuat ulang otomatis saat file ini berubah (label sidik file dari `compose.sh`). |
+| `Caddyfile` | Situs `{$PUBLIC_DOMAIN}` dengan `reverse_proxy app:3000`. Situs `{$PUBLIC_IP}` (sertifikat IP) mengalihkan ke `https://{$PUBLIC_DOMAIN}{uri}`. `default_sni` wajib karena browser tidak mengirim SNI untuk alamat IP. Kontainer `caddy` dibuat ulang otomatis saat file ini atau isi `sites/` berubah (label sidik file dari `compose.sh`). |
+| `sites/*.caddy` | Situs tambahan di Caddy yang sama untuk aplikasi lain di VPS ini dengan domainnya sendiri (misalnya `reverse_proxy` ke kontainer yang bergabung ke jaringan `bluecore_frontend`). Folder ini hanya ada di VPS dan tidak di-commit; jangan menambah situs langsung ke `Caddyfile`, karena `git pull` di `deploy.sh` akan bentrok. |
 | `.env.example` | Nama variabel `deploy/vps/.env`. File aslinya dibuat `setup.sh`. |
 | `setup.sh <ip-publik> <domain>` | Persiapan VPS sekali: firewall, zona waktu, rahasia acak, timer. Aman diulang; rahasia yang sudah ada tidak diganti, dan `PUBLIC_DOMAIN` ditambahkan ke `.env` lama yang belum punya. |
 | `deploy.sh` | Pasang atau update: tarik `main`, Garage + `init.sh`, build image bertanda commit, cadangan database, migrasi, nyalakan. |

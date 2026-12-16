@@ -12,4 +12,5 @@ next-env.d.ts
 deploy/storage/.env.storage
 deploy/vps/.env
 deploy/vps/.deployed
+deploy/vps/sites/
 /public/ocr/
