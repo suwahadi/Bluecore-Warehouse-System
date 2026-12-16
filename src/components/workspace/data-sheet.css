@@ -184,7 +184,10 @@ html body .picking-expand{min-height:34px;color:inherit;cursor:pointer;backgroun
 html body .picking-expand:hover{background:#ffffff1f}
 html body .picking-expand:focus-visible{outline-offset:2px;outline:3px solid #fff}
 html body [data-slot=dialog-content].picking-expand-dialog{flex-direction:column;overflow:hidden;border-radius:12px!important;gap:0!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;padding:0!important;display:flex!important;position:fixed!important;inset:88px 24px 24px 254px!important;transform:translate(0,0)!important}
-html body .picking-expand-dialog>.picking-sheet{border:0;border-radius:0;flex-direction:column;flex:1;min-height:0;display:flex;height:auto!important}
+html body .picking-expand-dialog>.sa-table{flex-direction:column;flex:1 1 auto;min-height:0;display:flex}
+html body .picking-expand-dialog>.sa-table>.sheet-table{flex-direction:column;flex:1 1 auto;min-height:0;margin:0;display:flex}
+html body .picking-expand-dialog>.sa-table>.sheet-table>.picking-sheets{flex:1 1 auto;min-height:0;display:flex!important}
+html body .picking-expand-dialog>.sa-table>.sheet-table>.picking-sheets>.picking-sheet{border:0;border-radius:0;flex:1 1 auto;min-height:0;max-height:none;height:auto!important}
 html body .picking-expand-dialog .picking-grid-scroll{flex:1!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:auto!important}
 html body .picking-expand-dialog .picking-sheet>header{padding-right:64px!important}
 html body .picking-expand-dialog [data-slot=dialog-close]{z-index:5;background:#ffffff1f;border-radius:8px;place-items:center;width:36px;height:36px;display:grid;color:#fff!important;opacity:1!important;top:12px!important;right:12px!important}
@@ -197,11 +200,6 @@ html body [data-slot=dialog-content].picking-expand-dialog{--tw-translate-x:0px!
 html body :is(.picking-expand-dialog) .picking-sheet .picking-grid-scroll.is-scrollable{overflow:scroll!important}
 html body :is(.picking-expand-dialog) .picking-sheet table.is-resizable{table-layout:fixed!important;width:max(var(--table-w),100%)!important;min-width:var(--table-w)!important}
 html body :is(.picking-expand-dialog) .picking-sheet table.is-resizable col{width:var(--col-w)!important}
-.picking-expand-dialog:has(>.sheet-table){grid-template-rows:minmax(0,1fr)}
-.picking-expand-dialog>.sheet-table{flex-direction:column;height:100%;min-height:0;display:flex;overflow:hidden}
-.picking-expand-dialog>.sheet-table>.picking-sheets{flex:auto;min-height:0;display:flex}
-.picking-expand-dialog>.sheet-table .picking-sheet{flex-direction:column;flex:auto;min-height:0;max-height:none;display:flex}
-.picking-expand-dialog>.sheet-table .picking-grid-scroll{flex:auto;min-height:0;height:auto!important;max-height:none!important}
 .picking-expand-dialog .resi-cell{flex-direction:column;align-items:flex-start;gap:4px;display:flex}
 .picking-expand-dialog .resi-status{align-items:center;font-size:13px;font-weight:700;border-radius:999px!important;padding:2px 10px!important;display:inline-flex!important}
 .picking-expand-dialog .resi-status.tone-attention{background:var(--resi-attention-bg)!important;color:var(--resi-attention-fg)!important}
