@@ -31,10 +31,10 @@ test('teks SOP sama dengan prototipe', () => {
   assert.deepEqual(SOPS.map(sop => sop.sections.length), [2, 5, 2, 4, 2, 0])
 })
 
-test('sembilan dokumen, tujuh bertautan, setiap SOP punya dokumen', () => {
+test('sembilan dokumen, delapan bertautan, setiap SOP punya dokumen', () => {
   assert.deepEqual(SOURCE_DOCUMENTS.map(document => document.id), ['sop-karton', 'sop-bn', 'sop-barcode', 'sop-label', 'sop-distribusi', 'layout-label', 'template-label', 'template-po', 'sop-kirim'])
-  assert.deepEqual(SOURCE_DOCUMENTS.filter(document => document.link).map(document => document.id), ['sop-karton', 'sop-bn', 'sop-barcode', 'sop-label', 'sop-distribusi', 'layout-label', 'template-label'])
-  assert.deepEqual([documentOf('template-po')?.file, documentOf('sop-kirim')?.use, documentOf('sop-label')?.sourceDate], ['Belum ditentukan', 'Serah terima ke Flexofast', '2026-11-26'])
+  assert.deepEqual(SOURCE_DOCUMENTS.filter(document => document.link).map(document => document.id), ['sop-karton', 'sop-bn', 'sop-barcode', 'sop-label', 'sop-distribusi', 'layout-label', 'template-label', 'template-po'])
+  assert.deepEqual([documentOf('template-po')?.file, documentOf('sop-kirim')?.use, documentOf('sop-label')?.sourceDate], ['kop.jpg (kop surat jalan Bluecore)', 'Serah terima ke Flexofast', '2026-11-26'])
   for (const sop of SOPS) assert.ok(documentOf(sop.id), sop.id)
 })
 

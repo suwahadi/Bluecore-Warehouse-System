@@ -62,10 +62,10 @@ export const SOURCE_DOCUMENTS: readonly SourceDocument[] = [
   {
     id: 'template-po',
     name: 'Template PO',
-    file: 'Belum ditentukan',
+    file: 'kop.jpg (kop surat jalan Bluecore)',
     use: 'Bentuk surat PO',
-    link: '',
-    sourceDate: '',
+    link: '/surat-jalan/kop.jpg',
+    sourceDate: '2026-12-04',
   },
   {
     id: 'sop-kirim',

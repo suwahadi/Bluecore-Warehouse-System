@@ -24,7 +24,8 @@ test('Sumber data berisi empat tabel lalu sembilan dokumen', () => {
 test('status: tabel dipakai, dokumen bertautan, lalu yang belum ada', () => {
   assert.deepEqual(sourceRowStatus({ kind: 'table', summary: table('ean', true) }), { label: 'Dipakai sistem', tone: 'tone-done', rank: 0 })
   assert.deepEqual(sourceRowStatus({ kind: 'document', document: documentOf('sop-bn')! }), { label: 'Lihat dokumen', tone: 'tone-done', rank: 1 })
-  assert.deepEqual(sourceRowStatus({ kind: 'document', document: documentOf('template-po')! }), { label: 'Belum ada', tone: 'tone-attention', rank: 2 })
+  assert.deepEqual(sourceRowStatus({ kind: 'document', document: documentOf('template-po')! }), { label: 'Lihat dokumen', tone: 'tone-done', rank: 1 })
+  assert.deepEqual(sourceRowStatus({ kind: 'document', document: documentOf('sop-kirim')! }), { label: 'Belum ada', tone: 'tone-attention', rank: 2 })
   assert.deepEqual(sourceRowStatus({ kind: 'table', summary: table('kode', false) }), { label: 'Belum ada', tone: 'tone-attention', rank: 2 })
 })
 
@@ -32,15 +33,22 @@ test('dialog dokumen: tautan hanya baca, atau belum ditentukan', () => {
   const linked = renderToStaticMarkup(createElement(DocumentDetails, { document: documentOf('sop-bn')! }))
   for (const text of ['<h3>', 'Dokumen', 'Lihat dokumen', 'Hanya baca, dibuka di Google Docs/Drive.', 'target="_blank"', 'rel="noreferrer"']) assert.ok(linked.includes(text), text)
   assert.ok(!linked.includes('Versi'))
-  assert.ok(renderToStaticMarkup(createElement(DocumentDetails, { document: documentOf('template-po')! })).includes('Dokumen belum ditentukan.'))
+  assert.ok(renderToStaticMarkup(createElement(DocumentDetails, { document: documentOf('sop-kirim')! })).includes('Dokumen belum ditentukan.'))
 })
 
-test('kolom Dokumen menautkan tujuh dokumen', () => {
+test('Template PO memakai kop surat jalan yang dibuka dari aplikasi sendiri', () => {
+  const kop = renderToStaticMarkup(createElement(DocumentDetails, { document: documentOf('template-po')! }))
+  for (const text of ['href="/surat-jalan/kop.jpg"', 'Lihat dokumen', 'Hanya baca, dibuka di tab baru.', 'target="_blank"']) assert.ok(kop.includes(text), text)
+  assert.ok(!kop.includes('Google'))
+  assert.ok(readFileSync(path.join(process.cwd(), 'public/surat-jalan/kop.jpg')).length > 0)
+})
+
+test('kolom Dokumen menautkan delapan dokumen', () => {
   const columns = sourceColumns(() => undefined)
   assert.deepEqual(columns.map(column => column.label), ['Sumber data', 'Dipakai untuk', 'Dokumen', 'Versi dipakai', 'Terakhir diubah', 'Status', 'Aksi'])
   const cells = sourceRows(SUMMARIES).map(row => renderToStaticMarkup(createElement(Fragment, null, columns[2]?.cell(row))))
-  assert.equal(cells.filter(cell => cell.includes('class="ds-open"')).length, 7)
-  assert.equal(cells.filter(cell => cell === '—').length, 6)
+  assert.equal(cells.filter(cell => cell.includes('class="ds-open"')).length, 8)
+  assert.equal(cells.filter(cell => cell === '—').length, 5)
 })
 
 test('nama halaman Impor Data dengan deskripsi v5', () => {

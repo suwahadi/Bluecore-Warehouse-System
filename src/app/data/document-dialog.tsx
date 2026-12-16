@@ -17,7 +17,7 @@ export function DocumentDetails({ document }: { document: SourceDocument }) {
             <ExternalLink size={17} aria-hidden="true" />
             Lihat dokumen
           </a>
-          <span className="ds-hint">Hanya baca, dibuka di Google Docs/Drive.</span>
+          <span className="ds-hint">{document.link.startsWith('/') ? 'Hanya baca, dibuka di tab baru.' : 'Hanya baca, dibuka di Google Docs/Drive.'}</span>
         </div>
       ) : (
         <p className="ds-hint">Dokumen belum ditentukan.</p>
