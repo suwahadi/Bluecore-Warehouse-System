@@ -3,8 +3,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Maximize2, Search, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { clampWidth, nextSort, pinRows, readStored, sortRows, writeStored, type SheetSort } from './data-sheet-logic'
+import { clampWidth, fitWidths, headingMinWidth, nextSort, pinRows, readStored, sortRows, writeStored, type SheetSort } from './data-sheet-logic'
 import './data-sheet.css'
+
+const MEASURE_SLACK_PX = 2
+
+const px = (value: string): number => Number.parseFloat(value) || 0
+
+const headingMinimum = (head: HTMLTableCellElement | null | undefined): number => {
+  const context = document.createElement('canvas').getContext('2d')
+  if (!head || !context) return 0
+  const style = getComputedStyle(head)
+  const sort = head.querySelector<HTMLElement>('.picking-th-sort')
+  const icon = sort?.querySelector('svg')
+  const iconSpace = sort && icon ? icon.getBoundingClientRect().width + px(getComputedStyle(sort).columnGap) : 0
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const chrome = px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth) + iconSpace + MEASURE_SLACK_PX
+  return headingMinWidth(head.textContent ?? '', word => context.measureText(word).width, chrome)
+}
 
 export type SheetColumn<T> = {
   key: string
@@ -78,9 +94,13 @@ function SheetFrame<T>({
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SheetSort>(initialSort)
   const [widths, setWidths] = useState(() => columns.map(column => column.width))
+  const [minimums, setMinimums] = useState<number[]>([])
   const tableRef = useRef<HTMLTableElement>(null)
   const colRefs = useRef<Array<HTMLTableColElement | null>>([])
+  const headRefs = useRef<Array<HTMLTableCellElement | null>>([])
   const widthsLoaded = useRef(false)
+  const headingKey = columns.map(column => column.label).join('\n')
+  const shownWidths = useMemo(() => fitWidths(widths, minimums), [widths, minimums])
 
   useEffect(() => {
     if (!widthKey) return
@@ -93,10 +113,20 @@ function SheetFrame<T>({
     if (widthKey && widthsLoaded.current) writeStored(widthKey, widths)
   }, [widthKey, widths])
 
+  useEffect(() => {
+    let active = true
+    void document.fonts.ready.then(() => {
+      if (active) setMinimums(headingKey.split('\n').map((_, index) => headingMinimum(headRefs.current[index])))
+    })
+    return () => {
+      active = false
+    }
+  }, [headingKey])
+
   useLayoutEffect(() => {
-    tableRef.current?.style.setProperty('--table-w', `${widths.reduce((total, width) => total + width, 0)}px`)
-    widths.forEach((width, index) => colRefs.current[index]?.style.setProperty('--col-w', `${width}px`))
-  }, [widths])
+    tableRef.current?.style.setProperty('--table-w', `${shownWidths.reduce((total, width) => total + width, 0)}px`)
+    shownWidths.forEach((width, index) => colRefs.current[index]?.style.setProperty('--col-w', `${width}px`))
+  }, [shownWidths])
 
   const needle = query.trim().toLowerCase()
   const filtered = useMemo(() => rows.filter(row => (filter ? filter(row) : true)), [rows, filter])
@@ -106,13 +136,13 @@ function SheetFrame<T>({
     return pinRows(column?.sortValue && sort ? sortRows(matching, column.sortValue, sort.direction) : matching, pinFirst)
   }, [filtered, needle, searchText, columns, sort, pinFirst])
 
-  const setWidth = (index: number, width: number) => setWidths(current => current.map((value, at) => (at === index ? clampWidth(width) : value)))
+  const setWidth = (index: number, width: number) => setWidths(current => current.map((value, at) => (at === index ? Math.max(clampWidth(width), minimums[index] ?? 0) : value)))
   const resetWidth = (index: number) => setWidth(index, columns[index]?.width ?? 120)
 
   const startResize = (index: number) => (event: PointerEvent<HTMLSpanElement>) => {
     event.preventDefault()
     const startX = event.clientX
-    const startWidth = widths[index] ?? 120
+    const startWidth = shownWidths[index] ?? 120
     const move = (moveEvent: globalThis.PointerEvent) => setWidth(index, startWidth + moveEvent.clientX - startX)
     const stop = () => {
       window.removeEventListener('pointermove', move)
@@ -123,7 +153,7 @@ function SheetFrame<T>({
   }
 
   const resizeByKey = (index: number) => (event: KeyboardEvent<HTMLSpanElement>) => {
-    const width = widths[index] ?? 120
+    const width = shownWidths[index] ?? 120
     if (event.key === 'ArrowLeft') setWidth(index, width - 16)
     else if (event.key === 'ArrowRight') setWidth(index, width + 16)
     else if (event.key === 'Home') resetWidth(index)
@@ -181,7 +211,14 @@ function SheetFrame<T>({
                       const active = sort?.key === column.key
                       const SortIcon = !active ? ArrowUpDown : sort?.direction === 'asc' ? ArrowUp : ArrowDown
                       return (
-                        <th key={column.key} scope="col" className={column.numeric ? 'sheet-num' : undefined} aria-sort={column.sortValue ? (active ? (sort?.direction === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}>
+                        <th
+                          key={column.key}
+                          ref={element => {
+                            headRefs.current[index] = element
+                          }}
+                          scope="col"
+                          className={column.numeric ? 'sheet-num' : undefined}
+                          aria-sort={column.sortValue ? (active ? (sort?.direction === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}>
                           {column.sortValue ? (
                             <button type="button" className={`picking-th-sort ${active ? 'is-active' : ''}`} title={`Urutkan menurut ${column.label}`} onClick={() => setSort(current => nextSort(current, column.key))}>
                               {column.label}
@@ -194,7 +231,7 @@ function SheetFrame<T>({
                             role="separator"
                             aria-orientation="vertical"
                             aria-label={`Ubah lebar kolom ${column.label} (panah kiri/kanan)`}
-                            aria-valuenow={widths[index]}
+                            aria-valuenow={shownWidths[index]}
                             tabIndex={0}
                             className="col-resizer"
                             title="Geser untuk mengubah lebar kolom · klik dua kali untuk ukuran awal"

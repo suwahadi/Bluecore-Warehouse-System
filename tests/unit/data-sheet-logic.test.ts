@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clampWidth, nextSort, pinRows, readStored, sameKeys, sortRows, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
+import { clampWidth, fitWidths, headingMinWidth, nextSort, pinRows, readStored, sameKeys, sortRows, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 
 test('klik kolom: urut naik, lalu turun, lalu kembali naik', () => {
   assert.deepEqual(nextSort(null, 'status'), { key: 'status', direction: 'asc' })
@@ -43,4 +43,17 @@ test('baris yang disematkan tampil di atas dengan urutan tetap', () => {
   assert.deepEqual(pinRows([1, 2, 3, 4], value => value % 2 === 0), [2, 4, 1, 3])
   assert.deepEqual(pinRows([1, 2], undefined), [1, 2])
   assert.deepEqual([sameKeys(['a', 'b'], ['b', 'a']), sameKeys(['a'], ['a', 'b'])], [true, false])
+})
+
+test('lebar minimum kolom = kata terpanjang di judul + ikon urut dan padding, dibulatkan ke atas', () => {
+  const measure = (word: string): number => word.length * 7.5
+  assert.equal(headingMinWidth('Kardus selesai', measure, 34), 87)
+  assert.equal(headingMinWidth('  Kode   produk ', measure, 34), 79)
+  assert.equal(headingMinWidth('No', measure, 16), 31)
+  assert.equal(headingMinWidth('', measure, 16), 16)
+})
+
+test('lebar tampil tidak lebih sempit dari minimum judulnya; kolom yang lebih lebar dibiarkan', () => {
+  assert.deepEqual(fitWidths([57, 120, 56], [87, 70, 0]), [87, 120, 56])
+  assert.deepEqual(fitWidths([57, 120], []), [57, 120])
 })

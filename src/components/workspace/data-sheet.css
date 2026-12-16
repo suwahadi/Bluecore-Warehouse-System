@@ -48,7 +48,7 @@ html body .picking-sheet>header h2{text-overflow:ellipsis;min-width:0;overflow:h
 @media (min-width:761px) and (max-width:1199px){.picking-sheets{display:block!important}.picking-grid-scroll{height:350px}}
 .picking-sheet th{height:52px}
 .picking-sheet table{min-width:460px}
-.picking-sheet table.is-resizable thead th{z-index:3;position:sticky;top:0}
+.picking-sheet table.is-resizable thead th{z-index:3;overflow-wrap:anywhere;position:sticky;top:0}
 .picking-sheet table.is-resizable td{overflow-wrap:anywhere}
 .col-resizer{cursor:col-resize;z-index:4;touch-action:none;outline:none;width:10px;height:100%;position:absolute;top:0;right:-5px}
 .col-resizer:after{content:"";opacity:.3;background:currentColor;border-radius:1px;width:2px;position:absolute;top:22%;bottom:22%;left:4px}
@@ -83,7 +83,8 @@ html body .picking-sheet>header h2{text-overflow:ellipsis;min-width:0;overflow:h
 .stock-order-database.resi-db .resi-db-count{font-size:12px}
 .sheet-table{margin:0 0 24px}
 .sheet-table .sheet-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sheet-table th.sheet-num .picking-th-sort{justify-content:flex-end}
+.sheet-table th.sheet-num{white-space:normal}
+.sheet-table th.sheet-num .picking-th-sort{text-align:right;justify-content:flex-end}
 .sheet-table .sheet-th-label{align-items:center;min-height:32px;display:inline-flex}
 .sheet-table td code{font-family:var(--font-mono);font-size:14px}
 .sheet-table td small{color:var(--muted-foreground,#666b70);font-size:13px;display:block}
