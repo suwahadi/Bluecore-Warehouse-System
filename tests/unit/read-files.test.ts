@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { glyphReference, type GlyphReference } from '@/app/pengiriman/glyph-shapes'
 import { PDF_LOCKED } from '@/app/pengiriman/pdf-text'
-import { NOT_READABLE, OCR_FAILED, PDF_EMPTY, READ_FAILED, readProblem, readSjFiles, type GlyphLoad, type OcrRun, type PdfRender } from '@/app/pengiriman/read-files'
+import { isLoadProblem, NOT_READABLE, OCR_FAILED, PDF_EMPTY, READ_FAILED, READER_FAILED, readProblem, readSjFiles, type GlyphLoad, type OcrRun, type PdfRender } from '@/app/pengiriman/read-files'
 import { readSjDocument } from '@/domain/shipping/sj-text'
 import { adobeSuratJalan, liberationFonts } from '../support/drawn-font-pdf'
 import { buildPdf, jpegHeader } from '../support/pdf-fixtures'
@@ -89,7 +89,7 @@ test('beberapa file digabung per halaman sesuai urutan file', async () => {
 })
 
 test('galat pembacaan yang dikenal diteruskan, galat teknis menjadi pesan umum', () => {
-  for (const message of [PDF_LOCKED, NOT_READABLE, PDF_EMPTY, OCR_FAILED]) assert.equal(readProblem(new Error(message)), message)
+  for (const message of [PDF_LOCKED, NOT_READABLE, PDF_EMPTY, OCR_FAILED, READER_FAILED]) assert.equal(readProblem(new Error(message)), message)
   assert.equal(readProblem(new Error('invalid zlib data')), READ_FAILED)
   assert.equal(readProblem('network'), READ_FAILED)
 })
@@ -150,12 +150,17 @@ test('PDF printer Adobe yang sama selalu menghasilkan teks yang sama', async () 
   assert.equal(texts.size, 1)
 })
 
-test('bila acuan bentuk huruf gagal dimuat, PDF printer Adobe dibaca OCR dari halaman yang digambar', async () => {
+test('bila acuan bentuk huruf gagal dimuat, PDF printer Adobe tidak dinilai dari OCR dan dilaporkan sebagai gangguan koneksi', async () => {
   const { calls, rendered, readers } = recorder(['SURAT JALAN hasil OCR'], 1, async () => {
     throw new Error('jaringan putus')
   })
-  const reading = await readSjFiles([adobePdf()], readers, () => undefined)
-  assert.deepEqual(reading, { text: 'SURAT JALAN hasil OCR', pages: 1, method: 'ocr' })
-  assert.equal(rendered.length, 1)
-  assert.equal(calls.length, 1)
+  await assert.rejects(readSjFiles([adobePdf()], readers, () => undefined), { message: READER_FAILED })
+  assert.equal(rendered.length, 0)
+  assert.equal(calls.length, 0)
+})
+
+test('pembaca yang gagal dimuat dibedakan dari file yang ditolak', () => {
+  assert.equal(isLoadProblem(READER_FAILED), true)
+  assert.equal(isLoadProblem(OCR_FAILED), true)
+  for (const message of [READ_FAILED, NOT_READABLE, PDF_EMPTY, PDF_LOCKED]) assert.equal(isLoadProblem(message), false)
 })

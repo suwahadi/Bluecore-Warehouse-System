@@ -23,7 +23,13 @@ export const OCR_FAILED = 'Pembaca foto (OCR) gagal dimuat. Muat ulang halaman l
 
 export const READ_FAILED = 'File tidak bisa dibaca. Upload PDF digital dari sistem, atau foto yang jelas dengan cahaya cukup.'
 
-const KNOWN_PROBLEMS: readonly string[] = [NOT_READABLE, PDF_EMPTY, PDF_NOT_PDF, PDF_LOCKED, OCR_FAILED]
+export const READER_FAILED = 'Pembaca surat jalan gagal dimuat karena koneksi terputus. File Anda belum diperiksa. Cek internet, muat ulang halaman, lalu pilih file itu lagi.'
+
+const LOAD_PROBLEMS: readonly string[] = [READER_FAILED, OCR_FAILED]
+
+const KNOWN_PROBLEMS: readonly string[] = [NOT_READABLE, PDF_EMPTY, PDF_NOT_PDF, PDF_LOCKED, ...LOAD_PROBLEMS]
+
+export const isLoadProblem = (message: string): boolean => LOAD_PROBLEMS.includes(message)
 
 export const readProblem = (error: unknown): string => (error instanceof Error && KNOWN_PROBLEMS.includes(error.message) ? error.message : READ_FAILED)
 
@@ -35,9 +41,11 @@ const letters = (text: string): number => (text.match(/[A-Za-z]/g) ?? []).length
 
 const pagesOf = (pdf: PdfText): string[] => pdf.text.split('\f').slice(0, pdf.pages)
 
-const drawnText = async (bytes: Uint8Array, glyphs: GlyphLoad): Promise<PdfText | null> => {
-  const reference = await glyphs().catch(() => null)
-  return reference ? readPdf(bytes, reference) : null
+const drawnText = async (bytes: Uint8Array, glyphs: GlyphLoad): Promise<PdfText> => {
+  const reference = await glyphs().catch(() => {
+    throw new Error(READER_FAILED)
+  })
+  return readPdf(bytes, reference)
 }
 
 const pieceOf = async (file: Blob, readers: SjReaders): Promise<Piece> => {

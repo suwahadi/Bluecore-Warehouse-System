@@ -30,7 +30,6 @@ apt-get install -y -qq ufw > /dev/null
 ufw allow 22/tcp > /dev/null
 ufw allow 80/tcp > /dev/null
 ufw allow 443/tcp > /dev/null
-ufw allow 443/udp > /dev/null
 ufw default deny incoming > /dev/null
 ufw default allow outgoing > /dev/null
 ufw --force enable > /dev/null

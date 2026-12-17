@@ -1,8 +1,12 @@
 {
 	default_sni {$PUBLIC_IP}
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$PUBLIC_DOMAIN} {
+	header Alt-Svc clear
 	reverse_proxy app:3000
 }
 

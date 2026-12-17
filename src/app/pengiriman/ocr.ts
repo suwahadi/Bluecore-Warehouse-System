@@ -8,16 +8,22 @@ const recognize: OcrRun = async (images, onProgress) => {
   const { createWorker, OEM, PSM } = await import('tesseract.js')
   onProgress(2)
   let done = 0
-  const worker = await createWorker(['ind', 'eng'], OEM.LSTM_ONLY, {
+  let stop: (reason: unknown) => void = () => undefined
+  const broken = new Promise<never>((_, reject) => {
+    stop = reject
+  })
+  const loading = createWorker(['ind', 'eng'], OEM.LSTM_ONLY, {
     workerPath: asset('worker.min.js'),
     corePath: asset('core'),
     langPath: asset('lang'),
     workerBlobURL: false,
     gzip: true,
+    errorHandler: stop,
     logger: message => {
       if (message.status === 'recognizing text') onProgress(Math.round(10 + 88 * ((done + message.progress) / images.length)))
     },
   })
+  const worker = await Promise.race([loading, broken])
   try {
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_COLUMN })
     onProgress(10)

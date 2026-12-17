@@ -19,7 +19,6 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"
     environment:
       PUBLIC_IP: ${PUBLIC_IP:?Isi PUBLIC_IP di deploy/vps/.env}
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Isi PUBLIC_DOMAIN di deploy/vps/.env}

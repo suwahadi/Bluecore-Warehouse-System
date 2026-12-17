@@ -13,7 +13,7 @@ import { namedEvidence } from './evidence-files'
 import { loadGlyphReference } from './glyph-fonts'
 import { ocrImages } from './ocr'
 import { renderPdfPages } from './pdf-render'
-import { readProblem, readSjFiles } from './read-files'
+import { isLoadProblem, readProblem, readSjFiles } from './read-files'
 import { fileResult, lookupResult, lookupTarget, readingProof, rejectedResult, type SjResult } from './sj-result'
 import { SjResultView } from './sj-result-view'
 
@@ -75,7 +75,9 @@ function ValidationForm({ rows, ownCode, lastDelivery, onDelivered, onSessionLos
       if (wanted && !detail) return
       setResult(fileResult({ files, reading, doc, target, detail, ownCode }))
     } catch (caught) {
-      setResult(rejectedResult(files, readProblem(caught)))
+      const problem = readProblem(caught)
+      if (isLoadProblem(problem)) setError(problem)
+      else setResult(rejectedResult(files, problem))
     } finally {
       setBusy(false)
       setProgress(null)

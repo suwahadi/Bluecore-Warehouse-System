@@ -22,7 +22,9 @@ Garage berjalan sebagai proyek terpisah `bluecore-storage` dari `deploy/storage/
 
 ## Menyalakan dari nol
 
-Kebutuhan: Debian 13, Docker Engine dengan plugin compose, `git`, akses root, dan A record domain yang sudah menunjuk ke IP VPS. Port 80/tcp, 443/tcp, dan 443/udp harus terbuka juga di firewall panel penyedia VPS, karena Let's Encrypt memeriksa port 80 dari internet.
+Kebutuhan: Debian 13, Docker Engine dengan plugin compose, `git`, akses root, dan A record domain yang sudah menunjuk ke IP VPS. Port 80/tcp dan 443/tcp harus terbuka juga di firewall panel penyedia VPS, karena Let's Encrypt memeriksa port 80 dari internet.
+
+HTTP/3 (443/udp) sengaja dimatikan di `Caddyfile`. Di jaringan yang membuang paket UDP, unduhan besar lewat HTTP/3 putus di tengah jalan dan pembaca surat jalan gagal dimuat.
 
 ```bash
 git clone https://github.com/suwahadi/Bluecore-Warehouse-System.git /opt/bluecore
