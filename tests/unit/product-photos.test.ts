@@ -13,6 +13,7 @@ const isWebp = (bytes: Buffer): boolean => bytes.subarray(0, 4).toString('latin1
 
 test('produk berfoto memakai foto mockup sesuai EAN-13', () => {
   assert.equal(productPhoto('8991002050020'), '/produk/8991002050020.webp')
+  assert.equal(productPhoto('8992025050073'), '/produk/8992025050073.webp')
 })
 
 test('produk tanpa foto atau tanpa EAN memakai gambar FOTO BELUM ADA', () => {
@@ -22,8 +23,8 @@ test('produk tanpa foto atau tanpa EAN memakai gambar FOTO BELUM ADA', () => {
   assert.equal(productPhoto(''), PRODUCT_PHOTO_PLACEHOLDER)
 })
 
-test('53 EAN berfoto dan setiap EAN berbentuk 13 digit', () => {
-  assert.equal(PRODUCT_PHOTO_EANS.size, 53)
+test('54 EAN berfoto dan setiap EAN berbentuk 13 digit', () => {
+  assert.equal(PRODUCT_PHOTO_EANS.size, 54)
   for (const ean of PRODUCT_PHOTO_EANS) assert.match(ean, /^\d{13}$/)
 })
 
