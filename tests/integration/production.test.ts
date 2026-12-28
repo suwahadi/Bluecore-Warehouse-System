@@ -11,7 +11,6 @@ import { applyImport, startImport } from '@/server/services/data-source-service'
 import { db } from '@/server/db/client'
 import { auditEvents, cartonPrints, cartons, dataSourceActive, producers } from '@/server/db/schema'
 import { listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
-import { cancelPacking, openCarton } from '@/server/services/packing-service'
 import { printBatchLabels, printLabels, saveLots } from '@/server/services/production-service'
 import { decideReprint, requestReprint } from '@/server/services/reprint-service'
 import { newId } from '@/server/security'
@@ -141,7 +140,7 @@ test('kode kardus yang sudah dipakai PO lain digeser ke akhiran berikutnya, labe
 
 test('Admin produsen lain tidak bisa membuka atau mencetak PO ini', async () => {
   const { admin, po } = await adminWithLots()
-  const run = await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
+  await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
   const other = await contextOf((await signedIn('admin', 'Admin Lain', await createProducer('LAIN', 'Produsen Lain', 'active', { manufacturerNo: 3 }))).cookie)
   await assert.rejects(purchaseOrderDetail(other, po.id, NOW), { code: 'NOT_FOUND' })
   await assert.rejects(printLabels(other, po.id, { from: 2, to: 2 }, meta, NOW), { code: 'NOT_FOUND' })

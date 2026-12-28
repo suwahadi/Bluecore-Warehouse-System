@@ -1,5 +1,5 @@
 import { formatDiffGrams, formatKg, formatKgShort } from '@/domain/packing/weight'
-import type { CartonPacking } from '@/server/services/po-service'
+import type { CartonPacking } from '@/server/services/job-records'
 
 export type PackingNote = { line: string; warn: { text: string; title: string } | null; manual: { title: string } | null }
 

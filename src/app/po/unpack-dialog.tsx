@@ -8,7 +8,8 @@ import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { apiSend } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
 import { formatDateTime } from '@/lib/format'
-import type { CartonRow, PoDetail } from '@/server/services/po-service'
+import type { CartonRow } from '@/server/services/job-records'
+import type { PoDetail } from '@/server/services/po-service'
 import { ConfirmForm } from '../data/import-review'
 
 type UnpackDialogProps = { detail: PoDetail; carton: CartonRow & { id: string }; total: number; username: string; onClose: () => void; onDone: (next: PoDetail) => void }

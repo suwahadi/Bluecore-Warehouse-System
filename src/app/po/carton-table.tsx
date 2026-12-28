@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { formatDateTime } from '@/lib/format'
-import type { CartonPacking, CartonRow, PoDetail } from '@/server/services/po-service'
+import type { CartonPacking, CartonRow } from '@/server/services/job-records'
+import type { PoDetail } from '@/server/services/po-service'
 import { packingNote } from './packing-note'
 
 type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onUnpack: (carton: CartonRow & { id: string }) => void }

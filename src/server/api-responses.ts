@@ -321,7 +321,7 @@ const cartonRow = z.strictObject({
   qty: z.int(),
   bn: z.string().nullable(),
   print: z.strictObject({ by: z.string(), count: z.int(), reason: z.string().nullable(), at: timestamp }).nullable(),
-  status: z.enum(['Siap packing', 'Dipacking', 'Selesai packing', 'Siap jalan', 'Terkirim']).nullable(),
+  status: z.enum(['Siap packing', 'Dipacking', 'Selesai packing', 'Siap jalan', 'Terkirim', 'Ditarik']).nullable(),
   shipment: z.string().nullable(),
   packing: z
     .strictObject({
@@ -354,6 +354,31 @@ const poDetail = z.strictObject({
   packingNotes: z.array(z.string()),
   batchLabels: z.array(z.strictObject({ at: z.string(), by: z.string(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']) })),
   reprints: z.array(reprintView.extend({ left: z.array(z.int()) })),
+})
+
+export const storedPoEnvelope = z.strictObject({
+  storedPurchaseOrder: z.strictObject({
+    id: z.uuid(),
+    kind: z.enum(['selesai', 'reject']),
+    poId: z.uuid().nullable(),
+    number: z.string(),
+    issue: z.int(),
+    producer: z.strictObject({ id: z.uuid(), name: z.string() }),
+    product: z.string(),
+    variant: z.string(),
+    qty: z.int(),
+    total: z.int(),
+    issued: z.string(),
+    deadline: z.string(),
+    closedAt: timestamp,
+    shipments: z.array(z.string()),
+    perBox: z.int().nullable(),
+    box: z.string().nullable(),
+    ean13: z.string().nullable(),
+    lots: z.array(lot),
+    cartons: z.array(cartonRow),
+    rejected: z.strictObject({ reason: z.string(), by: z.string(), at: timestamp }).nullable(),
+  }),
 })
 
 export const poDetailEnvelope = z.strictObject({ purchaseOrder: poDetail })

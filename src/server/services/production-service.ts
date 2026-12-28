@@ -11,8 +11,9 @@ import { db, type Executor } from '../db/client'
 import { batchLabelPrints, cartonPrints, cartons, dataSourceActive, productionJobs, purchaseOrders, reprintRequests } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
+import { reprintPermitOf, type CartonRecord } from './job-records'
 import { labelRunFor, labelsAt, withLabelRetry } from './label-run-service'
-import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, reprintPermitOf, requireCurrentIssue, type CartonRecord, type PoDetail, type PoState } from './po-service'
+import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, requireCurrentIssue, type PoDetail, type PoState } from './po-service'
 
 export type StickerData = {
   index: number

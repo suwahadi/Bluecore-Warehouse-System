@@ -8,7 +8,8 @@ import { db, type Executor } from '../db/client'
 import { cartonPrints, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
-import { purchaseOrderDetail, reprintPermitOf, type PoDetail, type PoJob, type PoState } from './po-service'
+import { reprintPermitOf, type PoJob } from './job-records'
+import { purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
 import { labelWeight, lockedState } from './production-service'
 
 const LIST_LIMIT = 200

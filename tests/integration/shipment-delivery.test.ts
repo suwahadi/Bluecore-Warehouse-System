@@ -14,6 +14,7 @@ import { auditEvents, shipmentFiles, shipments } from '@/server/db/schema'
 import { listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
 import { deliverShipment, shipmentFile } from '@/server/services/shipment-delivery-service'
 import { printShipment, shipmentDetail } from '@/server/services/shipment-service'
+import { storedPurchaseOrders } from '@/server/services/stored-po-service'
 import { diskEvidenceStore, type EvidenceStore } from '@/server/storage/evidence'
 import { s3EvidenceStore } from '@/server/storage/evidence-s3'
 import { fakeS3 } from '../support/fake-s3'
@@ -79,7 +80,9 @@ test('PO menjadi Terkirim hanya bila semua kardusnya Terkirim', async () => {
   await deliverShipment(admin, next.shipment.id, { reading: readingOf(next.shipment.number), version: next.shipment.version, cartonIds: rest, note: null, files: [pdf()] }, meta, PACKING_NOW)
   await printShipment(admin, { poIds: [po.id], note: null }, meta, PACKING_NOW)
   const listed = await listPurchaseOrders(admin, PACKING_NOW)
-  assert.equal(listed.find(item => item.id === po2.id)?.status, 'Terkirim')
+  assert.equal(listed.some(item => item.id === po2.id), false)
+  assert.deepEqual((await storedPurchaseOrders(admin, PACKING_NOW)).map(item => [item.kind, item.id]), [['selesai', po2.id]])
+  assert.equal((await purchaseOrderDetail(admin, po2.id, PACKING_NOW)).status, 'Terkirim')
   assert.notEqual(listed.find(item => item.id === po.id)?.status, 'Terkirim')
 })
 

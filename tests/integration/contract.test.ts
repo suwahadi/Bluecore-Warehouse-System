@@ -18,6 +18,8 @@ import { POST as reprintProgressRoute } from '@/app/api/v1/reprint-requests/[id]
 import { POST as printRoute } from '@/app/api/v1/purchase-orders/[id]/prints/route'
 import { DELETE as poDeleteRoute, GET as poDetailRoute, PATCH as poPatchRoute } from '@/app/api/v1/purchase-orders/[id]/route'
 import { POST as poRejectRoute } from '@/app/api/v1/purchase-orders/[id]/reject/route'
+import { GET as storedPoRoute } from '@/app/api/v1/stored-purchase-orders/[id]/route'
+import { storedPurchaseOrders } from '@/server/services/stored-po-service'
 import { POST as poCheckRoute } from '@/app/api/v1/purchase-orders/check/route'
 import { GET as poListRoute, POST as poCreateRoute } from '@/app/api/v1/purchase-orders/route'
 import { GET as auditRoute } from '@/app/api/v1/audit-events/route'
@@ -67,7 +69,7 @@ import { eq } from 'drizzle-orm'
 import { defaultUntil } from '@/domain/announcements'
 import { db } from '@/server/db/client'
 import { cartons, producers } from '@/server/db/schema'
-import { recordingFor } from '../support/packing'
+import { contextOf, recordingFor } from '../support/packing'
 import { eanFile, kartonFile, kodeFile, masterPoFile } from '../support/source-files'
 import { call, createAccount, sessionTokenFrom, TEST_PASSWORD, useTestDatabase } from './harness'
 import { login } from './flows'
@@ -156,6 +158,8 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   const createdPo = (await conforms(poCreateRoute, await call(poCreateRoute, { method: 'POST', cookie, body: newPo }))).purchaseOrder
   await conforms(poPatchRoute, await call(poPatchRoute, { method: 'PATCH', cookie, params: { id: createdPo.id }, body: { ...newPo, deadline: '2026-12-01', reason: 'Uji kontrak ubah' } }))
   await conforms(poRejectRoute, await call(poRejectRoute, { method: 'POST', cookie, params: { id: createdPo.id }, body: { issue: 1, reason: 'Uji kontrak reject', issued: '2026-11-18', deadline: '2026-12-01', product: { ean13: probiomax.ean13, qty: 45 } } }))
+  const [rejectedIssue] = await storedPurchaseOrders(await contextOf(cookie))
+  await conforms(storedPoRoute, await call(storedPoRoute, { cookie, params: { id: rejectedIssue!.id } }))
   await conforms(poDeleteRoute, await call(poDeleteRoute, { method: 'DELETE', cookie, params: { id: createdPo.id }, body: { reason: 'Uji kontrak hapus' } }))
   await conforms(restorePreviewRoute, await call(restorePreviewRoute, { cookie, params: { source: 'po', n: '2' } }))
   const producerAdmin = await login(admin.username)
@@ -211,7 +215,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 71)
+  assert.equal(covered.size, 72)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {
