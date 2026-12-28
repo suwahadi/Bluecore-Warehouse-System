@@ -6,10 +6,9 @@ import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { cartonTone } from '@/domain/po/status'
 import { formatDateTime } from '@/lib/format'
 import type { CartonPacking, CartonRow } from '@/server/services/job-records'
-import type { PoDetail } from '@/server/services/po-service'
 import { packingNote } from './packing-note'
 
-type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onUnpack: (carton: CartonRow & { id: string }) => void }
+type CartonTableProps = { cartons: CartonRow[]; perBox: number | null; busy?: boolean; controls?: ReactNode; onUnpack?: (carton: CartonRow & { id: string }) => void }
 
 export function RequestForm({ label, busy, onCancel, onSubmit }: { label: string; busy: boolean; onCancel: () => void; onSubmit: (reason: string) => void }) {
   const [reason, setReason] = useState('')
@@ -59,8 +58,7 @@ export function PackingCell({ packing }: { packing: CartonPacking | null }) {
   )
 }
 
-export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonTableProps) {
-  const cartons = detail.job?.cartons ?? []
+export function CartonTable({ cartons, perBox, busy = false, controls, onUnpack }: CartonTableProps) {
   return (
     <section>
       <h3>
@@ -79,7 +77,7 @@ export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonT
               <th scope="col">Cetak</th>
               <th scope="col">Packing</th>
               <th scope="col">Status</th>
-              {admin && <th scope="col">Aksi</th>}
+              {onUnpack && <th scope="col">Aksi</th>}
             </tr>
           </thead>
           <tbody>
@@ -93,7 +91,7 @@ export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonT
                 </td>
                 <td>
                   {carton.qty}
-                  {detail.perBox !== null && carton.qty < detail.perBox && <small>tidak penuh</small>}
+                  {perBox !== null && carton.qty < perBox && <small>tidak penuh</small>}
                 </td>
                 <td>
                   <code>{carton.bn}</code>
@@ -127,7 +125,7 @@ export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonT
                     '—'
                   )}
                 </td>
-                {admin && (
+                {onUnpack && (
                   <td>
                     <div className="ds-buttons">
                       {carton.status === 'Selesai packing' && carton.id && (

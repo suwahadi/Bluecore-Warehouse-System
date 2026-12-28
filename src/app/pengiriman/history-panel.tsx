@@ -6,6 +6,7 @@ import type { Role } from '@/domain/roles'
 import { SHIPMENT_STATUS_LABEL, type ShipmentRow } from '@/domain/shipping/shipment'
 import { formatShipmentTime } from '@/lib/format'
 import { RequestForm } from '../po/carton-table'
+import { PrintNowButton } from '../po/reprint-progress'
 import { ReprintRequestList } from '../po/reprint-requests'
 
 const count = (value: number): string => value.toLocaleString('id-ID')
@@ -181,8 +182,7 @@ export function HistoryPanel({ role, requests, asking, onAskClose, onAskSubmit, 
         items={requests}
         title="Permintaan cetak ulang surat jalan"
         superadmin={role === 'superadmin'}
-        printBusy={table.busy}
-        onPrint={role === 'admin' ? onPrintRequest : undefined}
+        action={item => role === 'admin' && item.status === 'disetujui' && <PrintNowButton busy={table.busy} onPrint={() => onPrintRequest(item)} />}
         onDecided={onDecided}
         onSessionLost={onSessionLost}
       />

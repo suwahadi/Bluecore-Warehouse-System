@@ -61,6 +61,8 @@ export const reprintSummary = (items: readonly ReprintView[], role: Role): { cou
   return { count: shown.length, text: parts.join(' · ') }
 }
 
+export const openBatchRequest = <T extends Pick<ReprintView, 'kind' | 'status'>>(items: readonly T[]): T | undefined => items.find(item => item.kind === 'batch' && (item.status === 'menunggu' || item.status === 'disetujui'))
+
 export type ReprintCarton = { index: number; printed: boolean; shipped: boolean }
 
 export const reprintTargets = (cartons: readonly ReprintCarton[], from: number, to: number): { eligible: number[]; unprinted: number[]; shipped: number[] } => {

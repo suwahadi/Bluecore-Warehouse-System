@@ -36,7 +36,7 @@ export function LotsForm({ detail, onSaved, onSessionLost }: LotsFormProps) {
     event.preventDefault()
     setError('')
     setBusy(true)
-    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/lots`, 'PUT', { lots: toLotInputs(batch) })
+    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/lots`, 'PUT', { lots: toLotInputs(batch), issue: detail.issue })
     setBusy(false)
     if (result.status === 401) return onSessionLost()
     if (!result.ok) return setError(errorMessageOf(result))

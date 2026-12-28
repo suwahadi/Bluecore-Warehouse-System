@@ -114,10 +114,6 @@
 .sj-sop .sj-sop-table th:nth-child(3),.sj-sop .sj-sop-table td:nth-child(3),.sj-sop .sj-sop-table th:nth-child(5),.sj-sop .sj-sop-table td:nth-child(5){text-align:center}
 .sj-sop .sj-sop-table td:nth-child(4){text-align:left}
 .sj-sop .sj-sop-table td.sj-po-cell{white-space:normal;overflow-wrap:normal;word-break:normal;font-size:9pt}
-.ds-buttons button.is-danger{color:#93243a;border-color:#dcaeba}
-.ds-buttons button.is-danger:hover:not(:disabled){background:#fff1f3;border-color:#a52236}
-:is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger{color:#ffb8c4;border-color:#9a4a5a}
-:is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger:hover:not(:disabled){background:#3d1d26;border-color:#ffb8c4}
 :is(.sj-batch-date,.sj-page-wrap .ob-inline) select{border:1px solid var(--border,#b6bcc1);background:var(--card,#fff);min-height:44px;color:inherit;border-radius:8px;padding:8px 12px;font-size:14px}
 .ds-scroll .ds-buttons.sj-actions{flex-wrap:wrap}
 .sj-history td strong{display:block}

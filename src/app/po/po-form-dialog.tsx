@@ -10,13 +10,11 @@ import { apiSend, errorMessageOf } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
 import type { PoDetail, PoFormOptions, PoListItem } from '@/server/services/po-service'
 import { ConfirmForm, SaveProblems } from '../data/import-review'
-import { digitsOnly } from './po-form-logic'
+import { digitsOnly, jakartaToday } from './po-form-logic'
 
 type PoFormDialogProps = { options: PoFormOptions; edit: PoDetail | null; onClose: () => void; onSaved: (item: PoListItem) => void }
 
 type Check = { problems: string[]; warnings: string[]; rows: Array<[string, string]> }
-
-const jakartaToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 const initialInput = (edit: PoDetail | null): PoInput =>
   edit
@@ -41,7 +39,6 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
   const [error, setError] = useState('')
   const printed = edit?.lockState === 'printed'
   const prepared = edit?.lockState === 'prepared'
-  const producer = options.producers.find(item => item.id === input.producerId)
   const product = options.products.find(item => item.ean13 === input.ean13)
   const totals = product?.perBox && input.qty > 0 ? cartonTotals(input.qty, product.perBox) : null
   const update = (change: Partial<PoInput>) => setInput(current => ({ ...current, ...change }))

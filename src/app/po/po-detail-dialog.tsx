@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, Pencil, Printer, Trash2, TriangleAlert, X } from 'lucide-react'
+import { CalendarDays, Pencil, Printer, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { IssueTag } from '@/components/workspace/issue-tag'
 import { preparationMessage, shortDate } from '@/domain/po/lots'
-import type { ReprintView } from '@/domain/po/reprint'
 import type { Role } from '@/domain/roles'
 import { apiGet, apiSend, errorMessageOf } from '@/lib/api-client'
 import type { CartonRow } from '@/server/services/job-records'
@@ -17,10 +16,16 @@ import { CartonTable } from './carton-table'
 import { LotsForm } from './lots-form'
 import { CartonPrintControls } from './print-section'
 import { PrintStickers } from './print-stickers'
+import { ReprintForm } from './reprint-form'
+import { PrintNowButton, ReprintProgress } from './reprint-progress'
 import { ReprintRequestList } from './reprint-requests'
 import { UnpackDialog } from './unpack-dialog'
 
-type PoDetailDialogProps = { id: string; role: Role; username: string; tomJerry: boolean; onClose: () => void; onEdit?: (detail: PoDetail) => void; onDelete?: (detail: PoDetail) => void }
+type PoDetailDialogProps = { id: string; role: Role; username: string; tomJerry: boolean; onClose: () => void; onEdit?: (detail: PoDetail) => void; onDelete?: (detail: PoDetail) => void; onReject?: (detail: PoDetail) => void }
+
+type Reprint = PoDetail['reprints'][number]
+
+const isAsking = (item: Reprint): boolean => item.kind === 'label' && item.pending.length > 0
 
 const count = (value: number): string => value.toLocaleString('id-ID')
 
@@ -29,7 +34,7 @@ const subtitleOf = (detail: PoDetail): string => {
   return `${detail.producer.name} · ${detail.product} ${detail.variant} · ${count(detail.qty)} pcs · ${carton}`
 }
 
-export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, onDelete }: PoDetailDialogProps) {
+export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, onDelete, onReject }: PoDetailDialogProps) {
   const router = useRouter()
   const admin = role === 'admin'
   const [detail, setDetail] = useState<PoDetail | null>(null)
@@ -65,10 +70,11 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
   }
 
   const print = async (request: { from: number; to: number } | { requestId: string }) => {
+    if (!detail) return
     setBusy(true)
     setError('')
     setMessage('')
-    const result = await apiSend(`/api/v1/purchase-orders/${id}/prints`, 'POST', request)
+    const result = await apiSend(`/api/v1/purchase-orders/${id}/prints`, 'POST', { ...request, issue: detail.issue })
     setBusy(false)
     if (result.status === 401) return sessionLost()
     if (!result.ok) return setError(errorMessageOf(result))
@@ -76,10 +82,7 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
     setStickers(result.data.stickers)
   }
 
-  const printDone = useCallback(() => setStickers([]), [])
-
-  const printApproved = (request: ReprintView) => {
-    if (request.kind === 'label') return void print({ requestId: request.id })
+  const openBatchPanel = () => {
     setBatchOpen(true)
     requestAnimationFrame(() => batchPanel.current?.scrollIntoView({ block: 'center' }))
   }
@@ -91,7 +94,36 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
     router.refresh()
   }
 
+  const printDone = () => {
+    setStickers([])
+    void reload()
+  }
+
+  const confirmPrinted = async (item: Reprint, lastPrinted: number | null) => {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    const result = await apiSend(`/api/v1/reprint-requests/${item.id}/progress`, 'POST', { version: item.version, lastPrinted })
+    setBusy(false)
+    if (result.status === 401) return sessionLost()
+    if (result.ok) return updated(result.data.purchaseOrder, 'Hasil cetak ulang dicatat.')
+    setError(errorMessageOf(result))
+    void reload()
+  }
+
+  const progressOf = (item: Reprint) => (
+    <ReprintProgress key={`${item.id}-${item.version}`} left={item.left} pending={item.pending} busy={busy} onPrint={() => void print({ requestId: item.id })} onConfirm={lastPrinted => void confirmPrinted(item, lastPrinted)} />
+  )
+
+  const reprintAction = (item: Reprint) => {
+    if (item.status !== 'disetujui' && item.status !== 'sebagian') return null
+    if (item.kind === 'label') return isAsking(item) ? null : progressOf(item)
+    return <PrintNowButton busy={busy} onPrint={openBatchPanel} />
+  }
+
   const job = detail?.job ?? null
+  const reprintable = (job?.cartons ?? []).map(carton => ({ index: carton.index, printed: carton.print !== null, shipped: carton.status === 'Terkirim' }))
+  const canAsk = admin && reprintable.some(carton => carton.printed && !carton.shipped)
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
@@ -111,9 +143,13 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
                 <Pencil size={17} aria-hidden="true" />
                 Ubah PO
               </button>
-              <button type="button" disabled={detail.lockState === 'printed'} title={detail.lockState === 'printed' ? 'Label sudah dicetak atau barang sudah dipick' : undefined} onClick={() => onDelete?.(detail)}>
+              <button type="button" onClick={() => onDelete?.(detail)}>
                 <Trash2 size={17} aria-hidden="true" />
                 Hapus PO
+              </button>
+              <button type="button" className="is-danger" onClick={() => onReject?.(detail)}>
+                <RotateCcw size={17} aria-hidden="true" />
+                Reject PO
               </button>
             </div>
           )}
@@ -194,24 +230,25 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
               )}
               {job && (
                 <CartonTable
-                  detail={detail}
-                  admin={admin}
+                  cartons={job.cartons}
+                  perBox={detail.perBox}
                   busy={busy}
                   controls={
                     <>
                       {admin && <CartonPrintControls key={job.cartons.filter(carton => carton.print).length} detail={detail} busy={busy} onPrint={(from, to) => print({ from, to })} />}
+                      {admin && detail.reprints.filter(isAsking).map(progressOf)}
+                      {canAsk && <ReprintForm detail={detail} cartons={reprintable} onClose={onClose} onSaved={updated} onSessionLost={sessionLost} />}
                       <ReprintRequestList
                         items={detail.reprints}
                         title="Permintaan cetak ulang"
                         superadmin={role === 'superadmin'}
-                        printBusy={busy}
-                        onPrint={admin ? printApproved : undefined}
+                        action={admin ? reprintAction : undefined}
                         onDecided={() => void reload()}
                         onSessionLost={sessionLost}
                       />
                     </>
                   }
-                  onUnpack={setUnpacking}
+                  onUnpack={admin ? setUnpacking : undefined}
                 />
               )}
               {job && unpacking && (

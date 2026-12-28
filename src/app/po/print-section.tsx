@@ -34,7 +34,7 @@ export function CartonPrintControls({ detail, busy, onPrint }: CartonPrintContro
           </button>
         </div>
       ) : (
-        <p className="ds-hint">Semua label kardus sudah dicetak. Cetak ulang diajukan di tabel kardus.</p>
+        <p className="ds-hint">Semua label kardus sudah dicetak. Cetak ulang diajukan lewat formulir &quot;Ajukan cetak ulang&quot;.</p>
       )}
       <p className="ds-hint">
         Satu kardus = sepasang stiker: PRODUKSI (tempel sebelum packing, discan saat buka/tutup) dan FULFILLMENT (tempel setelah kardus ditutup); barcode NOMOR PO ada di keduanya. Halaman cetak otomatis 10 × 15 cm tanpa margin.{' '}

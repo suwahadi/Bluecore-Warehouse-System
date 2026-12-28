@@ -168,3 +168,24 @@ tr.is-reprint-ok>:last-child{box-shadow:inset -3px 0 #e0a800,inset 0 3px #e0a800
 :is([data-theme=dark],[data-theme=contrast]) .po-action.is-import{color:var(--foreground);background:#2a3a4a;border-color:#4a5d70}
 :is([data-theme=dark],[data-theme=contrast]) .po-drop{background:var(--card);border-color:#5b6e80}
 :is([data-theme=dark],[data-theme=contrast]) :is(.po-drop.is-over,.po-export-menu button:hover:not(:disabled)){background:#14304f}
+.ds-buttons.is-split{justify-content:space-between}
+.ds-buttons>button.is-reject{color:#fff;background:#c8102e;border-color:#c8102e}
+.ds-buttons>button.is-reject:hover:not(:disabled){background:#a30d25;border-color:#a30d25}
+.reprint-form{border:1px solid var(--border,#d1d3d5);border-radius:12px;padding:16px}
+.reprint-form h3,.ob-lots .ds-hint{margin:0}
+.ob-lots .reprint-choice{flex-flow:wrap;align-items:center;gap:8px;font-size:14px;font-weight:600;display:flex}
+.reprint-choice input[type=radio]{accent-color:#024c90;width:20px;min-height:20px;margin:0;padding:0}
+.reprint-question input[type=number]{width:120px}
+.reprint-question .ds-hint{margin:0}
+.po-reject-field{flex-direction:column;gap:8px;min-width:0;display:flex}
+.po-reject-locked{display:block;position:relative}
+.po-reject-locked input{padding-right:72px}
+.po-reject-locked button{color:#024c90;cursor:pointer;background:0 0;border:0;border-radius:6px;min-height:36px;padding:0 8px;font-size:14px;font-weight:700;text-decoration:underline;position:absolute;top:4px;right:8px}
+.po-reject-locked button:focus-visible{outline-offset:-2px;outline:3px solid #2c6eac}
+:is([data-theme=dark],[data-theme=contrast]) .po-reject-locked button{color:#9cc9f5}
+[data-slot=dialog-content].po-reject-dialog{width:720px}
+[data-slot=dialog-content].po-delete-dialog{width:640px}
+.ds-buttons button.is-danger{color:#93243a;border-color:#dcaeba}
+.ds-buttons button.is-danger:hover:not(:disabled){background:#fff1f3;border-color:#a52236}
+:is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger{color:#ffb8c4;border-color:#9a4a5a}
+:is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger:hover:not(:disabled){background:#3d1d26;border-color:#ffb8c4}

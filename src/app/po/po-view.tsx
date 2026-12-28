@@ -8,6 +8,7 @@ import { DataSheet } from '@/components/workspace/data-sheet'
 import { FilterChips, FilterDate, FilterSelect } from '@/components/workspace/filter-controls'
 import { readStored, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 import { PageHeading } from '@/components/workspace/page-heading'
+import { issueText } from '@/domain/po/number'
 import type { ReprintView } from '@/domain/po/reprint'
 import { SHOWN_STATUSES } from '@/domain/po/status'
 import type { Role } from '@/domain/roles'
@@ -18,6 +19,7 @@ import { ImportDialog, importedMessage } from './import-dialog'
 import { PoActions } from './po-actions'
 import { PoDeleteDialog } from './po-delete-dialog'
 import { PoDetailDialog } from './po-detail-dialog'
+import { PoRejectDialog } from './po-reject-dialog'
 import { PoFormDialog } from './po-form-dialog'
 import { ReprintBar } from './reprint-bar'
 import { RunningDialog } from './running-dialog'
@@ -41,7 +43,7 @@ type PoViewProps = {
   tomJerry: boolean
 }
 
-type FormState = { kind: 'create' } | { kind: 'edit'; detail: PoDetail } | { kind: 'delete'; detail: PoDetail } | null
+type FormState = { kind: 'create' } | { kind: 'edit' | 'delete' | 'reject'; detail: PoDetail } | null
 
 export function PoView({ items, role, userId, username, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, stored, tomJerry }: PoViewProps) {
   const router = useRouter()
@@ -222,9 +224,10 @@ export function PoView({ items, role, userId, username, producerName, producers,
           onClose={() => setOpenId('')}
           onEdit={detail => setForm({ kind: 'edit', detail })}
           onDelete={detail => setForm({ kind: 'delete', detail })}
+          onReject={detail => setForm({ kind: 'reject', detail })}
         />
       )}
-      {options && form && form.kind !== 'delete' && (
+      {options && form && (form.kind === 'create' || form.kind === 'edit') && (
         <PoFormDialog
           options={options}
           edit={form.kind === 'edit' ? form.detail : null}
@@ -239,6 +242,19 @@ export function PoView({ items, role, userId, username, producerName, producers,
           }}
         />
       )}
+      {options && form?.kind === 'reject' && (
+        <PoRejectDialog
+          subject={{ ...form.detail, poId: form.detail.id }}
+          options={options}
+          onClose={() => setForm(null)}
+          onRejected={item => {
+            setForm(null)
+            setOpenId('')
+            notify(`${item.number} di-reject. PO dimulai lagi sebagai ${issueText(item.issue)}.`)
+            router.refresh()
+          }}
+        />
+      )}
       {form?.kind === 'delete' && (
         <PoDeleteDialog
           detail={form.detail}
@@ -246,6 +262,7 @@ export function PoView({ items, role, userId, username, producerName, producers,
           onDeleted={() => {
             setForm(null)
             setOpenId('')
+            notify(`${form.detail.number} dihapus.`)
             router.refresh()
           }}
         />

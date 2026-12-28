@@ -1,15 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { Printer, RotateCcw } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { reprintStatusText, type ReprintView } from '@/domain/po/reprint'
 import { errorMessageOf } from '@/lib/api-client'
 import { decideRequest } from '@/lib/reprint-decision'
 import { formatDateTime } from '@/lib/format'
 
-type ReprintRequestListProps = { items: ReprintView[]; title?: string; superadmin: boolean; printBusy?: boolean; onPrint?: (item: ReprintView) => void; onOpen?: (poId: string) => void; onDecided: () => void; onSessionLost: () => void }
+type ReprintRequestListProps<T extends ReprintView> = { items: T[]; title?: string; superadmin: boolean; action?: (item: T) => ReactNode; onOpen?: (poId: string) => void; onDecided: () => void; onSessionLost: () => void }
 
-function RequestLabel({ item, onOpen }: Pick<ReprintRequestListProps, 'onOpen'> & { item: ReprintView }) {
+const isApproved = (item: ReprintView): boolean => item.status === 'disetujui' || item.status === 'sebagian'
+
+function RequestLabel({ item, onOpen }: { item: ReprintView; onOpen?: (poId: string) => void }) {
   const { poId } = item
   if (!onOpen || !poId || item.kind === 'sj') return item.label
   return (
@@ -19,7 +21,7 @@ function RequestLabel({ item, onOpen }: Pick<ReprintRequestListProps, 'onOpen'> 
   )
 }
 
-export function ReprintRequestList({ items, title, superadmin, printBusy = false, onPrint, onOpen, onDecided, onSessionLost }: ReprintRequestListProps) {
+export function ReprintRequestList<T extends ReprintView>({ items, title, superadmin, action, onOpen, onDecided, onSessionLost }: ReprintRequestListProps<T>) {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,7 +63,7 @@ export function ReprintRequestList({ items, title, superadmin, printBusy = false
           </thead>
           <tbody>
             {items.map(item => (
-              <tr key={item.id} className={item.status === 'disetujui' ? 'is-reprint-ok' : undefined}>
+              <tr key={item.id} className={isApproved(item) ? 'is-reprint-ok' : undefined}>
                 <th scope="row">
                   <RequestLabel item={item} onOpen={onOpen} />
                   {item.status === 'disetujui' && <small className="po-tag-reprint">Pengajuan diterima</small>}
@@ -74,12 +76,7 @@ export function ReprintRequestList({ items, title, superadmin, printBusy = false
                 <td>
                   {reprintStatusText(item)}
                   {item.decidedAt && <small>{[item.decidedBy, formatDateTime(item.decidedAt), item.note].filter(Boolean).join(' · ')}</small>}
-                  {onPrint && !superadmin && item.status === 'disetujui' && (
-                    <button type="button" className="is-primary reprint-now" disabled={printBusy} onClick={() => onPrint(item)}>
-                      <Printer size={16} aria-hidden="true" />
-                      Cetak sekarang
-                    </button>
-                  )}
+                  {action?.(item)}
                 </td>
                 {superadmin && (
                   <td>

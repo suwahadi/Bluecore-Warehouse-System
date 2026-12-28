@@ -4,7 +4,7 @@ import { useState, type Ref } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
 import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 import { shortDate } from '@/domain/po/lots'
-import { reprintStatusText } from '@/domain/po/reprint'
+import { openBatchRequest, reprintStatusText } from '@/domain/po/reprint'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
 import type { PoDetail } from '@/server/services/po-service'
 import { BatchPrint, type BatchPrintJob } from './batch-print'
@@ -73,7 +73,7 @@ export function BatchLabelPanel({ ref, detail, tomJerry, onSaved, onError, onSes
   const count = detail.qty
   const printed = detail.batchLabels
   const last = printed.at(-1)
-  const request = detail.reprints.find(item => item.kind === 'batch' && item.status !== 'dipakai' && item.status !== 'ditolak')
+  const request = openBatchRequest(detail.reprints)
   const approved = request?.status === 'disetujui' ? request : undefined
   const allowed = printed.length === 0 || approved !== undefined
   const [asking, setAsking] = useState(false)
@@ -97,7 +97,7 @@ export function BatchLabelPanel({ ref, detail, tomJerry, onSaved, onError, onSes
   const print = async () => {
     setBusy(true)
     onError('')
-    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/batch-labels`, 'POST', approved ? { size, sheet, requestId: approved.id } : { size, sheet })
+    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/batch-labels`, 'POST', { size, sheet, issue: detail.issue, ...(approved ? { requestId: approved.id } : {}) })
     setBusy(false)
     if (result.status === 401) return onSessionLost()
     if (!result.ok) return onError(errorMessageOf(result))
@@ -108,7 +108,7 @@ export function BatchLabelPanel({ ref, detail, tomJerry, onSaved, onError, onSes
   const ask = async () => {
     setBusy(true)
     onError('')
-    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/reprint-requests`, 'POST', { kind: 'batch', reason: reason.trim() })
+    const result = await apiSend(`/api/v1/purchase-orders/${detail.id}/reprint-requests`, 'POST', { kind: 'batch', reason: reason.trim(), issue: detail.issue })
     setBusy(false)
     if (result.status === 401) return onSessionLost()
     if (!result.ok) return onError(errorMessageOf(result))
