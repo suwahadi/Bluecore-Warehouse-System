@@ -1,11 +1,12 @@
 export type ReprintKind = 'label' | 'batch' | 'sj'
 
-export type ReprintStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'dipakai' | 'batal'
+export type ReprintStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'sebagian' | 'dipakai' | 'batal'
 
 export const REPRINT_STATUS_LABEL: Record<ReprintStatus, string> = {
   menunggu: 'Menunggu Superadmin',
   disetujui: 'Disetujui, siap dicetak',
   ditolak: 'Ditolak',
+  sebagian: 'Sebagian dicetak',
   dipakai: 'Sudah dicetak ulang',
   batal: 'Batal, surat jalan dibatalkan',
 }

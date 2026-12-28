@@ -46,7 +46,7 @@ export const statusTone = (status: ShownStatus): 'done' | 'attention' | 'ready' 
   return 'ready'
 }
 
-export const CARTON_STATUS_LABEL = { siap: 'Siap packing', packing: 'Dipacking', selesai: 'Selesai packing', terkirim: 'Terkirim' } as const satisfies Record<CartonStatusKey, string>
+export const CARTON_STATUS_LABEL = { siap: 'Siap packing', packing: 'Dipacking', selesai: 'Selesai packing', terkirim: 'Terkirim', ditarik: 'Ditarik' } as const satisfies Record<CartonStatusKey, string>
 
 export type CartonStatusLabel = (typeof CARTON_STATUS_LABEL)[CartonStatusKey] | 'Siap jalan'
 

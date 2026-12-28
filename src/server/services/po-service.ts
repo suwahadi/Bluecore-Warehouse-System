@@ -149,7 +149,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   const jobRows = await executor
     .select()
     .from(productionJobs)
-    .where(scope ? and(eq(productionJobs.producerId, scope.producerId), scope.number === undefined ? undefined : eq(productionJobs.number, scope.number)) : undefined)
+    .where(and(eq(productionJobs.active, true), scope ? eq(productionJobs.producerId, scope.producerId) : undefined, scope?.number === undefined ? undefined : eq(productionJobs.number, scope.number)))
   const jobIds = jobRows.map(job => job.id)
   const cartonRows = await executor.select().from(cartons).where(scope ? inArray(cartons.jobId, jobIds) : undefined)
   const cartonIds = cartonRows.map(carton => carton.id)
@@ -462,7 +462,7 @@ const orphanJob = async (executor: Executor, producerId: string, number: string)
   const [job] = await executor
     .select({ id: productionJobs.id })
     .from(productionJobs)
-    .where(and(eq(productionJobs.producerId, producerId), eq(productionJobs.number, number)))
+    .where(and(eq(productionJobs.producerId, producerId), eq(productionJobs.number, number), eq(productionJobs.active, true)))
   if (!job) return null
   const [printed] = await executor.select({ id: cartons.id }).from(cartons).where(eq(cartons.jobId, job.id)).limit(1)
   return printed ? null : job

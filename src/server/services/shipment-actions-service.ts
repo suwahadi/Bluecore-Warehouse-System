@@ -46,11 +46,7 @@ export const cancelShipment = async (
   if (target.status === 'batal') throw invalid(SHIPMENT_MISSING)
   const jobs = await shipmentJobs(db(), id)
   return db().transaction(async tx => {
-    await lockShipmentScope(
-      tx,
-      producerId,
-      jobs.map(job => job.number),
-    )
+    await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
     const [locked] = await tx.select().from(shipments).where(eq(shipments.id, id)).for('update')
     if (!locked || locked.status === 'batal') throw invalid(SHIPMENT_MISSING)
     if (locked.version !== input.version) throw new AppError('VERSION_CONFLICT')

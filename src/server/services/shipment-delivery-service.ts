@@ -7,7 +7,7 @@ import { shipmentPeriod } from '@/domain/shipping/numbering'
 import type { ShipmentRow } from '@/domain/shipping/shipment'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
-import { cartons, producers, productionJobs, shipmentCartons, shipmentFiles, shipments } from '../db/schema'
+import { cartons, producers, shipmentCartons, shipmentFiles, shipments } from '../db/schema'
 import type { UploadedFile } from '../http'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
@@ -72,11 +72,7 @@ export const deliverShipment = async (
   if (input.reading.number !== target.number) throw invalid(`File yang dibaca adalah surat jalan ${input.reading.number}, bukan ${target.number}. Upload surat jalan yang benar.`)
   const [producer] = await db().select({ code: producers.code }).from(producers).where(eq(producers.id, producerId))
   if (!producer) throw new AppError('NOT_FOUND', { message: SHIPMENT_MISSING })
-  const jobNumbers = await db()
-    .selectDistinct({ number: productionJobs.number })
-    .from(shipmentCartons)
-    .innerJoin(productionJobs, eq(productionJobs.id, shipmentCartons.jobId))
-    .where(eq(shipmentCartons.shipmentId, target.id))
+  const jobs = await db().selectDistinct({ id: shipmentCartons.jobId }).from(shipmentCartons).where(eq(shipmentCartons.shipmentId, target.id))
   const period = shipmentPeriod(now)
   const prepared = input.files.flatMap(file => {
     const kind = evidenceKind(file.bytes)
@@ -103,11 +99,7 @@ export const deliverShipment = async (
       await disk.write(file.storedPath, file.bytes)
     }
     return await db().transaction(async tx => {
-      await lockShipmentScope(
-        tx,
-        producerId,
-        jobNumbers.map(row => row.number),
-      )
+      await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
       const [locked] = await tx.select().from(shipments).where(eq(shipments.id, id)).for('update')
       if (!locked || locked.status !== 'siap_jalan') throw invalid(SHIPMENT_MISSING)
       if (locked.version !== input.version) throw new AppError('VERSION_CONFLICT')

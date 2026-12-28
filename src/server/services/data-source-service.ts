@@ -135,7 +135,7 @@ const deriveProducers = async (executor: Executor): Promise<DeriveProducer[]> =>
   executor.select({ id: producers.id, code: producers.code, name: producers.name, manufacturerNo: producers.manufacturerNo }).from(producers)
 
 export const loadLocks = async (executor: Executor): Promise<Map<string, OrderLock>> => {
-  const jobs = await executor.select({ id: productionJobs.id, producerId: productionJobs.producerId, number: productionJobs.number, snapshot: productionJobs.snapshot }).from(productionJobs)
+  const jobs = await executor.select({ id: productionJobs.id, producerId: productionJobs.producerId, number: productionJobs.number, snapshot: productionJobs.snapshot }).from(productionJobs).where(eq(productionJobs.active, true))
   const printedJobs = new Set((await executor.selectDistinct({ jobId: cartons.jobId }).from(cartons).innerJoin(cartonPrints, eq(cartonPrints.cartonId, cartons.id))).map(row => row.jobId))
   return new Map(jobs.map(job => [orderKey(job), { state: printedJobs.has(job.id) ? 'printed' : 'prepared', snapshot: job.snapshot }]))
 }

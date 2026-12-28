@@ -170,7 +170,7 @@ export const readyBatches = async (ctx: AuthContext): Promise<ReadyView> => {
     .select({ jobId: cartons.jobId, producerId: productionJobs.producerId, number: productionJobs.number, snapshot: productionJobs.snapshot })
     .from(cartons)
     .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
-    .where(and(eq(cartons.status, 'selesai'), isNull(cartons.shipmentId), producerId === null ? undefined : eq(productionJobs.producerId, producerId)))
+    .where(and(eq(cartons.status, 'selesai'), isNull(cartons.shipmentId), eq(productionJobs.active, true), producerId === null ? undefined : eq(productionJobs.producerId, producerId)))
   const orders = await db()
     .select({ id: purchaseOrders.id, producerId: purchaseOrders.producerId, number: purchaseOrders.number, issued: purchaseOrders.issued })
     .from(purchaseOrders)
@@ -212,11 +212,7 @@ export const printShipment = async (
     const requested = poIds.length > 0 ? await tx.select({ producerId: purchaseOrders.producerId, number: purchaseOrders.number }).from(purchaseOrders).where(inArray(purchaseOrders.id, poIds)) : []
     if (requested.length === 0) throw invalid('Pilih PO yang siap kirim.')
     if (requested.some(order => order.producerId !== producerId)) throw invalid('Satu surat jalan untuk satu produsen.')
-    const scope = await lockShipmentScope(
-      tx,
-      producerId,
-      requested.map(order => order.number),
-    )
+    const scope = await lockShipmentScope(tx, producerId, { numbers: requested.map(order => order.number) })
     if (new Set(scope.orders.map(order => order.issued)).size > 1) throw invalid('Pilih PO dari satu batch.')
     const ready = scope.cartons.filter(carton => carton.status === 'selesai' && carton.shipmentId === null)
     if (ready.length === 0) throw invalid('Kardus PO ini sudah ada di surat jalan yang dicetak. Cetak ulang diajukan ke Superadmin.')

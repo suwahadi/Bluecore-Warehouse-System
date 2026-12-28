@@ -3,7 +3,7 @@ import { AppError } from '@/domain/errors'
 import { packingNotes } from '@/domain/packing/notes'
 import { dashboardOf, monitorStatsOf, type DashboardData, type MonitorStats, type OverviewPo } from '@/domain/po/overview'
 import { db } from '../db/client'
-import { shipmentCartons, shipments } from '../db/schema'
+import { productionJobs, shipmentCartons, shipments } from '../db/schema'
 import type { AuthContext } from '../sessions'
 import { jakartaToday, listItemFor, loadPoState, type PoState } from './po-service'
 
@@ -53,9 +53,11 @@ const shippedToday = async (producerId: string, today: string): Promise<number> 
     .select({ total: count() })
     .from(shipmentCartons)
     .innerJoin(shipments, eq(shipments.id, shipmentCartons.shipmentId))
+    .innerJoin(productionJobs, eq(productionJobs.id, shipmentCartons.jobId))
     .where(
       and(
         eq(shipments.producerId, producerId),
+        eq(productionJobs.active, true),
         ne(shipments.status, 'batal'),
         ne(shipmentCartons.state, 'tidak_ikut'),
         gte(shipments.printedAt, start),

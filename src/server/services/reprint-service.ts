@@ -73,7 +73,7 @@ const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => {
     .innerJoin(producers, eq(producers.id, reprintRequests.producerId))
     .innerJoin(requester, eq(requester.id, reprintRequests.requestedBy))
     .leftJoin(decider, eq(decider.id, reprintRequests.decidedBy))
-    .leftJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
+    .leftJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number), eq(productionJobs.active, true)))
     .where(where)
     .orderBy(desc(reprintRequests.requestedAt))
     .limit(LIST_LIMIT)

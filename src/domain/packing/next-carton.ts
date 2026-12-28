@@ -1,4 +1,4 @@
-export type CartonStatusKey = 'siap' | 'packing' | 'selesai' | 'terkirim'
+export type CartonStatusKey = 'siap' | 'packing' | 'selesai' | 'terkirim' | 'ditarik'
 
 export type NextCandidate = { id: string; index: number; status: CartonStatusKey; packingBy: string | null; qty: number; perBox: number; printed: boolean }
 

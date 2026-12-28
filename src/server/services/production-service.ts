@@ -46,7 +46,7 @@ export const lockedState = async (executor: Executor, ctx: AuthContext, poId: st
   const [job] = await executor
     .select()
     .from(productionJobs)
-    .where(and(eq(productionJobs.producerId, po.producerId), eq(productionJobs.number, po.number)))
+    .where(and(eq(productionJobs.producerId, po.producerId), eq(productionJobs.number, po.number), eq(productionJobs.active, true)))
     .for('update')
   return { state: findVisible(ctx, await loadPoState(executor, now, { producerId: po.producerId, number: po.number }), poId), job: job ?? null }
 }

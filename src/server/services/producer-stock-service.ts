@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { stockRowsOf, type StockCarton, type StockPo, type StockRow } from '@/domain/producer/stock'
 import { db } from '../db/client'
 import { cartons, producers, productionJobs, purchaseOrders } from '../db/schema'
@@ -15,7 +15,7 @@ export const loadStockPos = async (): Promise<StockPo[]> => {
       .select({ producerId: purchaseOrders.producerId, number: purchaseOrders.number, product: purchaseOrders.product, variant: purchaseOrders.variant, ean13: purchaseOrders.ean13, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox })
       .from(purchaseOrders)
       .orderBy(asc(purchaseOrders.position)),
-    db().select({ id: productionJobs.id, producerId: productionJobs.producerId, number: productionJobs.number }).from(productionJobs),
+    db().select({ id: productionJobs.id, producerId: productionJobs.producerId, number: productionJobs.number }).from(productionJobs).where(eq(productionJobs.active, true)),
     db().select({ jobId: cartons.jobId, index: cartons.index, status: cartons.status, closedAt: cartons.closedAt }).from(cartons),
     db().select({ id: producers.id, name: producers.name }).from(producers),
   ])

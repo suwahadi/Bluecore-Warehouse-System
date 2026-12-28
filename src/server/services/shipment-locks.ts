@@ -8,9 +8,18 @@ export type ShipmentScope = {
   cartons: Array<typeof cartons.$inferSelect>
 }
 
-export const lockShipmentScope = async (tx: Transaction, producerId: string, poNumbers: readonly string[]): Promise<ShipmentScope> => {
+export type ShipmentLock = { numbers: readonly string[] } | { jobIds: readonly string[] }
+
+const lockedNumbers = async (tx: Transaction, lock: ShipmentLock): Promise<string[]> => {
+  if ('numbers' in lock) return [...new Set(lock.numbers)]
+  if (lock.jobIds.length === 0) return []
+  const rows = await tx.selectDistinct({ number: productionJobs.number }).from(productionJobs).where(inArray(productionJobs.id, [...lock.jobIds]))
+  return rows.map(row => row.number)
+}
+
+export const lockShipmentScope = async (tx: Transaction, producerId: string, lock: ShipmentLock): Promise<ShipmentScope> => {
   await tx.select({ source: dataSourceActive.source }).from(dataSourceActive).orderBy(dataSourceActive.source).for('share')
-  const numbers = [...new Set(poNumbers)]
+  const numbers = await lockedNumbers(tx, lock)
   if (numbers.length === 0) return { orders: [], jobs: [], cartons: [] }
   const orders = await tx
     .select()
@@ -21,7 +30,7 @@ export const lockShipmentScope = async (tx: Transaction, producerId: string, poN
   const jobs = await tx
     .select()
     .from(productionJobs)
-    .where(and(eq(productionJobs.producerId, producerId), inArray(productionJobs.number, numbers)))
+    .where(and(eq(productionJobs.producerId, producerId), 'jobIds' in lock ? inArray(productionJobs.id, [...lock.jobIds]) : and(eq(productionJobs.active, true), inArray(productionJobs.number, numbers))))
     .orderBy(asc(productionJobs.id))
     .for('update')
   const jobCartons =

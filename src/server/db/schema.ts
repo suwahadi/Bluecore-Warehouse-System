@@ -5,6 +5,7 @@ import { RECORDING_CONTAINERS, type RecordingData, type RecordingMarker } from '
 import type { Lot } from '../../domain/po/lots'
 import type { JobSnapshot } from '../../domain/po/status'
 import type { ShipmentSheet } from '../../domain/shipping/sheet'
+import type { StoredOrder } from '../../domain/sources/types'
 import { SOURCE_KINDS } from '../../domain/sources/versions'
 
 const id = (name: string) => char(name, { length: 36 })
@@ -240,6 +241,7 @@ export const purchaseOrders = mysqlTable(
     box: cartonBox('box'),
     cartonWeightGrams: int('carton_weight_grams'),
     issues: json('issues').$type<string[]>().notNull(),
+    issue: int('issue').notNull().default(1),
     updatedAt: timestamp('updated_at').notNull(),
   },
   table => [uniqueIndex('purchase_orders_producer_number_unique').on(table.producerId, table.number), index('purchase_orders_ean_idx').on(table.ean13)],
@@ -255,6 +257,11 @@ export const productionJobs = mysqlTable(
     number: varchar('number', { length: 100 }).notNull(),
     snapshot: json('snapshot').$type<JobSnapshot>().notNull(),
     lots: json('lots').$type<Lot[]>().notNull(),
+    issue: int('issue').notNull().default(1),
+    active: boolean('active').default(true),
+    labelYear: int('label_year'),
+    labelBatch: int('label_batch'),
+    labelSuffix: int('label_suffix'),
     version: int('version').notNull().default(1),
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
@@ -262,7 +269,34 @@ export const productionJobs = mysqlTable(
       .notNull()
       .references(() => users.id),
   },
-  table => [uniqueIndex('production_jobs_producer_number_unique').on(table.producerId, table.number)],
+  table => [uniqueIndex('production_jobs_producer_number_active_unique').on(table.producerId, table.number, table.active)],
+)
+
+export const poClosures = mysqlTable(
+  'po_closures',
+  {
+    id: id('id').primaryKey(),
+    producerId: id('producer_id')
+      .notNull()
+      .references(() => producers.id),
+    number: varchar('number', { length: 100 }).notNull(),
+    numberKey: varchar('number_key', { length: 120 }).notNull(),
+    issue: int('issue').notNull(),
+    kind: mysqlEnum('kind', ['reject', 'hapus']).notNull(),
+    order: json('order').$type<StoredOrder>().notNull(),
+    productCode: varchar('product_code', { length: 6 }),
+    perBox: int('per_box'),
+    box: cartonBox('box'),
+    total: int('total').notNull(),
+    jobId: id('job_id').references(() => productionJobs.id),
+    reason: varchar('reason', { length: 300 }),
+    closedBy: id('closed_by')
+      .notNull()
+      .references(() => users.id),
+    closedAt: timestamp('closed_at').notNull(),
+    restoredAt: timestamp('restored_at'),
+  },
+  table => [index('po_closures_number_idx').on(table.producerId, table.numberKey), index('po_closures_job_idx').on(table.jobId)],
 )
 
 export const cartons = mysqlTable(
@@ -274,7 +308,8 @@ export const cartons = mysqlTable(
       .references(() => productionJobs.id),
     index: int('carton_index').notNull(),
     code: varchar('code', { length: 20 }).notNull(),
-    status: mysqlEnum('status', ['siap', 'packing', 'selesai', 'terkirim']).notNull().default('siap'),
+    barcode: char('barcode', { length: 14 }),
+    status: mysqlEnum('status', ['siap', 'packing', 'selesai', 'terkirim', 'ditarik']).notNull().default('siap'),
     createdAt: timestamp('created_at').notNull(),
     packingBy: id('packing_by').references(() => users.id),
     packingStation: varchar('packing_station', { length: 20 }),
@@ -295,7 +330,7 @@ export const cartons = mysqlTable(
     recording: json('recording').$type<RecordingData>(),
     shipmentId: id('shipment_id').references(() => shipments.id),
   },
-  table => [uniqueIndex('cartons_job_index_unique').on(table.jobId, table.index), uniqueIndex('cartons_code_unique').on(table.code), index('cartons_shipment_idx').on(table.shipmentId)],
+  table => [uniqueIndex('cartons_job_index_unique').on(table.jobId, table.index), uniqueIndex('cartons_code_unique').on(table.code), uniqueIndex('cartons_barcode_unique').on(table.barcode), index('cartons_shipment_idx').on(table.shipmentId)],
 )
 
 export const cartonPrints = mysqlTable(
@@ -412,13 +447,16 @@ export const reprintRequests = mysqlTable(
       .references(() => productionJobs.id),
     kind: mysqlEnum('kind', ['label', 'batch', 'sj']).notNull(),
     cartonIndex: int('carton_index'),
+    cartonIndexes: json('carton_indexes').$type<number[]>(),
+    usedIndexes: json('used_indexes').$type<number[]>(),
+    pendingIndexes: json('pending_indexes').$type<number[]>(),
     label: varchar('label', { length: 160 }).notNull(),
     reason: varchar('reason', { length: 200 }).notNull(),
     requestedBy: id('requested_by')
       .notNull()
       .references(() => users.id),
     requestedAt: timestamp('requested_at').notNull(),
-    status: mysqlEnum('status', ['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).notNull().default('menunggu'),
+    status: mysqlEnum('status', ['menunggu', 'disetujui', 'ditolak', 'sebagian', 'dipakai', 'batal']).notNull().default('menunggu'),
     decidedBy: id('decided_by').references(() => users.id),
     decidedAt: timestamp('decided_at'),
     decisionNote: varchar('decision_note', { length: 200 }),
@@ -592,6 +630,7 @@ export const APP_TABLES = [
   'carton_standards',
   'purchase_orders',
   'production_jobs',
+  'po_closures',
   'cartons',
   'carton_prints',
   'packing_holds',

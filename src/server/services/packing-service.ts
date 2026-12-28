@@ -76,6 +76,8 @@ type CartonRow = typeof cartons.$inferSelect
 
 const producerJobs = (producerId: string) => eq(productionJobs.producerId, producerId)
 
+const activeJobs = (producerId: string) => and(producerJobs(producerId), eq(productionJobs.active, true))
+
 const unknownBarcodeMessage = async (producerId: string, barcode: string): Promise<string> => {
   const decoded = parseCartonBarcode14(barcode)
   const [producer] = await db().select({ manufacturerNo: producers.manufacturerNo }).from(producers).where(eq(producers.id, producerId))
@@ -84,7 +86,7 @@ const unknownBarcodeMessage = async (producerId: string, barcode: string): Promi
     .select({ number: purchaseOrders.number, issued: purchaseOrders.issued, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox })
     .from(productionJobs)
     .innerJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
-    .where(producerJobs(producerId))
+    .where(activeJobs(producerId))
   const order = orders.find(row => serialOf(row.number) === decoded.serial && row.issued.slice(2, 4) === decoded.yy)
   const total = order?.perBox ? cartonTotals(order.qty, order.perBox).total : 0
   const ours = cartonBarcode14({ manufacturerNo: producer.manufacturerNo, serial: decoded.serial, issuedYear: `20${decoded.yy}`, batch: decoded.batch, index: decoded.index }) === barcode
@@ -112,7 +114,7 @@ const resolveOpen = async (producerId: string, text: string): Promise<OpenReques
     if (!found) throw invalid(NOT_PRINTED)
     return { job: found, cartonId: found.cartonId, label: entry.code }
   }
-  const jobs = await db().select({ jobId: productionJobs.id, number: productionJobs.number }).from(productionJobs).where(producerJobs(producerId))
+  const jobs = await db().select({ jobId: productionJobs.id, number: productionJobs.number }).from(productionJobs).where(activeJobs(producerId))
   const match = matchTypedPo(entry.number, jobs)
   if ('error' in match) throw invalid(match.error)
   return { job: match.order, cartonId: null, label: null }
@@ -433,7 +435,7 @@ export const packableCount = async (ctx: AuthContext): Promise<number> => {
     .select({ total: count() })
     .from(cartons)
     .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
-    .where(and(producerJobs(ctx.producer.id), inArray(cartons.status, ['siap', 'packing'])))
+    .where(and(activeJobs(ctx.producer.id), inArray(cartons.status, ['siap', 'packing'])))
   return row?.total ?? 0
 }
 
@@ -451,13 +453,13 @@ export const stationOverview = async (ctx: AuthContext, now = new Date()): Promi
     .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
     .innerJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
   const { start, end } = jakartaDayBounds(now)
-  const pendingRows = await base.where(and(producerJobs(producerId), eq(cartons.status, 'siap'))).orderBy(asc(cartons.code))
+  const pendingRows = await base.where(and(activeJobs(producerId), eq(cartons.status, 'siap'))).orderBy(asc(cartons.code))
   const doneRows = await db()
     .select(columns)
     .from(cartons)
     .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
     .innerJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
-    .where(and(producerJobs(producerId), inArray(cartons.status, ['selesai', 'terkirim']), gte(cartons.closedAt, start), lt(cartons.closedAt, end)))
+    .where(and(activeJobs(producerId), inArray(cartons.status, ['selesai', 'terkirim']), gte(cartons.closedAt, start), lt(cartons.closedAt, end)))
     .orderBy(desc(cartons.closedAt))
   const shape = (row: (typeof pendingRows)[number]) => ({ number: row.number, index: row.index, total: row.perBox ? cartonTotals(row.qty, row.perBox).total : 0, product: row.product, variant: row.variant })
   return {
