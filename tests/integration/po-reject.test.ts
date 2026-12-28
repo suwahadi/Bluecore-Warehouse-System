@@ -8,10 +8,12 @@ import type { LotInput } from '@/domain/po/lots'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
 import { auditEvents, cartons, recordings, productionJobs } from '@/server/db/schema'
-import { cancelPacking, openCarton } from '@/server/services/packing-service'
+import { cancelPacking, openCarton, stationOverview } from '@/server/services/packing-service'
+import { adminDashboard } from '@/server/services/overview-service'
 import { createPurchaseOrder, deletePurchaseOrder, listPurchaseOrders, purchaseOrderDetail, rejectPurchaseOrder, updatePurchaseOrder } from '@/server/services/po-service'
 import { printBatchLabels, printLabels, saveLots } from '@/server/services/production-service'
 import { requestReprint } from '@/server/services/reprint-service'
+import { readyBatches } from '@/server/services/shipment-service'
 import type { AuthContext } from '@/server/sessions'
 import { cartonStatuses, closuresOf, jobActivity, jobIdOf, requestStatuses } from '../support/issues'
 import { PACKING_NOW as NOW, packingSetup, packOne } from '../support/packing'
@@ -188,4 +190,18 @@ test('Ubah PO tidak bisa mengganti nomor PO terbitan ke-2 atau memakai nomor yan
   const created = await createPurchaseOrder(superadminCtx, { ...input, number: 'PO.003/CNTG/FLEXO/2026' }, null, meta, NOW)
   await assert.rejects(rename(created.id, 'PO.1/CNTG/FLEXO/2026'), { message: 'Nomor PO.1/CNTG/FLEXO/2026 pernah dihapus atau di-reject. Pakai nomor lain.' })
   assert.equal((await rename(created.id, 'PO.004/CNTG/FLEXO/2026')).number, 'PO.004/CNTG/FLEXO/2026')
+})
+
+test('nomor terbitan tampil di stasiun packing, daftar siap kirim, dan Dashboard', async () => {
+  const { superadminCtx, admin, staff, po } = await packingSetup()
+  await rejectPurchaseOrder(superadminCtx, po.id, rejection(), meta, NOW)
+  const stickers = await prepare(admin, po.id, 2)
+  assert.equal((await adminDashboard(admin, NOW)).deadlineRows.find(row => row.number === po.number)?.issue, 2)
+  const opened = await openCarton(staff, { text: stickers[0]!.barcode! }, meta, NOW)
+  assert.equal(opened.carton.issue, 2)
+  await cancelPacking(staff, opened.carton.id, opened.openId, { scanned: 0, lack: false }, meta, NOW)
+  await packOne(staff, stickers[0]!)
+  const overview = await stationOverview(staff, NOW)
+  assert.deepEqual([overview.doneToday.map(row => row.issue), overview.pending.map(row => row.issue)], [[2], [2]])
+  assert.deepEqual((await readyBatches(admin)).batches.flatMap(batch => batch.pos).map(item => [item.number, item.issue]), [[po.number, 2]])
 })

@@ -7,6 +7,7 @@ export type OverviewPo = {
   id: string
   no: number
   number: string
+  issue: number
   deadline: string
   product: string
   variant: string
@@ -20,11 +21,11 @@ export type OverviewPo = {
   notes: string[]
 }
 
-export type DeadlineRow = { id: string; number: string; deadline: string; product: string; variant: string; status: ShownStatus; late: boolean; reprintOk: boolean }
+export type DeadlineRow = { id: string; number: string; issue: number; deadline: string; product: string; variant: string; status: ShownStatus; late: boolean; reprintOk: boolean }
 
-export type ProducingRow = { id: string; number: string; product: string; variant: string; batchOn: string; batchBy: string; reprintOk: boolean }
+export type ProducingRow = { id: string; number: string; issue: number; product: string; variant: string; batchOn: string; batchBy: string; reprintOk: boolean }
 
-export type NoteRow = { id: string; number: string; text: string }
+export type NoteRow = { id: string; number: string; issue: number; text: string }
 
 export type DashboardData = {
   total: number
@@ -47,13 +48,13 @@ const unshipped = (po: OverviewPo): boolean => po.internal !== 'Selesai'
 
 const byDeadline = (a: OverviewPo, b: OverviewPo): number => a.deadline.localeCompare(b.deadline) || a.no - b.no
 
-const deadlineRowOf = (po: OverviewPo): DeadlineRow => ({ id: po.id, number: po.number, deadline: po.deadline, product: po.product, variant: po.variant, status: po.status, late: po.late, reprintOk: po.reprintOk })
+const deadlineRowOf = (po: OverviewPo): DeadlineRow => ({ id: po.id, number: po.number, issue: po.issue, deadline: po.deadline, product: po.product, variant: po.variant, status: po.status, late: po.late, reprintOk: po.reprintOk })
 
 export const dashboardOf = (pos: OverviewPo[], today: string): DashboardData => {
   const open = pos.filter(unshipped)
   const approved = pos.filter(po => po.reprintOk).sort(byDeadline)
   const nearest = open.filter(po => po.deadline && !po.reprintOk).sort(byDeadline)
-  const producing = pos.filter(po => po.status === 'Sedang diproduksi')
+  const producing = pos.filter(po => po.internal === 'Berjalan')
   return {
     total: pos.length,
     lateCount: open.filter(po => po.deadline && po.deadline < today).length,
@@ -66,6 +67,7 @@ export const dashboardOf = (pos: OverviewPo[], today: string): DashboardData => 
     producingRows: producing.slice(0, PRODUCING_ROWS).map(po => ({
       id: po.id,
       number: po.number,
+      issue: po.issue,
       product: po.product,
       variant: po.variant,
       batchOn: po.batchLabel?.on ?? '',
@@ -75,7 +77,7 @@ export const dashboardOf = (pos: OverviewPo[], today: string): DashboardData => 
     notes: pos
       .filter(po => po.notes.length > 0)
       .slice(0, NOTE_ROWS)
-      .map(po => ({ id: po.id, number: po.number, text: po.notes.join('; ') })),
+      .map(po => ({ id: po.id, number: po.number, issue: po.issue, text: po.notes.join('; ') })),
   }
 }
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Printer } from 'lucide-react'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import type { Role } from '@/domain/roles'
 import type { ShipmentRow } from '@/domain/shipping/shipment'
 import type { ReadyView } from '@/server/services/shipment-service'
@@ -85,7 +86,10 @@ function PanelBody({ role, ready, senderReady, recipientReady, busy, onPrint }: 
                         onChange={event => setChosen(current => (event.target.checked ? [...current, po.id] : current.filter(id => id !== po.id)))}
                       />
                     </td>
-                    <th scope="row">{po.number}</th>
+                    <th scope="row">
+                      {po.number}
+                      <IssueTag issue={po.issue} />
+                    </th>
                     <td>
                       {po.product}
                       <small>{po.variant}</small>

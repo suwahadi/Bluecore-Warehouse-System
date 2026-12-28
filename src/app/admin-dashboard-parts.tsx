@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CalendarClock, FileText, RotateCcw, TriangleAlert, Truck } from 'lucide-react'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import { deadlineLabel, type DashboardData, type DeadlineRow, type NoteRow, type ProducingRow } from '@/domain/po/overview'
 import { statusTone } from '@/domain/po/status'
 
@@ -138,6 +139,7 @@ export function DeadlinePanel({ rows, flash, onOpen }: { rows: DeadlineRow[]; fl
                   <button type="button" className="po-open" onClick={() => onOpen(row.id)}>
                     <PoNumber number={row.number} />
                   </button>
+                  <IssueTag issue={row.issue} />
                   {row.reprintOk && <small className="po-tag-reprint">Pengajuan diterima</small>}
                 </th>
                 <td className={row.late ? 'is-late-cell' : undefined}>{deadlineLabel(row.deadline)}</td>
@@ -186,6 +188,7 @@ export function ProducingPanel({ count, rows, onOpen }: { count: number; rows: P
                 <tr key={row.id} className={row.reprintOk ? 'is-reprint-ok' : undefined}>
                   <th scope="row">
                     <PoNumber number={row.number} />
+                    <IssueTag issue={row.issue} />
                   </th>
                   <td>
                     {row.product}
@@ -220,6 +223,7 @@ export function PackingNotes({ notes, onOpen }: { notes: NoteRow[]; onOpen: (id:
         <button type="button" className="po-open" onClick={() => onOpen(note.id)}>
           {note.number}
         </button>
+        <IssueTag issue={note.issue} />
         {` ${note.text}.`}
       </p>
     </aside>

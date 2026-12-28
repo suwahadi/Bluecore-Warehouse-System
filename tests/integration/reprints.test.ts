@@ -12,7 +12,7 @@ import { cartons, reprintRequests } from '@/server/db/schema'
 import { applyImport, startImport } from '@/server/services/data-source-service'
 import { createPurchaseOrder, listPurchaseOrders, purchaseOrderDetail } from '@/server/services/po-service'
 import { printBatchLabels, printLabels, saveLots } from '@/server/services/production-service'
-import { confirmReprint, decideReprint, pendingReprints, requestReprint } from '@/server/services/reprint-service'
+import { confirmReprint, decideReprint, ownReprints, pendingReprints, requestReprint } from '@/server/services/reprint-service'
 import { newId } from '@/server/security'
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { replaceableKeys } from '../support/imports'
@@ -282,4 +282,24 @@ test('Pengajuan diterima hanya untuk Admin, tetap ada setelah kardusnya dipackin
   await confirm(admin, asked.id, 1)
   assert.equal((await listPurchaseOrders(admin, NOW)).find(row => row.id === po.id)?.reprintOk, false)
   assert.equal((await pendingReprints(superadmin)).find(row => row.id === asked.id)?.status, 'dipakai')
+})
+
+test('Admin melihat pengajuannya sendiri yang terbuka dan yang ditolak dalam 7 hari terakhir', async () => {
+  const { admin, superadmin, po, printed } = await printedCarton(3)
+  const day = 24 * 60 * 60_000
+  const first = (await ask(admin, po.id, 1, 1, 'stiker sobek')).reprints[0]
+  assert.ok(first)
+  assert.deepEqual((await ownReprints(admin, NOW)).map(item => [item.id, item.status]), [[first.id, 'menunggu']])
+  await decideReprint(superadmin, first.id, { version: first.version, approve: false, note: 'label masih bagus' }, meta, NOW)
+  assert.deepEqual((await ownReprints(admin, new Date(NOW.getTime() + 7 * day - 1000))).map(item => [item.status, item.note]), [['ditolak', 'label masih bagus']])
+  assert.deepEqual(await ownReprints(admin, new Date(NOW.getTime() + 7 * day + 1000)), [])
+  const second = (await ask(admin, po.id, 2, 2, 'printer macet')).reprints.find(item => item.status === 'menunggu')
+  assert.ok(second)
+  await decideReprint(superadmin, second.id, { version: second.version, approve: true, note: '' }, meta, NOW)
+  assert.deepEqual((await ownReprints(admin, NOW)).map(item => item.status), ['disetujui', 'ditolak'])
+  await db().update(cartons).set({ status: 'terkirim' }).where(eq(cartons.code, printed[1]!.code))
+  assert.deepEqual((await ownReprints(admin, NOW)).map(item => item.status), ['ditolak'])
+  const other = await contextOf((await signedIn('admin', 'Admin Lain', await createProducer('LAIN', 'Produsen Lain', 'active', { manufacturerNo: 9 }))).cookie)
+  assert.deepEqual(await ownReprints(other, NOW), [])
+  await assert.rejects(ownReprints(superadmin, NOW), { code: 'FORBIDDEN' })
 })

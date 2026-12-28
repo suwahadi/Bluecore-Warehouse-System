@@ -17,6 +17,7 @@ const carton: PackingCarton = {
   index: 1,
   total: 2,
   number: 'PO.001/CNTG/FLEXO/2026',
+  issue: 1,
   producer: 'Cantiga',
   product: 'Probiomax',
   variant: '500 ml',

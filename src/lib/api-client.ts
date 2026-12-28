@@ -42,6 +42,20 @@ export const apiUpload = async (path: string, file: File): Promise<ApiResult> =>
   }
 }
 
+export type DownloadResult = { ok: true; status: number; data: null; file: { name: string; blob: Blob } } | { ok: false; status: number; data: any }
+
+const fileNameOf = (disposition: string | null): string => /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? 'unduhan'
+
+export const apiDownload = async (path: string, body: unknown): Promise<DownloadResult> => {
+  try {
+    const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    if (!response.ok) return { ok: false, status: response.status, data: await response.json().catch(() => null) }
+    return { ok: true, status: response.status, data: null, file: { name: fileNameOf(response.headers.get('content-disposition')), blob: await response.blob() } }
+  } catch {
+    return { ok: false, status: 0, data: null }
+  }
+}
+
 export const apiPutFile = async (path: string, body: Blob): Promise<ApiResult> => {
   try {
     const response = await fetch(path, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body })

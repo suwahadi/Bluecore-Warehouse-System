@@ -11,8 +11,10 @@ export type MergeReviewData = ImportReview & { merge: MergeView }
 type MergeReviewProps = {
   review: MergeReviewData
   replace: ReadonlySet<string>
+  includeDeleted: boolean
   busy: boolean
   onReplace: (next: ReadonlySet<string>) => void
+  onIncludeDeleted: (next: boolean) => void
   onChoose: (key: string, replaced: boolean) => void
   onCancel: () => void
   onContinue: () => void
@@ -73,7 +75,22 @@ const ConflictRow = memo(function ConflictRow({ conflict, index, replaced, busy,
   )
 })
 
-export function MergeReview({ review, replace, busy, onReplace, onChoose, onCancel, onContinue }: MergeReviewProps) {
+type DeletedChoiceProps = { numbers: string[]; checked: boolean; busy: boolean; onChange: (checked: boolean) => void }
+
+export function DeletedChoice({ numbers, checked, busy, onChange }: DeletedChoiceProps) {
+  if (numbers.length === 0) return null
+  return (
+    <div className="ds-warn ds-deleted">
+      <label>
+        <input type="checkbox" checked={checked} disabled={busy} onChange={event => onChange(event.target.checked)} />
+        <strong>{numbers.length} PO pernah dihapus, tambahkan lagi?</strong>
+      </label>
+      <p>{numbers.join(', ')}</p>
+    </div>
+  )
+}
+
+export function MergeReview({ review, replace, includeDeleted, busy, onReplace, onIncludeDeleted, onChoose, onCancel, onContinue }: MergeReviewProps) {
   const { merge } = review
   const chosen = chosenKeys(merge, replace).length
   return (
@@ -93,6 +110,7 @@ export function MergeReview({ review, replace, busy, onReplace, onChoose, onCanc
           {message}
         </p>
       ))}
+      <DeletedChoice numbers={merge.deleted} checked={includeDeleted} busy={busy} onChange={onIncludeDeleted} />
       {merge.conflicts.length > 0 && (
         <>
           <p>

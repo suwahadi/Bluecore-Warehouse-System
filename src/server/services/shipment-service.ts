@@ -15,7 +15,7 @@ import { shipmentReprints } from './reprint-service'
 import { readRecipient, senderContact, shippingRecipient, type RecipientView, type SenderView } from './shipping-contact-service'
 import { lockShipmentScope } from './shipment-locks'
 
-export type ReadyView = { count: number; batches: Array<{ key: string; label: string; pos: Array<{ id: string; number: string; product: string; variant: string; cartons: number }> }> }
+export type ReadyView = { count: number; batches: Array<{ key: string; label: string; pos: Array<{ id: string; number: string; issue: number; product: string; variant: string; cartons: number }> }> }
 
 export const SHIPMENT_MISSING = 'Surat jalan tidak tersedia atau sudah dibatalkan.'
 
@@ -172,7 +172,7 @@ export const lastDelivery = async (ctx: AuthContext): Promise<{ at: string; by: 
 export const readyBatches = async (ctx: AuthContext): Promise<ReadyView> => {
   const producerId = producerScope(ctx)
   const waiting = await db()
-    .select({ jobId: cartons.jobId, producerId: productionJobs.producerId, number: productionJobs.number, snapshot: productionJobs.snapshot })
+    .select({ jobId: cartons.jobId, producerId: productionJobs.producerId, number: productionJobs.number, issue: productionJobs.issue, snapshot: productionJobs.snapshot })
     .from(cartons)
     .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
     .where(and(eq(cartons.status, 'selesai'), isNull(cartons.shipmentId), eq(productionJobs.active, true), producerId === null ? undefined : eq(productionJobs.producerId, producerId)))
@@ -186,7 +186,7 @@ export const readyBatches = async (ctx: AuthContext): Promise<ReadyView> => {
     const first = rows[0]
     const order = first ? orderByKey.get(`${first.producerId}|${first.number}`) : undefined
     if (!first || !order) return []
-    return [{ issued: order.issued, item: { id: order.id, number: first.snapshot.number, product: first.snapshot.product, variant: first.snapshot.variant, cartons: rows.length } }]
+    return [{ issued: order.issued, item: { id: order.id, number: first.snapshot.number, issue: first.issue, product: first.snapshot.product, variant: first.snapshot.variant, cartons: rows.length } }]
   })
   const batches = [...Map.groupBy(pos, entry => entry.issued).entries()]
     .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))

@@ -1,23 +1,27 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowUpDown, CalendarDays, CircleCheck, Eye, Factory, FilePlus2, FileText, ListFilter, Upload, X } from 'lucide-react'
+import { ArrowUpDown, CalendarDays, CircleCheck, Eye, Factory, FileText, ListFilter, X } from 'lucide-react'
 import { ColumnMenu } from '@/components/workspace/column-menu'
 import { DataSheet } from '@/components/workspace/data-sheet'
 import { FilterChips, FilterDate, FilterSelect } from '@/components/workspace/filter-controls'
 import { readStored, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 import { PageHeading } from '@/components/workspace/page-heading'
+import type { ReprintView } from '@/domain/po/reprint'
 import { SHOWN_STATUSES } from '@/domain/po/status'
 import type { Role } from '@/domain/roles'
 import { useToast } from '@/components/workspace/toast'
 import type { PoDetail, PoFormOptions, PoListItem } from '@/server/services/po-service'
+import { ExportMenu } from './export-menu'
+import { ImportDialog, importedMessage } from './import-dialog'
+import { PoActions } from './po-actions'
 import { PoDeleteDialog } from './po-delete-dialog'
 import { PoDetailDialog } from './po-detail-dialog'
 import { PoFormDialog } from './po-form-dialog'
-import { ReprintRequestList } from './reprint-requests'
-import type { ReprintView } from '@/domain/po/reprint'
+import { ReprintBar } from './reprint-bar'
+import { RunningDialog } from './running-dialog'
+import { StoredLink } from './stored-link'
 import { poColumns } from './po-columns'
 import { filterPos, PO_DEFAULT_HIDDEN, PO_SORTS, poFilterChips, poSearchText, poTotals, sortFromValue } from './po-filters'
 
@@ -33,15 +37,17 @@ type PoViewProps = {
   openCreate: boolean
   initialOpenId: string
   requests: ReprintView[]
+  stored: { texts: string[]; finished: number }
   tomJerry: boolean
 }
 
 type FormState = { kind: 'create' } | { kind: 'edit'; detail: PoDetail } | { kind: 'delete'; detail: PoDetail } | null
 
-export function PoView({ items, role, userId, username, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, tomJerry }: PoViewProps) {
+export function PoView({ items, role, userId, username, producerName, producers, initialProducer, options, openCreate, initialOpenId, requests, stored, tomJerry }: PoViewProps) {
   const router = useRouter()
   const notify = useToast()
   const [form, setForm] = useState<FormState>(null)
+  const [panel, setPanel] = useState<'running' | 'import' | null>(null)
   const [flash, setFlash] = useState<{ number: string; producer: string } | null>(null)
   const superadmin = role === 'superadmin'
   const title = superadmin ? 'Master PO' : 'PO'
@@ -78,33 +84,20 @@ export function PoView({ items, role, userId, username, producerName, producers,
   )
   const columns = allColumns.filter(column => shownKeys.includes(column.key))
   const rows = filterPos(items, { producerId, deadline, status })
-  const running = items.filter(item => item.producing && (producerId === '' || item.producer.id === producerId))
+  const running = items.filter(item => item.producing)
+  const refresh = useCallback(() => router.refresh(), [router])
+  const toLogin = useCallback(() => router.replace('/login'), [router])
   const clearFilter = { producer: () => setProducerId(''), deadline: () => setDeadline(''), status: () => setStatus('') }
   const chips = poFilterChips({ producerName: producers.find(producer => producer.id === producerId)?.name ?? '', deadline, status }).map(chip => ({ ...chip, onRemove: clearFilter[chip.key] }))
   const noProducts = !superadmin && !items.some(item => item.ean13)
 
   return (
-    <>
+    <div className="page-fill">
       <PageHeading
         crumbs={[{ label: 'Home', href: '/' }, { label: title }]}
         title={title}
         description={superadmin ? 'PO semua produsen, tanpa harga. Isi per kardus mengikuti 03B.' : 'PO dari Bluecore untuk produsen Anda. Isi per kardus mengikuti 03B.'}
-        actions={
-          superadmin && (
-            <>
-              {options && (
-                <button type="button" className="po-action is-primary" onClick={() => setForm({ kind: 'create' })}>
-                  <FilePlus2 size={17} aria-hidden="true" />
-                  Buat PO
-                </button>
-              )}
-              <Link className="po-action" href="/data">
-                <Upload size={17} aria-hidden="true" />
-                Impor Master PO
-              </Link>
-            </>
-          )
-        }
+        actions={<PoActions superadmin={superadmin} producing={running.length} onRunning={() => setPanel('running')} onImport={() => setPanel('import')} onCreate={() => setForm({ kind: 'create' })} />}
       />
       {flash && (
         <div className="po-flash" role="status">
@@ -130,7 +123,7 @@ export function PoView({ items, role, userId, username, producerName, producers,
           Klik nomor PO untuk mengisi tanggal produksi dan mencetak label.
         </p>
       )}
-      <div className="po-layout">
+      <ReprintBar items={requests} role={role} onOpen={setOpenId} onRefresh={refresh} onSessionLost={toLogin} />
       <DataSheet
         key={`${shownKeys.join()}${sortValue}`}
         className="po-table"
@@ -143,6 +136,9 @@ export function PoView({ items, role, userId, username, producerName, producers,
         initialSort={sort}
         widthKey={`bluecore-po-cols-v2-${userId}-${shownKeys.join('-')}`}
         expandable
+        fill
+        headerActions={superadmin ? visible => <ExportMenu ids={visible.map(item => item.id)} total={items.length + stored.finished} /> : undefined}
+        searchNote={query => <StoredLink texts={stored.texts} query={query} />}
         searchPlaceholder="Masukkan atau scan nomor PO / produk / EAN-13"
         searchText={poSearchText}
         pinFirst={item => item.reprintOk}
@@ -195,51 +191,27 @@ export function PoView({ items, role, userId, username, producerName, producers,
           </>
         }
       />
-      <aside className="sop-panel ob-panel ob-running po-running" aria-label="Sedang Diproduksi">
-        <header>
-          <h2>
-            <Factory size={19} aria-hidden="true" />
-            Sedang Diproduksi <span className="ob-new-count">{running.length}</span>
-          </h2>
-        </header>
-        <div className="ds-scroll ob-inner-table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">No. PO</th>
-              </tr>
-            </thead>
-            <tbody>
-              {running.length ? (
-                running.map(item => (
-                  <tr key={item.id}>
-                    <th scope="row">
-                      <button type="button" className="po-open" aria-label={`Buka ${item.number}`} onClick={() => setOpenId(item.id)}>
-                        {item.number.split('/').map((part, index, parts) => (
-                          <Fragment key={index}>
-                            {part}
-                            {index < parts.length - 1 && (
-                              <>
-                                /<wbr />
-                              </>
-                            )}
-                          </Fragment>
-                        ))}
-                      </button>
-                    </th>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td>Belum ada PO yang sedang diproduksi</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </aside>
-      </div>
-      <ReprintRequestList items={requests} title="Permintaan cetak ulang dari Admin" superadmin={superadmin} onDecided={() => router.refresh()} onSessionLost={() => router.replace('/login')} />
+      {panel === 'running' && (
+        <RunningDialog
+          items={running}
+          superadmin={superadmin}
+          onOpen={id => {
+            setPanel(null)
+            setOpenId(id)
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'import' && (
+        <ImportDialog
+          onClose={() => setPanel(null)}
+          onImported={applied => {
+            setPanel(null)
+            notify(importedMessage(applied))
+            router.refresh()
+          }}
+        />
+      )}
       {openId && (
         <PoDetailDialog
           key={openId}
@@ -278,6 +250,6 @@ export function PoView({ items, role, userId, username, producerName, producers,
           }}
         />
       )}
-    </>
+    </div>
   )
 }

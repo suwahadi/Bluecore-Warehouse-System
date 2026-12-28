@@ -6,22 +6,12 @@ import { DataSheet } from '@/components/workspace/data-sheet'
 import { PageHeading } from '@/components/workspace/page-heading'
 import { teamCsv, teamCsvName } from '@/domain/report/team-csv'
 import type { ReportPeriod } from '@/domain/report/team-report'
+import { saveFile } from '@/lib/save-file'
 import type { TeamReportPage } from '@/server/services/report-service'
 import { DAY_COLUMNS, PACKER_COLUMNS, packerSearchText } from './report-columns'
 import { ReportActions, ReportCards } from './report-parts'
 
 const EMPTY = 'Belum ada kardus yang dipacking di periode ini'
-
-const download = (name: string, text: string): void => {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
 
 export function TeamReportView({ data }: { data: TeamReportPage }) {
   const router = useRouter()
@@ -33,7 +23,7 @@ export function TeamReportView({ data }: { data: TeamReportPage }) {
         crumbs={[{ label: 'Home', href: '/' }, { label: 'Laporan Tim' }]}
         title="Laporan Tim"
         description="Kardus yang dipacking tim, tanpa peringkat packer. Durasi dan scan salah diambil dari rekaman."
-        actions={<ReportActions period={period} canExport={report.packers.length > 0} onPeriod={choose} onExport={() => download(teamCsvName(period, today), teamCsv(report.packers))} />}
+        actions={<ReportActions period={period} canExport={report.packers.length > 0} onPeriod={choose} onExport={() => saveFile(teamCsvName(period, today), new Blob([teamCsv(report.packers)], { type: 'text/csv;charset=utf-8' }))} />}
       />
       <ReportCards totals={report.totals} />
       <DataSheet

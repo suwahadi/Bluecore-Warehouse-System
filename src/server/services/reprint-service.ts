@@ -1,11 +1,11 @@
-import { and, desc, eq, inArray, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, or, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
 import { reprintLeft, reprintTargets, sortReprints, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
 import { rangesText } from '@/domain/shipping/sheet'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
-import { cartonPrints, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { cartonPrints, cartons, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { reprintPermitOf, type PoJob } from './job-records'
@@ -14,6 +14,7 @@ import { labelWeight, lockedState } from './production-service'
 
 const LIST_LIMIT = 200
 const LABEL_LIMIT = 160
+const REJECTED_SHOWN_MS = 7 * 24 * 60 * 60_000
 const CLOSED_REQUEST = 'Pengajuan ini batal karena PO-nya di-reject atau dihapus.'
 
 const invalid = (message: string) => new AppError('VALIDATION_FAILED', { message })
@@ -135,8 +136,8 @@ export const confirmReprint = async (ctx: AuthContext, requestId: string, input:
 const requester = alias(users, 'requester')
 const decider = alias(users, 'decider')
 
-const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => {
-  const rows = await db()
+const reprintRows = async (where: SQL | undefined) =>
+  db()
     .select({
       request: reprintRequests,
       number: productionJobs.number,
@@ -154,25 +155,27 @@ const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => {
     .where(where)
     .orderBy(desc(reprintRequests.requestedAt))
     .limit(LIST_LIMIT)
-  return rows.map(row => ({
-    id: row.request.id,
-    kind: row.request.kind,
-    poId: row.poId,
-    number: row.number,
-    producer: row.producer,
-    label: row.request.label,
-    ...reprintPermitOf(row.request),
-    reason: row.request.reason,
-    by: row.by,
-    at: row.request.requestedAt.toISOString(),
-    status: row.request.status,
-    decidedBy: row.decidedBy,
-    decidedAt: row.request.decidedAt?.toISOString() ?? null,
-    note: row.request.decisionNote,
-    shipmentId: row.request.shipmentId,
-    version: row.request.version,
-  }))
-}
+
+const viewOf = (row: Awaited<ReturnType<typeof reprintRows>>[number]): ReprintView => ({
+  id: row.request.id,
+  kind: row.request.kind,
+  poId: row.poId,
+  number: row.number,
+  producer: row.producer,
+  label: row.request.label,
+  ...reprintPermitOf(row.request),
+  reason: row.request.reason,
+  by: row.by,
+  at: row.request.requestedAt.toISOString(),
+  status: row.request.status,
+  decidedBy: row.decidedBy,
+  decidedAt: row.request.decidedAt?.toISOString() ?? null,
+  note: row.request.decisionNote,
+  shipmentId: row.request.shipmentId,
+  version: row.request.version,
+})
+
+const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => (await reprintRows(where)).map(viewOf)
 
 export const reprintViewOf = async (id: string): Promise<ReprintView> => {
   const [view] = await reprintViews(eq(reprintRequests.id, id))
@@ -188,6 +191,30 @@ export const shipmentReprints = async (ctx: AuthContext): Promise<ReprintView[]>
 export const pendingReprints = async (ctx: AuthContext, status?: ReprintStatus): Promise<ReprintView[]> => {
   if (ctx.role !== 'superadmin') throw new AppError('FORBIDDEN')
   return sortReprints(await reprintViews(status ? eq(reprintRequests.status, status) : undefined), 'superadmin')
+}
+
+const shippedByJob = async (jobIds: string[]): Promise<Map<string, Set<number>>> => {
+  if (jobIds.length === 0) return new Map()
+  const rows = await db()
+    .select({ jobId: cartons.jobId, index: cartons.index })
+    .from(cartons)
+    .where(and(inArray(cartons.jobId, jobIds), eq(cartons.status, 'terkirim')))
+  return new Map([...Map.groupBy(rows, row => row.jobId)].map(([jobId, shipped]) => [jobId, new Set(shipped.map(row => row.index))]))
+}
+
+const nothingLeft = (view: ReprintView, shipped: ReadonlySet<number>): boolean =>
+  view.kind === 'label' && (view.status === 'disetujui' || view.status === 'sebagian') && view.pending.length === 0 && reprintLeft(view, shipped).length === 0
+
+export const ownReprints = async (ctx: AuthContext, now = new Date()): Promise<ReprintView[]> => {
+  if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN')
+  const open = inArray(reprintRequests.status, ['menunggu', 'disetujui', 'sebagian'])
+  const justRejected = and(eq(reprintRequests.status, 'ditolak'), gte(reprintRequests.decidedAt, new Date(now.getTime() - REJECTED_SHOWN_MS)))
+  const rows = (await reprintRows(and(eq(reprintRequests.producerId, ctx.producer.id), or(open, justRejected)))).map(row => ({ jobId: row.request.jobId, view: viewOf(row) }))
+  const shipped = await shippedByJob([...new Set(rows.map(row => row.jobId))])
+  return sortReprints(
+    rows.filter(row => !nothingLeft(row.view, shipped.get(row.jobId) ?? new Set())).map(row => row.view),
+    'admin',
+  )
 }
 
 export const decideReprint = async (ctx: AuthContext, id: string, input: { version: number; approve: boolean; note: string }, meta: RequestMeta, now = new Date()): Promise<ReprintView> => {

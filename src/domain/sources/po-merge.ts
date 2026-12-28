@@ -132,7 +132,7 @@ export const NOTHING_CHOSEN = 'Tidak ada PO baru atau perubahan yang dipilih.'
 export const mergeConfirmation = (
   review: { label: string; totals: DiffView['totals']; added: DiffRow[]; problems: string[]; warnings: string[]; merge: MergeView },
   replace: ReadonlySet<string>,
-  includeDeleted = false,
+  includeDeleted: boolean,
 ): MergeConfirmation => {
   const readded = includeDeleted ? review.merge.deleted : []
   const chosen = review.merge.conflicts.filter(conflict => conflict.locked === null && replace.has(conflict.key))

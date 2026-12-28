@@ -1,4 +1,5 @@
 import type { SheetColumn } from '@/components/workspace/data-sheet'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import { statusTone } from '@/domain/po/status'
 import type { Role } from '@/domain/roles'
 import { formatDay } from '@/lib/format'
@@ -31,6 +32,7 @@ export const poColumns = (role: Role, onOpen: (id: string) => void): SheetColumn
           <button type="button" className="po-open" onClick={() => onOpen(item.id)}>
             {item.number}
           </button>
+          <IssueTag issue={item.issue} />
           {item.reprintOk && <small className="po-tag-reprint">Pengajuan diterima</small>}
           {item.origin === 'aplikasi' && <small>Dibuat di aplikasi</small>}
         </>

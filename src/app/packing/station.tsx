@@ -7,6 +7,7 @@ import { Camera, Check, CircleAlert, CircleCheck, Clock3, LoaderCircle, Maximize
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import { stationLabel } from '@/domain/packing/lock'
 import { recordingPath, recordingSidecar, type RecordingData } from '@/domain/packing/recording'
 import { classifyScan, type ScanInput } from '@/domain/packing/scan'
@@ -569,6 +570,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
               <div className="order-number">
                 <span>NO. PO</span>
                 <strong>{carton.number}</strong>
+                <IssueTag issue={carton.issue} />
               </div>
             </div>
           </div>
@@ -864,6 +866,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
                         <span>
                           <strong>{cartonLabel(row)}</strong>
                           <small>{`${row.product} ${row.variant}`}</small>
+                          <IssueTag issue={row.issue} />
                         </span>
                         <em>{formatKgShort(row.weightGrams)}</em>
                       </li>
@@ -887,6 +890,7 @@ export function PackingStation({ packer, producer, station, initial, sop }: Stat
                         <span>
                           <strong>{cartonLabel(row)}</strong>
                           <small>{`${row.product} ${row.variant}`}</small>
+                          <IssueTag issue={row.issue} />
                         </span>
                         <em>Siap packing</em>
                       </li>

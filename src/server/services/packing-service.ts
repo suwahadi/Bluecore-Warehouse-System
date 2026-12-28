@@ -31,6 +31,7 @@ export type PackingCarton = {
   index: number
   total: number
   number: string
+  issue: number
   producer: string
   product: string
   variant: string
@@ -47,8 +48,8 @@ export type PackingCarton = {
 
 export type StationOverview = {
   station: string
-  doneToday: Array<{ number: string; index: number; total: number; product: string; variant: string; weightGrams: number }>
-  pending: Array<{ number: string; index: number; total: number; product: string; variant: string }>
+  doneToday: Array<{ number: string; issue: number; index: number; total: number; product: string; variant: string; weightGrams: number }>
+  pending: Array<{ number: string; issue: number; index: number; total: number; product: string; variant: string }>
   pendingTotal: number
 }
 
@@ -197,6 +198,7 @@ const packingCartonOf = async (executor: Executor, state: PoState, carton: Carto
     index: carton.index,
     total: state.totals.total,
     number: state.row.number,
+    issue: state.row.issue,
     producer: state.producer.name,
     product: state.row.product,
     variant: state.row.variant,
@@ -461,7 +463,7 @@ const jakartaDayBounds = (now: Date): { start: Date; end: Date } => {
 
 export const stationOverview = async (ctx: AuthContext, now = new Date()): Promise<StationOverview> => {
   const { producerId, station } = requirePacker(ctx)
-  const columns = { number: productionJobs.number, index: cartons.index, product: purchaseOrders.product, variant: purchaseOrders.variant, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox, weightGrams: cartons.weightGrams }
+  const columns = { number: productionJobs.number, issue: productionJobs.issue, index: cartons.index, product: purchaseOrders.product, variant: purchaseOrders.variant, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox, weightGrams: cartons.weightGrams }
   const base = db()
     .select(columns)
     .from(cartons)
@@ -476,7 +478,7 @@ export const stationOverview = async (ctx: AuthContext, now = new Date()): Promi
     .innerJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
     .where(and(activeJobs(producerId), inArray(cartons.status, ['selesai', 'terkirim']), gte(cartons.closedAt, start), lt(cartons.closedAt, end)))
     .orderBy(desc(cartons.closedAt))
-  const shape = (row: (typeof pendingRows)[number]) => ({ number: row.number, index: row.index, total: row.perBox ? cartonTotals(row.qty, row.perBox).total : 0, product: row.product, variant: row.variant })
+  const shape = (row: (typeof pendingRows)[number]) => ({ number: row.number, issue: row.issue, index: row.index, total: row.perBox ? cartonTotals(row.qty, row.perBox).total : 0, product: row.product, variant: row.variant })
   return {
     station,
     doneToday: doneRows.map(row => ({ ...shape(row), weightGrams: row.weightGrams ?? 0 })),

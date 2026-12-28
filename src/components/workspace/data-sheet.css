@@ -230,3 +230,10 @@ html body :is(.picking-expand-dialog) .picking-sheet table.is-resizable col{widt
 :is([data-theme=dark],[data-theme=contrast]) :is(.fi-btn.is-active,.fi-chip){color:#9cc8f2;background:#14304f;border-color:#5b9bd8}
 :is([data-theme=dark],[data-theme=contrast]) .fi-chip:hover{background:#1b3d63}
 :is([data-theme=dark],[data-theme=contrast]) .fi-chip.is-all{color:var(--foreground);background:var(--card)}
+@media screen{.page-fill{min-height:calc(100dvh - 72px - var(--section-gap) - 32px);flex-direction:column;display:flex}}
+.page-fill>*{flex-shrink:0}
+.page-fill>.sa-table.is-fill{flex:1 0 auto;flex-direction:column;display:flex}
+.is-fill>.sheet-table{flex:1 0 auto;flex-direction:column;display:flex}
+.is-fill>.sheet-table>.picking-sheets{flex:1 0 auto;flex-direction:column;display:flex!important}
+.is-fill>.sheet-table>.picking-sheets>.picking-sheet{flex:1 0 auto;height:auto!important;display:flex}
+.sa-table.is-fill .picking-grid-scroll{flex:1 0 0px!important;height:auto!important;min-height:494px!important;max-height:none!important;overflow:auto!important}

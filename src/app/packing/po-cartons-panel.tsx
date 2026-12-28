@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import type { PackingCarton, PoCartonRow } from '@/server/services/packing-service'
 
 const statusText = (status: PoCartonRow['status'], done: boolean, active: boolean): string => {
@@ -37,6 +38,7 @@ export function PoCartonsPanel({ carton, scanned }: { carton: PackingCarton; sca
         <span>
           List kardus PO saat ini
           <small>{carton.number}</small>
+          <IssueTag issue={carton.issue} />
         </span>
         <b>{`${finished} / ${carton.total} selesai`}</b>
       </h3>

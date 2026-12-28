@@ -7,9 +7,19 @@ import { errorMessageOf } from '@/lib/api-client'
 import { decideRequest } from '@/lib/reprint-decision'
 import { formatDateTime } from '@/lib/format'
 
-type ReprintRequestListProps = { items: ReprintView[]; title: string; superadmin: boolean; printBusy?: boolean; onPrint?: (item: ReprintView) => void; onDecided: () => void; onSessionLost: () => void }
+type ReprintRequestListProps = { items: ReprintView[]; title?: string; superadmin: boolean; printBusy?: boolean; onPrint?: (item: ReprintView) => void; onOpen?: (poId: string) => void; onDecided: () => void; onSessionLost: () => void }
 
-export function ReprintRequestList({ items, title, superadmin, printBusy = false, onPrint, onDecided, onSessionLost }: ReprintRequestListProps) {
+function RequestLabel({ item, onOpen }: Pick<ReprintRequestListProps, 'onOpen'> & { item: ReprintView }) {
+  const { poId } = item
+  if (!onOpen || !poId || item.kind === 'sj') return item.label
+  return (
+    <button type="button" className="po-open" onClick={() => onOpen(poId)}>
+      {item.label}
+    </button>
+  )
+}
+
+export function ReprintRequestList({ items, title, superadmin, printBusy = false, onPrint, onOpen, onDecided, onSessionLost }: ReprintRequestListProps) {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -27,10 +37,12 @@ export function ReprintRequestList({ items, title, superadmin, printBusy = false
 
   return (
     <section className="reprint-list">
-      <h3>
-        <RotateCcw size={18} aria-hidden="true" />
-        {title}
-      </h3>
+      {title && (
+        <h3>
+          <RotateCcw size={18} aria-hidden="true" />
+          {title}
+        </h3>
+      )}
       {error && (
         <p role="alert" className="sa-error">
           {error}
@@ -51,7 +63,7 @@ export function ReprintRequestList({ items, title, superadmin, printBusy = false
             {items.map(item => (
               <tr key={item.id} className={item.status === 'disetujui' ? 'is-reprint-ok' : undefined}>
                 <th scope="row">
-                  {item.label}
+                  <RequestLabel item={item} onOpen={onOpen} />
                   {item.status === 'disetujui' && <small className="po-tag-reprint">Pengajuan diterima</small>}
                 </th>
                 <td>{item.reason}</td>

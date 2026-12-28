@@ -26,6 +26,7 @@ const overviewPosOf = (ctx: AuthContext, states: PoState[]): OverviewPo[] =>
       id: state.item.id,
       no: state.item.no,
       number: state.item.number,
+      issue: state.item.issue,
       deadline: state.item.deadline,
       product: state.item.product,
       variant: state.item.variant,

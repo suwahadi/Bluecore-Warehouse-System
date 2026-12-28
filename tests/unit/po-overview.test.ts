@@ -12,6 +12,7 @@ const po = (overrides: Partial<OverviewPo> = {}): OverviewPo => {
     id: `po-${serial}`,
     no: serial,
     number: `PO.${String(serial).padStart(3, '0')}/CNTG/FLEXO/2026`,
+    issue: 1,
     deadline: '2026-11-20',
     product: 'Probiomax',
     variant: '500 ml',
@@ -51,7 +52,7 @@ test('PO Tercetak Hari Ini menghitung cetak pertama atau ulang hari ini, angka c
   assert.equal(d.total, 3)
 })
 
-test('Sedang Diproduksi dan PO Baru mengikuti status yang tampil di filter halaman PO, PO terlambat tidak ikut', () => {
+test('Sedang Diproduksi menghitung juga PO yang lewat deadline, PO Baru tetap mengikuti status yang tampil', () => {
   const d = dashboardOf(
     [
       po({ internal: 'Berjalan', status: 'Sedang diproduksi' }),
@@ -63,8 +64,8 @@ test('Sedang Diproduksi dan PO Baru mengikuti status yang tampil di filter halam
     ],
     TODAY,
   )
-  assert.equal(d.producing, 2)
-  assert.equal(d.producingRows.length, 2)
+  assert.equal(d.producing, 3)
+  assert.equal(d.producingRows.length, 3)
   assert.equal(d.fresh, 1)
 })
 
@@ -116,4 +117,9 @@ test('PO pengajuan diterima tanpa deadline tetap tampil di Deadline Terdekat, PO
   assert.equal(d.deadlineRows[1]?.deadline, '2026-11-22')
   assert.equal(d.lateCount, 0)
   assert.equal(d.dueToday, 0)
+})
+
+test('nomor terbitan ikut ke tabel deadline, tabel produksi, dan catatan selisih', () => {
+  const d = dashboardOf([po({ issue: 3, internal: 'Berjalan', status: 'Sedang diproduksi', notes: ['Kardus 1: berat menyimpang'] })], TODAY)
+  assert.deepEqual([d.deadlineRows[0]?.issue, d.producingRows[0]?.issue, d.notes[0]?.issue], [3, 3, 3])
 })

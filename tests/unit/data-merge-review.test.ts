@@ -28,8 +28,18 @@ const review = (problems: string[]): MergeReviewData => ({
   },
 })
 
+const withDeleted = (deleted: string[]): MergeReviewData => {
+  const base = review([])
+  return { ...base, merge: { ...base.merge, deleted } }
+}
+
+const renderDeleted = (deleted: string[], includeDeleted: boolean): string =>
+  renderToStaticMarkup(
+    createElement(MergeReview, { review: withDeleted(deleted), replace: new Set<string>(), includeDeleted, busy: false, onIncludeDeleted: () => undefined, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }),
+  )
+
 const render = (problems: string[]): string =>
-  renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), busy: false, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
+  renderToStaticMarkup(createElement(MergeReview, { review: review(problems), replace: new Set<string>(), includeDeleted: false, busy: false, onIncludeDeleted: () => undefined, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
 
 test('layar gabung menampilkan banner Perubahan Belum Bisa Disimpan paling atas', () => {
   const markup = render([CASE_PROBLEM])
@@ -53,7 +63,16 @@ test('pilihan Ganti per PO menghasilkan himpunan baru tanpa mengubah yang lama, 
 })
 
 test('baris layar gabung menandai Ganti untuk PO yang dipilih', () => {
-  const markup = renderToStaticMarkup(createElement(MergeReview, { review: review([]), replace: new Set(['k1']), busy: false, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
+  const markup = renderToStaticMarkup(createElement(MergeReview, { review: review([]), replace: new Set(['k1']), includeDeleted: false, busy: false, onIncludeDeleted: () => undefined, onReplace: () => undefined, onChoose: () => undefined, onCancel: () => undefined, onContinue: () => undefined }))
   assert.match(markup, /<input type="radio" name="m-0" checked=""\/> Ganti/)
 })
 
+
+test('PO yang pernah dihapus ditanyakan, nomornya disebut, dan pilihan awalnya tidak ditambah', () => {
+  const markup = renderDeleted(['PO.0047/CNTG/FLEXO/2026', 'PO.0048/CNTG/FLEXO/2026'], false)
+  assert.match(markup, /2 PO pernah dihapus, tambahkan lagi\?/)
+  assert.ok(markup.includes('PO.0047/CNTG/FLEXO/2026, PO.0048/CNTG/FLEXO/2026'))
+  assert.match(markup, /<input type="checkbox"\/>/)
+  assert.match(renderDeleted(['PO.0047/CNTG/FLEXO/2026'], true), /<input type="checkbox" checked=""\/>/)
+  assert.doesNotMatch(renderDeleted([], false), /pernah dihapus/)
+})

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarDays, Pencil, Printer, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { IssueTag } from '@/components/workspace/issue-tag'
 import { preparationMessage, shortDate } from '@/domain/po/lots'
 import type { ReprintView } from '@/domain/po/reprint'
 import type { Role } from '@/domain/roles'
@@ -97,6 +98,7 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
       <DialogContent className="ds-dialog ob-dialog" showCloseButton={false} onInteractOutside={event => event.preventDefault()}>
         <DialogHeader className="ds-head">
           <DialogTitle>{detail?.number ?? 'PO'}</DialogTitle>
+          {detail && <IssueTag issue={detail.issue} />}
           <DialogDescription>{detail ? subtitleOf(detail) : 'Memuat PO…'}</DialogDescription>
           <DialogClose className="ds-close" aria-label="Tutup">
             <X size={20} />

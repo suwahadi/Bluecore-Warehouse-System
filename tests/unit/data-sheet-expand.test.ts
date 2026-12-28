@@ -18,7 +18,7 @@ const declarationsFor = (css: string, selector: string): string =>
 test('isi dialog Expand memakai pembungkus tabel yang sama dengan tampilan biasa', () => {
   const source = read('src/components/workspace/data-sheet.tsx')
   assert.match(source, /<DialogContent className="picking-expand-dialog"[^>]*>\s*<DialogTitle[^\n]*\n\s*<SheetFrame /)
-  assert.match(source, /<div className=\{`sa-table \$\{className\}`\}>\s*<div className="[^"]*\bsheet-table">\s*<div className="picking-sheets[^"]*">\s*<section className="picking-sheet\b/)
+  assert.match(source, /<div className=\{`sa-table \$\{className\}\$\{fill \? ' is-fill' : ''\}`\}>\s*<div className="[^"]*\bsheet-table">\s*<div className="picking-sheets[^"]*">\s*<section className="picking-sheet\b/)
 })
 
 test('dialog Expand: tiap pembungkus menyusut ke tinggi dialog sehingga tabel menggulir di dalamnya', () => {

@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Columns3 } from 'lucide-react'
 import { sameKeys } from './data-sheet-logic'
+import { useDismiss } from './use-dismiss'
 
 type ColumnMenuProps = {
   columns: Array<{ key: string; label: string }>
@@ -16,18 +17,11 @@ export function ColumnMenu({ columns, hidden, defaults, onChange }: ColumnMenuPr
   const root = useRef<HTMLDivElement>(null)
   const shown = columns.length - hidden.length
 
-  useEffect(() => {
-    if (!open) return
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', close)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', close)
-    }
-  }, [open])
+  useDismiss(
+    open,
+    root,
+    useCallback(() => setOpen(false), []),
+  )
 
   return (
     <div className="po-columns" ref={root}>

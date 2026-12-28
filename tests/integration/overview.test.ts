@@ -60,7 +60,7 @@ test('Sedang Diproduksi berisi PO dengan label batch tanpa label kardus', async 
   await printBatchLabels(admin, po2.id, { size: 'besar' }, meta, PACKING_NOW)
   const dashboard = await adminDashboard(admin, PACKING_NOW)
   assert.equal(dashboard.producing, 1)
-  assert.deepEqual(dashboard.producingRows[0], { id: po2.id, number: 'PO.002/CNTG/FLEXO/2026', product: 'Maxicure', variant: '500 ml', batchOn: '2026-11-18', batchBy: 'Admin Cantiga', reprintOk: false })
+  assert.deepEqual(dashboard.producingRows[0], { id: po2.id, number: 'PO.002/CNTG/FLEXO/2026', issue: 1, product: 'Maxicure', variant: '500 ml', batchOn: '2026-11-18', batchBy: 'Admin Cantiga', reprintOk: false })
 })
 
 test('Admin produsen lain tidak melihat PO Cantiga; Superadmin dan Staf ditolak', async () => {

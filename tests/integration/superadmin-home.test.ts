@@ -23,6 +23,7 @@ const evidenceRoot = (): string => {
 
 test('Beranda Superadmin: kartu produsen aktif dengan PO, akun, produk, pcs, dan kardus', async () => {
   const { admin, superadminCtx, po2 } = await shippingSetup()
+  const planned = (await listPurchaseOrders(admin, PACKING_NOW)).reduce((sum, item) => sum + item.cartons.total, 0)
   const sheet = await printShipment(admin, { poIds: [po2.id], note: null }, meta, PACKING_NOW)
   const cartonIds = (await shipmentDetail(admin, sheet.shipment.id)).pos[0]?.cartons.map(carton => carton.id) ?? []
   try {
@@ -32,7 +33,6 @@ test('Beranda Superadmin: kartu produsen aktif dengan PO, akun, produk, pcs, dan
   }
   await createProducer('BINA', 'Bina')
   await createProducer('TBBS', 'Tiga Berkah', 'inactive')
-  const planned = (await listPurchaseOrders(admin, PACKING_NOW)).reduce((sum, item) => sum + item.cartons.total, 0)
   const cards = await superadminHome(superadminCtx)
   assert.deepEqual(
     cards.map(card => [card.name, card.poCount, card.admins, card.staff, card.products, card.ordered, card.cartonsDone, card.cartonsTotal, card.cartonsShipped, card.lastPacked]),

@@ -415,6 +415,7 @@ const packingCarton = z.strictObject({
   index: z.int(),
   total: z.int(),
   number: z.string(),
+  issue: z.int(),
   producer: z.string(),
   product: z.string(),
   variant: z.string(),
@@ -431,7 +432,7 @@ const packingCarton = z.strictObject({
 
 export const packingOpened = z.strictObject({ openId: z.string(), carton: packingCarton })
 
-const stationRow = { number: z.string(), index: z.int(), total: z.int(), product: z.string(), variant: z.string() }
+const stationRow = { number: z.string(), issue: z.int(), index: z.int(), total: z.int(), product: z.string(), variant: z.string() }
 
 export const packingStation = z.strictObject({
   station: z.string(),

@@ -1,4 +1,4 @@
-@media (max-width:1279px){.sj-two,.po-layout,.ob-tables,.ob-r27-tables,.ob-r27-soon{grid-template-columns:1fr!important}}
+@media (max-width:1279px){.sj-two,.ob-tables,.ob-r27-tables,.ob-r27-soon{grid-template-columns:1fr!important}}
 .ob-bento{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 24px;display:grid}
 .ob-tile{border:1px solid var(--border,#d1d3d5);background:var(--card,#fff);border-radius:12px;flex-direction:column;gap:8px;min-height:160px;padding:24px;display:flex}
 .ob-tile h2{color:var(--muted-foreground,#5e656b);margin:0;font-size:16px;font-weight:600}

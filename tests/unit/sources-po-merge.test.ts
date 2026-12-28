@@ -200,7 +200,7 @@ const review = {
 }
 
 test('konfirmasi: fakta, perbedaan, dan catatan PO yang diganti', () => {
-  const result = mergeConfirmation(review, new Set(['k1']))
+  const result = mergeConfirmation(review, new Set(['k1']), false)
   assert.deepEqual(result.facts, [
     ['Sumber', 'MASTER PO.xlsm'],
     ['PO baru ditambahkan', '1'],
@@ -220,15 +220,15 @@ test('konfirmasi menghitung PO yang pernah dihapus hanya bila dipilih', () => {
   const empty = { ...review, totals: { added: 0, changed: 0, removed: 0 }, added: [] }
   const result = mergeConfirmation(empty, new Set(), true)
   assert.deepEqual([result.facts[1], result.diff.totals.added, result.diff.added.map(row => row.label), result.problems], [['PO baru ditambahkan', '1'], 1, ['PO.009/CNTG/FLEXO/2026'], []])
-  assert.deepEqual(mergeConfirmation(review, new Set()).facts[1], ['PO baru ditambahkan', '1'])
+  assert.deepEqual(mergeConfirmation(review, new Set(), false).facts[1], ['PO baru ditambahkan', '1'])
 })
 
 test('konfirmasi tanpa PO baru dan tanpa Ganti memunculkan masalah', () => {
-  assert.deepEqual(mergeConfirmation({ ...review, totals: { added: 0, changed: 0, removed: 0 }, added: [] }, new Set()).problems, ['Tidak ada PO baru atau perubahan yang dipilih.'])
+  assert.deepEqual(mergeConfirmation({ ...review, totals: { added: 0, changed: 0, removed: 0 }, added: [] }, new Set(), false).problems, ['Tidak ada PO baru atau perubahan yang dipilih.'])
 })
 
 test('PO terkunci tidak terhitung Ganti walau ada di pilihan', () => {
-  assert.deepEqual(mergeConfirmation(review, new Set(['k2'])).facts[3], ['Berbeda: diganti / diabaikan', '0 / 2'])
+  assert.deepEqual(mergeConfirmation(review, new Set(['k2']), false).facts[3], ['Berbeda: diganti / diabaikan', '0 / 2'])
 })
 
 test('audit gabung menghitung semua PO yang diganti tetapi hanya mencatat 500 nomor pertama', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apiUpload, errorMessageOf } from '@/lib/api-client'
+import { apiDownload, apiUpload, errorMessageOf } from '@/lib/api-client'
 
 test('pesan galat memakai pesan isian pertama bila ada', () => {
   const result = { ok: false, status: 400, data: { error: { code: 'VALIDATION_FAILED', message: 'Isian belum valid.', fields: { username: 'Username 3 sampai 32 karakter.' } } } }
@@ -41,6 +41,38 @@ test('unggah file saat jaringan putus mengembalikan status 0', async () => {
   }
   try {
     assert.deepEqual(await apiUpload('/api/v1/data-sources/po/imports', new File(['isi'], 'a.xlsx')), { ok: false, status: 0, data: null })
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('unduhan mengembalikan isi berkas dan nama dari server', async () => {
+  const original = globalThis.fetch
+  const seen: Array<{ url: string; init: RequestInit | undefined }> = []
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), init })
+    return new Response('isi berkas', { status: 200, headers: { 'content-disposition': 'attachment; filename="Master PO - 2026-12-28 10.15.xlsx"' } })
+  }
+  try {
+    const result = await apiDownload('/api/v1/purchase-orders/export', { ids: null })
+    assert.ok(result.ok)
+    assert.deepEqual([result.file.name, await result.file.blob.text()], ['Master PO - 2026-12-28 10.15.xlsx', 'isi berkas'])
+    assert.deepEqual([seen[0]?.init?.method, seen[0]?.init?.body], ['POST', '{"ids":null}'])
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('unduhan yang ditolak membawa pesan server, jaringan putus memakai status 0', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: 'Tidak ada PO yang bisa diekspor.' } }), { status: 400 })
+  try {
+    const refused = await apiDownload('/api/v1/purchase-orders/export', { ids: [] })
+    assert.deepEqual([refused.ok, refused.status, errorMessageOf(refused)], [false, 400, 'Tidak ada PO yang bisa diekspor.'])
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    assert.deepEqual(await apiDownload('/api/v1/purchase-orders/export', { ids: [] }), { ok: false, status: 0, data: null })
   } finally {
     globalThis.fetch = original
   }

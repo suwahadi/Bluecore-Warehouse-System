@@ -1,5 +1,6 @@
 import type { SheetSort } from '@/components/workspace/data-sheet-logic'
 import type { PoListItem } from '@/server/services/po-service'
+import type { StoredPo } from '@/server/services/stored-po-service'
 
 export type PoFilters = { producerId: string; deadline: string; status: string }
 
@@ -29,6 +30,8 @@ export const poTotals = (items: PoListItem[]): string => {
 }
 
 export const poSearchText = (item: PoListItem): string => `${item.number} ${item.product} ${item.variant} ${item.code ?? ''} ${item.ean13 ?? ''} ${item.producer.name}`
+
+export const storedSearchText = (row: StoredPo): string => [row.number, row.product, row.variant, row.producer.name, ...row.shipments].join(' ')
 
 const chipDate = (deadline: string): string => new Date(`${deadline}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 

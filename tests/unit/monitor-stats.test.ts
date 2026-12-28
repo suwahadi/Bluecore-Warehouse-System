@@ -12,6 +12,7 @@ const po = (overrides: Partial<OverviewPo> = {}): OverviewPo => {
     id: `po-${serial}`,
     no: serial,
     number: `PO.${String(serial).padStart(3, '0')}/CNTG/FLEXO/2026`,
+    issue: 1,
     deadline: '2026-11-20',
     product: 'Probiomax',
     variant: '500 ml',

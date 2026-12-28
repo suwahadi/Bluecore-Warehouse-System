@@ -12,9 +12,9 @@ const noop = (): void => undefined
 
 const DATA: DashboardData = { total: 12, lateCount: 2, dueToday: 1, printedToday: 4, printedEver: 3, producing: 5, fresh: 6, deadlineRows: [], producingRows: [], notes: [] }
 
-const LATE_ROW: DeadlineRow = { id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', deadline: '2026-11-20', product: 'Probiomax', variant: '500 ml', status: 'Terlambat', late: true, reprintOk: true }
+const LATE_ROW: DeadlineRow = { id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', issue: 2, deadline: '2026-11-20', product: 'Probiomax', variant: '500 ml', status: 'Terlambat', late: true, reprintOk: true }
 
-const PRODUCING_ROW: ProducingRow = { id: 'po-3', number: 'PO.003/CNTG/FLEXO/2026', product: 'Maxicure', variant: '500 ml', batchOn: '2026-11-18', batchBy: 'Admin Uji', reprintOk: false }
+const PRODUCING_ROW: ProducingRow = { id: 'po-3', number: 'PO.003/CNTG/FLEXO/2026', issue: 2, product: 'Maxicure', variant: '500 ml', batchOn: '2026-11-18', batchBy: 'Admin Uji', reprintOk: false }
 
 const render = (element: Parameters<typeof renderToStaticMarkup>[0]): string => renderToStaticMarkup(element)
 
@@ -73,9 +73,15 @@ test('Sedang Diproduksi: tanggal, pencetak, dan tombol Buka', () => {
 })
 
 test('catatan packing diakhiri titik', () => {
-  const markup = render(createElement(PackingNotes, { notes: [{ id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', text: 'Hold barang 2 pcs BN X: penyok. Dilaporkan Staf' }], onOpen: noop }))
+  const markup = render(createElement(PackingNotes, { notes: [{ id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', issue: 2, text: 'Hold barang 2 pcs BN X: penyok. Dilaporkan Staf' }], onOpen: noop }))
   assert.ok(markup.includes('aria-label="Selisih PO.001/CNTG/FLEXO/2026"'))
   assert.ok(markup.includes(' Hold barang 2 pcs BN X: penyok. Dilaporkan Staf.</p>'))
+})
+
+test('tabel dan catatan Dashboard menandai terbitan ke-2', () => {
+  const notes = [{ id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', issue: 2, text: 'Kardus 1: berat menyimpang' }]
+  for (const element of [createElement(DeadlinePanel, { rows: [LATE_ROW], flash: false, onOpen: noop }), createElement(ProducingPanel, { count: 1, rows: [PRODUCING_ROW], onOpen: noop }), createElement(PackingNotes, { notes, onOpen: noop })])
+    assert.ok(render(element).includes('Terbitan ke-2'))
 })
 
 test('Alur kerja lima langkah verbatim', () => {

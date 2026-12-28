@@ -32,7 +32,7 @@ export type SheetColumn<T> = {
   cellClass?: (row: T) => string | undefined
 }
 
-type DataSheetProps<T> = {
+export type DataSheetProps<T> = {
   title: string
   icon: LucideIcon
   unit: string
@@ -52,6 +52,10 @@ type DataSheetProps<T> = {
   chips?: ReactNode
   pinFirst?: (row: T) => boolean
   rowClass?: (row: T) => string | undefined
+  headerActions?: (visible: T[]) => ReactNode
+  initialQuery?: string
+  searchNote?: (query: string) => ReactNode
+  fill?: boolean
 }
 
 export function DataSheet<T>(props: DataSheetProps<T>) {
@@ -63,7 +67,7 @@ export function DataSheet<T>(props: DataSheetProps<T>) {
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent className="picking-expand-dialog" aria-describedby={undefined}>
           <DialogTitle className="sr-only">{`${props.title} · semua data`}</DialogTitle>
-          <SheetFrame {...props} widthKey={props.widthKey ? `${props.widthKey}-besar` : undefined} />
+          <SheetFrame {...props} headerActions={undefined} fill={false} widthKey={props.widthKey ? `${props.widthKey}-besar` : undefined} />
         </DialogContent>
       </Dialog>
     </>
@@ -89,9 +93,13 @@ function SheetFrame<T>({
   chips,
   pinFirst,
   rowClass,
+  headerActions,
+  initialQuery = '',
+  searchNote,
+  fill = false,
   onExpand,
 }: DataSheetProps<T> & { onExpand?: () => void }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [sort, setSort] = useState<SheetSort>(initialSort)
   const [widths, setWidths] = useState(() => columns.map(column => column.width))
   const [minimums, setMinimums] = useState<number[]>([])
@@ -128,7 +136,8 @@ function SheetFrame<T>({
     shownWidths.forEach((width, index) => colRefs.current[index]?.style.setProperty('--col-w', `${width}px`))
   }, [shownWidths])
 
-  const needle = query.trim().toLowerCase()
+  const searched = query.trim()
+  const needle = searched.toLowerCase()
   const filtered = useMemo(() => rows.filter(row => (filter ? filter(row) : true)), [rows, filter])
   const visible = useMemo(() => {
     const matching = needle && searchText ? filtered.filter(row => searchText(row).toLowerCase().includes(needle)) : filtered
@@ -162,7 +171,7 @@ function SheetFrame<T>({
   }
 
   return (
-    <div className={`sa-table ${className}`}>
+    <div className={`sa-table ${className}${fill ? ' is-fill' : ''}`}>
       <div className="stock-order-database resi-db sheet-table">
         <div className="picking-sheets resi-db-sheets">
           <section className="picking-sheet resi-sheet" aria-label={title}>
@@ -171,12 +180,15 @@ function SheetFrame<T>({
                 <Icon size={18} aria-hidden="true" />
                 {title} <span className="resi-db-count">{`${filtered.length} ${unit}`}</span>
               </h2>
-              {onExpand && (
+              {(headerActions || onExpand) && (
                 <div className="picking-head-actions">
-                  <button type="button" className="picking-expand" aria-haspopup="dialog" title={`Tampilkan semua ${title}`} onClick={onExpand}>
-                    <Maximize2 size={16} aria-hidden="true" />
-                    <span>Expand</span>
-                  </button>
+                  {headerActions?.(visible)}
+                  {onExpand && (
+                    <button type="button" className="picking-expand" aria-haspopup="dialog" title={`Tampilkan semua ${title}`} onClick={onExpand}>
+                      <Maximize2 size={16} aria-hidden="true" />
+                      <span>Expand</span>
+                    </button>
+                  )}
                 </div>
               )}
             </header>
@@ -193,6 +205,7 @@ function SheetFrame<T>({
               </div>
             )}
             {chips}
+            {searched && searchNote?.(searched)}
             <div className="picking-grid-scroll is-scrollable" tabIndex={0} role="region" aria-label={`${title}, gulir untuk melihat semua kolom dan baris`}>
               <table className="is-resizable" ref={tableRef}>
                 <colgroup>

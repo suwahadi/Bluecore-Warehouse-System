@@ -14,8 +14,8 @@ const READY: ReadyView = {
       key: '2026-11-17',
       label: 'Batch 1 · 17 Nov 2026',
       pos: [
-        { id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', product: 'Probiomax', variant: '500 ml', cartons: 2 },
-        { id: 'po-2', number: 'PO.002/CNTG/FLEXO/2026', product: 'Maxicure', variant: '500 ml', cartons: 5 },
+        { id: 'po-1', number: 'PO.001/CNTG/FLEXO/2026', issue: 1, product: 'Probiomax', variant: '500 ml', cartons: 2 },
+        { id: 'po-2', number: 'PO.002/CNTG/FLEXO/2026', issue: 2, product: 'Maxicure', variant: '500 ml', cartons: 5 },
       ],
     },
   ],

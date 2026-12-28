@@ -5,7 +5,9 @@ import { config } from '@/server/config'
 import { currentSession, guardedMetadata } from '@/server/page-session'
 import type { AuthContext } from '@/server/sessions'
 import { listPurchaseOrders, purchaseOrderFormOptions } from '@/server/services/po-service'
-import { pendingReprints } from '@/server/services/reprint-service'
+import { ownReprints, pendingReprints } from '@/server/services/reprint-service'
+import { storedPurchaseOrders } from '@/server/services/stored-po-service'
+import { storedSearchText } from './po-filters'
 import { PoView } from './po-view'
 import '../data/data.css'
 import './po.css'
@@ -23,10 +25,11 @@ export default async function PoPage({ searchParams }: { searchParams: Promise<{
   if (!canOpen(session)) notFound()
   const params = await searchParams
   const canManage = session.permissions.includes('purchase.manage')
-  const [items, options, requests] = await Promise.all([
+  const [items, options, requests, stored] = await Promise.all([
     listPurchaseOrders(session),
     canManage ? purchaseOrderFormOptions(session) : Promise.resolve(null),
-    session.permissions.includes('reprint.decide') ? pendingReprints(session) : Promise.resolve([]),
+    session.permissions.includes('reprint.decide') ? pendingReprints(session) : session.role === 'admin' ? ownReprints(session) : Promise.resolve([]),
+    storedPurchaseOrders(session),
   ])
   const title = session.role === 'superadmin' ? 'Master PO' : 'PO'
   return (
@@ -43,6 +46,7 @@ export default async function PoPage({ searchParams }: { searchParams: Promise<{
         openCreate={single(params.buat) === '1'}
         initialOpenId={single(params.buka)}
         requests={requests}
+        stored={{ texts: stored.map(storedSearchText), finished: stored.filter(row => row.kind === 'selesai').length }}
         tomJerry={config().labelBatchTomJerry}
       />
     </WorkspaceShell>

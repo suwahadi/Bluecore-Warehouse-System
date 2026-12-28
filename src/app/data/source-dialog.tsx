@@ -1,42 +1,26 @@
 'use client'
 
-import { useCallback, useRef, useState, type ChangeEvent } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, FileUp, History, ShieldCheck, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/workspace/toast'
-import { mergeConfirmation } from '@/domain/sources/po-merge'
-import { uploadSizeProblem } from '@/domain/sources/upload'
 import type { DiffRow } from '@/domain/sources/versions'
-import { apiGet, apiSend, apiUpload, errorMessageOf } from '@/lib/api-client'
+import { apiGet, apiSend, errorMessageOf } from '@/lib/api-client'
 import { formatDateTime } from '@/lib/format'
-import type { HistoryEntry, ImportReview, RestorePreview, SourceSummary, VersionView } from '@/server/services/data-source-service'
+import type { HistoryEntry, RestorePreview, SourceSummary, VersionView } from '@/server/services/data-source-service'
 import { confirmAndSave } from '@/lib/confirm-save'
+import { useImportFlow } from './import-flow'
 import { ConfirmForm, ReviewDiffs } from './import-review'
-import { chosenKeys, MergeReview, tabsText, withChoice, type MergeReviewData } from './merge-review'
 
 type SourceDialogProps = { source: SourceSummary; versions: VersionView[]; history: HistoryEntry[]; onClose: () => void }
 
 type View =
   | { kind: 'manage' }
-  | { kind: 'review'; review: ImportReview }
-  | { kind: 'merge'; review: MergeReviewData; replace: ReadonlySet<string> }
-  | { kind: 'confirm'; review: MergeReviewData; replace: ReadonlySet<string> }
   | { kind: 'rows'; version: VersionView; rows: DiffRow[] }
   | { kind: 'restore'; version: VersionView; preview: RestorePreview }
 
 const ORIGIN_LABEL = { impor: 'Impor file', aplikasi: 'Diubah di aplikasi', pulihkan: 'Pulihkan versi' } as const
-
-const IMPORT_SAVE_LABEL = 'Setujui Perubahan'
-
-const reviewFacts = (review: ImportReview): Array<[string, string]> => {
-  const read: Array<[string, string]> = [
-    ['Sumber', review.label],
-    ['Baris terbaca', String(review.rowCount)],
-  ]
-  if (!review.tabs) return [...read, ['Dibanding versi sekarang', review.summary]]
-  return [...read, ['Tab dibaca', tabsText(review.tabs)], ...(review.tabs.skipped.length > 0 ? [['Tab dilewati', review.tabs.skipped.join(', ')] as [string, string]] : [])]
-}
 
 export function SourceDialog({ source, versions, history, onClose }: SourceDialogProps) {
   const router = useRouter()
@@ -48,32 +32,16 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
   const [password, setPassword] = useState('')
   const base = `/api/v1/data-sources/${source.source}`
 
+  const applied = (version: number) => {
+    notify(`${source.name} versi ${version} dipakai.`)
+    onClose()
+    router.refresh()
+  }
+
+  const flow = useImportFlow({ source: source.source, onDone: done => applied(done.version) })
+
   const back = () => {
     setView({ kind: 'manage' })
-    setError('')
-    setPassword('')
-  }
-
-  const pickFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file || busy) return
-    const sizeProblem = uploadSizeProblem(file.size)
-    if (sizeProblem) return setError(sizeProblem)
-    setBusy(true)
-    setError('')
-    const result = await apiUpload(`${base}/imports`, file)
-    setBusy(false)
-    if (result.status === 401) return router.replace('/login')
-    if (!result.ok) return setError(errorMessageOf(result))
-    const review: ImportReview = result.data.review
-    setView(review.merge ? { kind: 'merge', review: { ...review, merge: review.merge }, replace: new Set() } : { kind: 'review', review })
-  }
-
-  const chooseConflict = useCallback((key: string, replaced: boolean) => setView(current => (current.kind === 'merge' ? { ...current, replace: withChoice(current.replace, key, replaced) } : current)), [])
-
-  const toMerge = (review: MergeReviewData, replace: ReadonlySet<string>) => {
-    setView({ kind: 'merge', review, replace })
     setError('')
     setPassword('')
   }
@@ -98,10 +66,10 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     setView({ kind: 'restore', version, preview: result.data.preview })
   }
 
-  const save = async (path: string, note: string, replace?: string[]) => {
+  const save = async (path: string, note: string) => {
     setBusy(true)
     setError('')
-    const result = await confirmAndSave(apiSend, password, path, { note: note.trim() || null, ...(replace ? { replace } : {}) })
+    const result = await confirmAndSave(apiSend, password, path, { note: note.trim() || null })
     setBusy(false)
     if (result.kind === 'session-lost') return router.replace('/login')
     if (result.kind === 'failed') {
@@ -109,12 +77,8 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
       if (result.clearPassword) setPassword('')
       return
     }
-    notify(`${source.name} versi ${result.data.source.active.n} dipakai.`)
-    onClose()
-    router.refresh()
+    applied(result.data.source.active.n)
   }
-
-  const confirmation = view.kind === 'confirm' ? mergeConfirmation(view.review, view.replace) : null
 
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
@@ -129,7 +93,8 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
           </DialogClose>
         </DialogHeader>
         <div className="ds-body">
-          {view.kind === 'manage' && (
+          {flow.panel}
+          {!flow.panel && view.kind === 'manage' && (
             <>
               <section>
                 <h3>
@@ -137,17 +102,27 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
                   Impor file
                 </h3>
                 <div className="ds-buttons">
-                  <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
+                  <button type="button" disabled={flow.busy} onClick={() => fileInput.current?.click()}>
                     <FileUp size={16} aria-hidden="true" />
-                    {busy ? 'Membaca file…' : 'Pilih file'}
+                    {flow.busy ? 'Membaca file…' : 'Pilih file'}
                   </button>
                   <span className="ds-hint">.xlsx, .xlsm, atau .csv, paling besar 80 MB</span>
                 </div>
-                <input ref={fileInput} hidden aria-label={`File ${source.name}`} accept=".xlsx,.xlsm,.csv" type="file" onChange={pickFile} />
+                <input
+                  ref={fileInput}
+                  hidden
+                  aria-label={`File ${source.name}`}
+                  accept=".xlsx,.xlsm,.csv"
+                  type="file"
+                  onChange={event => {
+                    flow.readFiles(event.target.files)
+                    event.target.value = ''
+                  }}
+                />
                 {source.source === 'po' && <p className="ds-hint">Master PO berisi harga. Kolom harga tidak dibaca dan tidak disimpan.</p>}
-                {error && (
+                {(flow.error || error) && (
                   <p role="alert" className="op-error-text">
-                    {error}
+                    {flow.error || error}
                   </p>
                 )}
               </section>
@@ -228,43 +203,6 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
                 )}
               </section>
             </>
-          )}
-          {view.kind === 'merge' && (
-            <MergeReview review={view.review} replace={view.replace} busy={busy} onReplace={replace => setView({ ...view, replace })} onChoose={chooseConflict} onCancel={back} onContinue={() => setView({ kind: 'confirm', review: view.review, replace: view.replace })} />
-          )}
-          {view.kind === 'confirm' && confirmation && (
-            <ConfirmForm
-              title="Periksa impor"
-              facts={confirmation.facts}
-              problems={confirmation.problems}
-              warnings={confirmation.warnings}
-              busy={busy}
-              error={error}
-              password={password}
-              onPassword={setPassword}
-              onCancel={() => toMerge(view.review, view.replace)}
-              onSave={note => save(`${base}/imports/${view.review.id}/apply`, note, chosenKeys(view.review.merge, view.replace))}
-              saveLabel={IMPORT_SAVE_LABEL}
-            >
-              <ReviewDiffs diff={confirmation.diff} />
-            </ConfirmForm>
-          )}
-          {view.kind === 'review' && (
-            <ConfirmForm
-              title="Periksa impor"
-              facts={reviewFacts(view.review)}
-              problems={view.review.problems}
-              warnings={view.review.warnings}
-              busy={busy}
-              error={error}
-              password={password}
-              onPassword={setPassword}
-              onCancel={back}
-              onSave={note => save(`${base}/imports/${view.review.id}/apply`, note)}
-              saveLabel={IMPORT_SAVE_LABEL}
-            >
-              {!view.review.tabs && <ReviewDiffs diff={view.review} />}
-            </ConfirmForm>
           )}
           {view.kind === 'restore' && (
             <ConfirmForm
