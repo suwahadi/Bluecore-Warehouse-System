@@ -27,6 +27,7 @@ function CartonCount({ row }: { row: ShipmentRow }) {
     <>
       {count(shown)}
       <small>{`dari ${count(row.cartons.printed)}`}</small>
+      {row.cartons.withdrawn > 0 && <small>{`${count(row.cartons.withdrawn)} ditarik, PO di-reject`}</small>}
     </>
   )
 }

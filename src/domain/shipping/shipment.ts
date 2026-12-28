@@ -1,8 +1,18 @@
+import type { CartonStatusKey } from '../packing/next-carton'
+
 export type ShipmentStatus = 'siap_jalan' | 'terkirim' | 'batal'
 
 export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = { siap_jalan: 'Siap jalan', terkirim: 'Terkirim', batal: 'Dibatalkan' }
 
-export type ShipmentCartonState = 'dicetak' | 'diterima' | 'tidak_ikut'
+export type StoredCartonState = 'dicetak' | 'diterima' | 'tidak_ikut'
+
+export type ShipmentCartonState = StoredCartonState | 'ditarik'
+
+export const ALL_WITHDRAWN = 'Semua kardus di surat jalan ini ditarik karena PO-nya di-reject. Batalkan surat jalannya.'
+
+export const WITHDRAWN_DETAIL = 'Ditarik, PO di-reject'
+
+export const shownCartonState = (shipment: ShipmentStatus, state: StoredCartonState, carton: CartonStatusKey): ShipmentCartonState => (shipment !== 'batal' && state === 'dicetak' && carton === 'ditarik' ? 'ditarik' : state)
 
 export type ShipmentFile = { id: string; name: string; size: number; at: string; current: boolean }
 
@@ -13,7 +23,7 @@ export type ShipmentRow = {
   status: ShipmentStatus
   batch: string | null
   poNumbers: string[]
-  cartons: { printed: number; delivered: number; open: number }
+  cartons: { printed: number; delivered: number; open: number; withdrawn: number }
   printed: { at: string; by: string; note: string | null }
   delivered: { at: string; by: string; note: string | null } | null
   cancelled: { at: string; by: string; reason: string } | null

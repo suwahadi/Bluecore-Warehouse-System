@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { ShipmentDetail, ShipmentRow } from '@/domain/shipping/shipment'
+import type { ShipmentCartonState, ShipmentDetail, ShipmentRow } from '@/domain/shipping/shipment'
 import { judgeSjDocument, listMatch, matchSjCartons, resolveSjNumber, SJ_BLURRY } from '@/domain/shipping/sj-match'
 import { readSjDocument, type SjDocument } from '@/domain/shipping/sj-text'
 
@@ -8,7 +8,7 @@ const NUMBER = 'SJ/CNTG/12-2026/008'
 const PO_A = 'PO.0028/CNTG/FLEXO/2026'
 const PO_B = 'PO.0031/CNTG/FLEXO/2026'
 
-const carton = (id: string, index: number, pcs: number, state: 'dicetak' | 'diterima' | 'tidak_ikut' = 'dicetak') => ({ id, index, code: `CNTG-26-00${id.startsWith('a') ? '28' : '31'}-${String(index).padStart(3, '0')}`, state, pcs })
+const carton = (id: string, index: number, pcs: number, state: ShipmentCartonState = 'dicetak') => ({ id, index, code: `CNTG-26-00${id.startsWith('a') ? '28' : '31'}-${String(index).padStart(3, '0')}`, state, pcs })
 
 const detail: ShipmentDetail = {
   id: 's1',
@@ -43,7 +43,7 @@ const row = (id: string, number: string, status: ShipmentRow['status']): Shipmen
   status,
   batch: null,
   poNumbers: [],
-  cartons: { printed: 1, delivered: 0, open: 1 },
+  cartons: { printed: 1, delivered: 0, open: 1, withdrawn: 0 },
   printed: { at: '2026-12-11T03:00:00.000Z', by: 'Admin', note: null },
   delivered: null,
   cancelled: null,
@@ -217,4 +217,23 @@ test('awalan PO yang terbaca P0O atau PO0 dan huruf O yang terbaca 0 (OCR PDF pr
     assert.deepEqual(judged.problems.filter(problem => problem.startsWith('Nomor PO') || problem.startsWith('PO ')), [], prefix)
     assert.deepEqual(matchSjCartons(detail, read).matched, ['b1', 'b2'], prefix)
   }
+})
+
+const withdrawnDetail = (states: ShipmentCartonState[]): ShipmentDetail => ({ ...detail, pos: [{ ...detail.pos[1]!, total: states.length, cartons: states.map((state, offset) => carton(`b${offset + 1}`, offset + 1, 12, state)) }] })
+
+test('kardus ditarik tidak menggagalkan dokumen dan tidak ikut cocok', () => {
+  const partly = withdrawnDetail(['dicetak', 'ditarik'])
+  const match = matchSjCartons(partly, doc([[PO_B, 1, 2], [PO_B, 2, 2]]))
+  assert.deepEqual([match.ok, match.matched, match.allWithdrawn, match.pos[0]?.rows[1]?.status, match.pos[0]?.rows[1]?.detail], [true, ['b1'], false, 'ditarik', 'Ditarik, PO di-reject'])
+  assert.deepEqual(statuses(listMatch(partly)), [[PO_B, ['Kardus 1/2 cocok 12 pcs', 'Kardus 2/2 ditarik Ditarik, PO di-reject'], []]])
+  assert.equal(listMatch(partly).ok, true)
+})
+
+test('kardus ditarik yang tidak tertulis di dokumen tidak disebut Belum ikut', () => {
+  assert.deepEqual(matchSjCartons(withdrawnDetail(['dicetak', 'ditarik']), doc([[PO_B, 1, 2]])).pos[0]?.missing, [])
+})
+
+test('semua kardus ditarik: tidak ada yang bisa divalidasi', () => {
+  const all = withdrawnDetail(['ditarik', 'ditarik'])
+  for (const match of [listMatch(all), matchSjCartons(all, doc([[PO_B, 1, 2], [PO_B, 2, 2]]))]) assert.deepEqual([match.ok, match.matched, match.allWithdrawn], [false, [], true])
 })

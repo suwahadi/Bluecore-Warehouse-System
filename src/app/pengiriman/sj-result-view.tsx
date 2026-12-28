@@ -1,10 +1,14 @@
-import { CircleCheck, CircleX, FileCheck2 } from 'lucide-react'
-import type { SjRowStatus } from '@/domain/shipping/sj-match'
+import { CircleCheck, CircleMinus, CircleX, FileCheck2 } from 'lucide-react'
+import { ALL_WITHDRAWN } from '@/domain/shipping/shipment'
+import type { SjRow, SjRowStatus } from '@/domain/shipping/sj-match'
 import { updateState, type SjResult } from './sj-result'
 
-const STATUS_LABEL: Record<SjRowStatus, string> = { cocok: 'Cocok', luar: 'Tidak di surat jalan ini', ganda: 'Ganda di dokumen', tak_terbaca: 'Tidak terbaca' }
+const STATUS_LABEL: Record<Exclude<SjRowStatus, 'ditarik'>, string> = { cocok: 'Cocok', luar: 'Tidak di surat jalan ini', ganda: 'Ganda di dokumen', tak_terbaca: 'Tidak terbaca' }
+
+const ROW_CLASS: Record<SjRowStatus, string> = { cocok: 'is-ok', ditarik: 'is-withdrawn', luar: 'is-bad', ganda: 'is-bad', tak_terbaca: 'is-bad' }
 
 const BLOCKED_HINT = {
+  withdrawn: ALL_WITHDRAWN,
   rows: 'Update nonaktif: perbaiki dulu baris bertanda ✕ di surat jalan, lalu upload ulang.',
   file: 'Upload foto atau PDF surat jalan bertanda tangan sebagai bukti, lalu Update.',
 } as const
@@ -44,6 +48,18 @@ function RejectBlock({ result }: { result: SjResult }) {
   )
 }
 
+const RowStatus = ({ row }: { row: SjRow }) =>
+  row.status === 'ditarik' ? (
+    <span>
+      <b>{row.detail}</b>
+    </span>
+  ) : (
+    <span>
+      <b>{STATUS_LABEL[row.status]}</b>
+      {` · ${row.detail}`}
+    </span>
+  )
+
 function CartonRows({ result }: { result: SjResult }) {
   if (!result.match) return null
   const { unknown, pos } = result.match
@@ -74,16 +90,13 @@ function CartonRows({ result }: { result: SjResult }) {
           {po.rows.length > 0 && (
             <ul>
               {po.rows.map(row => (
-                <li key={row.label} className={row.status === 'cocok' ? 'is-ok' : 'is-bad'}>
-                  <RowIcon ok={row.status === 'cocok'} />
+                <li key={row.label} className={ROW_CLASS[row.status]}>
+                  {row.status === 'ditarik' ? <CircleMinus size={18} aria-hidden="true" /> : <RowIcon ok={row.status === 'cocok'} />}
                   <span className="sj-row-name">
                     <strong>{row.label}</strong>
                     {row.code && <small>{row.code}</small>}
                   </span>
-                  <span>
-                    <b>{STATUS_LABEL[row.status]}</b>
-                    {` · ${row.detail}`}
-                  </span>
+                  <RowStatus row={row} />
                 </li>
               ))}
             </ul>
@@ -125,7 +138,7 @@ export function SjResultView({ result, busy, note, last, onNote, onCancel, onUpd
           {busy ? 'Menyimpan…' : `Update (${count} kardus)`}
         </button>
       </div>
-      {(state === 'rows' || state === 'file') && <p className="sj-block">{BLOCKED_HINT[state]}</p>}
+      {state !== 'ok' && state !== 'rejected' && <p className="sj-block">{BLOCKED_HINT[state]}</p>}
       <p className="sj-last">{last}</p>
     </>
   )

@@ -46,7 +46,7 @@ export const cancelShipment = async (
   if (target.status === 'batal') throw invalid(SHIPMENT_MISSING)
   const jobs = await shipmentJobs(db(), id)
   return db().transaction(async tx => {
-    await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
+    const scope = await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
     const [locked] = await tx.select().from(shipments).where(eq(shipments.id, id)).for('update')
     if (!locked || locked.status === 'batal') throw invalid(SHIPMENT_MISSING)
     if (locked.version !== input.version) throw new AppError('VERSION_CONFLICT')
@@ -65,16 +65,19 @@ export const cancelShipment = async (
       await recordAudit(tx, meta, { action: 'shipment.cancelled', outcome: 'success', ...actor, after: { number: locked.number, requestsClosed: requests.length } }, now)
       return { outcome: 'cancelled' as const, shipment: await shipmentRowOf(tx, id) }
     }
+    const closedJobs = new Set(scope.jobs.filter(job => !job.active).map(job => job.id))
     const received = links.filter(link => link.state === 'diterima').map(link => link.cartonId)
+    const withdrawn = links.filter(link => link.state === 'diterima' && closedJobs.has(link.jobId)).map(link => link.cartonId)
     if (received.length > 0) {
       await tx.update(cartons).set({ status: 'selesai' }).where(inArray(cartons.id, received))
+      if (withdrawn.length > 0) await tx.update(cartons).set({ status: 'ditarik' }).where(inArray(cartons.id, withdrawn))
       await tx
         .update(shipmentCartons)
         .set({ state: 'dicetak' })
         .where(and(eq(shipmentCartons.shipmentId, id), inArray(shipmentCartons.cartonId, received)))
     }
     await tx.update(shipments).set({ status: 'siap_jalan', deliveredAt: null, deliveredBy: null, deliveredNote: null, version: locked.version + 1 }).where(eq(shipments.id, id))
-    await recordAudit(tx, meta, { action: 'shipment.unvalidated', outcome: 'success', ...actor, after: { number: locked.number, cartons: received.length } }, now)
+    await recordAudit(tx, meta, { action: 'shipment.unvalidated', outcome: 'success', ...actor, after: { number: locked.number, cartons: received.length, withdrawn: withdrawn.length } }, now)
     return { outcome: 'unvalidated' as const, shipment: await shipmentRowOf(tx, id) }
   })
 }

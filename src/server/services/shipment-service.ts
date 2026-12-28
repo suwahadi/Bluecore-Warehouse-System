@@ -5,7 +5,7 @@ import type { JobSnapshot } from '@/domain/po/status'
 import { batchLabel, NO_BATCH_LABEL, shipmentNumber, shipmentPeriod } from '@/domain/shipping/numbering'
 import { cartonRanges, recipientReady, senderName, senderReady, type SenderContact, type ShipmentSheet, type SheetRow } from '@/domain/shipping/sheet'
 import type { ReprintView } from '@/domain/po/reprint'
-import type { ShipmentDetail, ShipmentFile, ShipmentRow } from '@/domain/shipping/shipment'
+import { shownCartonState, type ShipmentDetail, type ShipmentFile, type ShipmentRow } from '@/domain/shipping/shipment'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
 import { cartons, producers, productionJobs, purchaseOrders, reprintRequests, shipmentCartons, shipmentFiles, shipments, users } from '../db/schema'
@@ -51,7 +51,11 @@ const rowsOf = async (executor: Executor, records: ShipmentRecord[]): Promise<Sh
     .from(producers)
     .where(inArray(producers.id, [...new Set(records.map(record => record.producerId))]))
   const producerById = new Map(producerRows.map(row => [row.id, row]))
-  const links = await executor.select({ shipmentId: shipmentCartons.shipmentId, state: shipmentCartons.state }).from(shipmentCartons).where(inArray(shipmentCartons.shipmentId, ids))
+  const links = await executor
+    .select({ shipmentId: shipmentCartons.shipmentId, state: shipmentCartons.state, carton: cartons.status })
+    .from(shipmentCartons)
+    .innerJoin(cartons, eq(cartons.id, shipmentCartons.cartonId))
+    .where(inArray(shipmentCartons.shipmentId, ids))
   const linksByShipment = Map.groupBy(links, link => link.shipmentId)
   const filesByShipment = Map.groupBy(
     await executor.select().from(shipmentFiles).where(inArray(shipmentFiles.shipmentId, ids)).orderBy(asc(shipmentFiles.uploadedAt), asc(shipmentFiles.id)),
@@ -67,7 +71,7 @@ const rowsOf = async (executor: Executor, records: ShipmentRecord[]): Promise<Sh
   const nameOf = (id: string | null): string => (id ? (names.get(id) ?? '') : '')
   return records.map(record => {
     const producer = producerById.get(record.producerId) ?? { id: record.producerId, code: '', name: '' }
-    const shipmentLinks = linksByShipment.get(record.id) ?? []
+    const states = (linksByShipment.get(record.id) ?? []).map(link => shownCartonState(record.status, link.state, link.carton))
     const reprint = reprints.find(row => row.shipmentId === record.id)
     return {
       id: record.id,
@@ -77,9 +81,10 @@ const rowsOf = async (executor: Executor, records: ShipmentRecord[]): Promise<Sh
       batch: record.batch,
       poNumbers: record.sheet.rows.map(row => row.poNumber),
       cartons: {
-        printed: shipmentLinks.length,
-        delivered: shipmentLinks.filter(link => link.state === 'diterima').length,
-        open: shipmentLinks.filter(link => link.state === 'dicetak').length,
+        printed: states.length,
+        delivered: states.filter(state => state === 'diterima').length,
+        open: states.filter(state => state === 'dicetak').length,
+        withdrawn: states.filter(state => state === 'ditarik').length,
       },
       printed: { at: record.printedAt.toISOString(), by: nameOf(record.printedBy), note: record.note },
       delivered: record.deliveredAt ? { at: record.deliveredAt.toISOString(), by: nameOf(record.deliveredBy), note: record.deliveredNote } : null,
@@ -128,7 +133,7 @@ export const listShipments = async (ctx: AuthContext): Promise<ShipmentRow[]> =>
 export const shipmentDetail = async (ctx: AuthContext, id: string): Promise<ShipmentDetail> => {
   const record = await visibleShipment(db(), ctx, id)
   const links = await db()
-    .select({ cartonId: shipmentCartons.cartonId, jobId: shipmentCartons.jobId, index: shipmentCartons.cartonIndex, state: shipmentCartons.state, code: cartons.code, scanned: cartons.scanned })
+    .select({ cartonId: shipmentCartons.cartonId, jobId: shipmentCartons.jobId, index: shipmentCartons.cartonIndex, state: shipmentCartons.state, code: cartons.code, scanned: cartons.scanned, status: cartons.status })
     .from(shipmentCartons)
     .innerJoin(cartons, eq(cartons.id, shipmentCartons.cartonId))
     .where(eq(shipmentCartons.shipmentId, id))
@@ -146,7 +151,7 @@ export const shipmentDetail = async (ctx: AuthContext, id: string): Promise<Ship
           job.snapshot,
           jobLinks.map(link => link.index),
         ),
-        cartons: jobLinks.map(link => ({ id: link.cartonId, index: link.index, code: link.code, state: link.state, pcs: link.scanned ?? plannedPcs(job.snapshot, link.index) })),
+        cartons: jobLinks.map(link => ({ id: link.cartonId, index: link.index, code: link.code, state: shownCartonState(record.status, link.state, link.status), pcs: link.scanned ?? plannedPcs(job.snapshot, link.index) })),
       }
     })
     .sort((a, b) => byPoNumber(a.number, b.number))

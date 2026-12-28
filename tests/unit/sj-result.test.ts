@@ -34,7 +34,7 @@ const row = (overrides: Partial<ShipmentRow> = {}): ShipmentRow => ({
   status: 'siap_jalan',
   batch: null,
   poNumbers: ['PO.0028/CNTG/FLEXO/2026'],
-  cartons: { printed: 3, delivered: 0, open: 3 },
+  cartons: { printed: 3, delivered: 0, open: 3, withdrawn: 0 },
   printed: { at: '2026-12-11T03:00:00.000Z', by: 'Admin', note: null },
   delivered: null,
   cancelled: null,
@@ -130,4 +130,24 @@ test('pesan Cari: file ditolak, nomor tidak ada, dibatalkan, Terkirim, dan beda 
 
 test('tanpa hasil: hanya keterangan terakhir diupdate', () => {
   assert.equal(view(null), '<p class="sj-last">Belum pernah diupdate</p>')
+})
+
+const withStates = (states: Array<'dicetak' | 'ditarik'>): ShipmentDetail => ({
+  ...detail,
+  pos: detail.pos.map(po => ({ ...po, cartons: states.map((state, offset) => ({ id: `a${offset + 1}`, index: offset + 1, code: `CNTG-26-0028-00${offset + 1}`, state, pcs: 24 })) })),
+})
+
+test('kardus yang ditarik tampil dengan alasannya dan tidak dihitung di tombol Update', () => {
+  const result: SjResult = { ...lookupResult(read(sheetText('1-2/25')), row(), withStates(['dicetak', 'ditarik'])) }
+  assert.equal(updateState(result), 'ok')
+  const markup = view(result)
+  assert.ok(markup.includes('<b>Ditarik, PO di-reject</b>'))
+  assert.ok(markup.includes('class="is-withdrawn"'))
+  assert.ok(markup.includes('Update (1 kardus)'))
+})
+
+test('semua kardus ditarik: Update nonaktif dengan ajakan membatalkan surat jalan', () => {
+  const result = lookupResult(read(sheetText('1-2/25')), row(), withStates(['ditarik', 'ditarik']))
+  assert.equal(updateState(result), 'withdrawn')
+  assert.ok(view(result).includes('Semua kardus di surat jalan ini ditarik karena PO-nya di-reject. Batalkan surat jalannya.'))
 })

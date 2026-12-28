@@ -19,7 +19,7 @@ const row = (overrides: Partial<ShipmentRow> = {}): ShipmentRow => ({
   status: 'siap_jalan',
   batch: 'Batch 1 · 17 Nov 2026',
   poNumbers: ['PO.002/CNTG/FLEXO/2026'],
-  cartons: { printed: 5, delivered: 0, open: 5 },
+  cartons: { printed: 5, delivered: 0, open: 5, withdrawn: 0 },
   printed: { at: '2026-12-03T03:00:00.000Z', by: 'Admin Uji', note: null },
   delivered: null,
   cancelled: null,
@@ -36,7 +36,7 @@ const file = (id: string, current: boolean) => ({ id, name: `bukti-${id}.pdf`, s
 
 test('Riwayat Terkirim sebagian menampilkan diterima dari dicetak dan file bukti bernomor', () => {
   const delivered = { at: '2026-12-03T05:00:00.000Z', by: 'Admin Uji', note: null }
-  const markup = history([row({ status: 'terkirim', cartons: { printed: 5, delivered: 3, open: 0 }, delivered, files: [file('f-1', true), file('f-2', true), file('f-0', false)] })])
+  const markup = history([row({ status: 'terkirim', cartons: { printed: 5, delivered: 3, open: 0, withdrawn: 0 }, delivered, files: [file('f-1', true), file('f-2', true), file('f-0', false)] })])
   assert.ok(markup.includes('3<small>dari 5</small>'))
   assert.ok(markup.includes('Buka file 1'))
   assert.ok(markup.includes('Buka file 2'))
@@ -48,7 +48,7 @@ test('Riwayat Terkirim sebagian menampilkan diterima dari dicetak dan file bukti
 })
 
 test('Riwayat menghitung kardus yang tersisa sesudah batal validasi sebagian', () => {
-  assert.ok(history([row({ cartons: { printed: 5, delivered: 0, open: 3 } })]).includes('3<small>dari 5</small>'))
+  assert.ok(history([row({ cartons: { printed: 5, delivered: 0, open: 3, withdrawn: 0 } })]).includes('3<small>dari 5</small>'))
   assert.ok(history([row()]).includes('<td>5</td>'))
 })
 
@@ -123,4 +123,10 @@ test('form Data surat jalan memberi pengelola password username tersembunyi, sup
   for (const part of ['autoComplete="username"', 'value="uji.admin"', 'hidden=""', 'tabindex="-1"']) assert.ok(tag[0].includes(part), part)
   assert.ok(tag.index < markup.indexOf('Catatan perubahan'))
   assert.ok(markup.includes('autoComplete="off"'))
+})
+
+test('riwayat menyebut jumlah kardus yang ditarik', () => {
+  const markup = history([row({ cartons: { printed: 7, delivered: 0, open: 5, withdrawn: 2 } })])
+  assert.ok(markup.includes('5<small>dari 7</small><small>2 ditarik, PO di-reject</small>'), markup)
+  assert.ok(!history([row()]).includes('ditarik'))
 })

@@ -63,7 +63,7 @@ const shipmentRow = (id: string, printedAt: string, overrides: Partial<ShipmentR
   status: 'siap_jalan',
   batch: 'Batch 1 · 17 Nov 2026',
   poNumbers: ['PO.001/CNTG/FLEXO/2026'],
-  cartons: { printed: 2, delivered: 0, open: 2 },
+  cartons: { printed: 2, delivered: 0, open: 2, withdrawn: 0 },
   printed: { at: printedAt, by: 'Admin Uji', note: null },
   delivered: null,
   cancelled: null,

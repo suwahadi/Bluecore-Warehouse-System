@@ -14,7 +14,7 @@ export type SjResult = {
   note: string
 }
 
-export type SjUpdateState = 'ok' | 'rejected' | 'rows' | 'file'
+export type SjUpdateState = 'ok' | 'rejected' | 'withdrawn' | 'rows' | 'file'
 
 export type SjReadingProof = { method: SjReading['method']; pages: number; number: string }
 
@@ -52,6 +52,7 @@ export const lookupResult = (previous: SjResult | null, row: ShipmentRow, detail
 
 export const updateState = (result: SjResult): SjUpdateState => {
   if (!result.match || result.problems.length > 0) return 'rejected'
+  if (result.match.allWithdrawn) return 'withdrawn'
   if (!result.match.ok) return 'rows'
   if (!result.reading || result.files.length === 0) return 'file'
   return 'ok'

@@ -1,4 +1,4 @@
-import type { ShipmentDetail, ShipmentRow } from './shipment'
+import { WITHDRAWN_DETAIL, type ShipmentDetail, type ShipmentRow } from './shipment'
 import { canonicalPo, type SjDocument } from './sj-text'
 
 export const SJ_BLURRY = 'Foto kurang jelas atau tulisan tidak terbaca. Foto ulang dengan cahaya cukup, atau upload PDF digital.'
@@ -15,13 +15,13 @@ const MIN_OCR_LETTERS = 25
 
 export type SjCheck = { label: string; ok: boolean }
 
-export type SjRowStatus = 'cocok' | 'luar' | 'ganda' | 'tak_terbaca'
+export type SjRowStatus = 'cocok' | 'ditarik' | 'luar' | 'ganda' | 'tak_terbaca'
 
 export type SjRow = { id: string | null; label: string; code: string; status: SjRowStatus; detail: string }
 
 export type SjPoResult = { number: string; product: string; rows: SjRow[]; missing: string[] }
 
-export type SjMatch = { pos: SjPoResult[]; unknown: Array<{ label: string; detail: string }>; matched: string[]; missing: number; fromList: boolean; problems: string[]; ok: boolean }
+export type SjMatch = { pos: SjPoResult[]; unknown: Array<{ label: string; detail: string }>; matched: string[]; missing: number; fromList: boolean; allWithdrawn: boolean; problems: string[]; ok: boolean }
 
 export type SjTarget = { number: string; row: ShipmentRow | null; problem: string | null }
 
@@ -103,6 +103,7 @@ const build = (detail: ShipmentDetail, counts: Map<string, number>, unknown: SjM
       const base = { id: carton?.id ?? null, label: `Kardus ${index}/${po.total}`, code: carton?.code ?? '' }
       if (count > 1) return [{ ...base, status: 'ganda', detail: `Tertulis ${count} kali di dokumen` }]
       if (carton?.state === 'dicetak') return [{ ...base, status: 'cocok', detail: `${carton.pcs} pcs` }]
+      if (carton?.state === 'ditarik') return [{ ...base, status: 'ditarik', detail: WITHDRAWN_DETAIL }]
       return [{ ...base, status: 'luar', detail: `Kardus ini tidak tercetak di ${detail.number}` }]
     })
     if (rows.length === 0 && !fromList && written(po) && openCartons(po).length > 0) return [{ number: po.number, product: `${po.product} ${po.variant}`, rows: [UNREAD_ROW], missing: [] }]
@@ -114,6 +115,7 @@ const build = (detail: ShipmentDetail, counts: Map<string, number>, unknown: SjM
   })
   const rows = pos.flatMap(po => po.rows)
   const matched = rows.flatMap(item => (item.status === 'cocok' && item.id ? [item.id] : []))
+  const listed = detail.pos.flatMap(po => po.cartons)
   const problems = detail.pos.filter(po => !written(po) && pos.some(result => result.number === po.number && result.rows.some(item => item.status === 'cocok'))).map(po => `PO ${po.number} tidak tertulis di surat jalan ini.`)
   return {
     pos,
@@ -121,14 +123,16 @@ const build = (detail: ShipmentDetail, counts: Map<string, number>, unknown: SjM
     matched,
     missing: pos.reduce((total, po) => total + po.missing.length, 0),
     fromList,
+    allWithdrawn: listed.some(carton => carton.state === 'ditarik') && !listed.some(carton => carton.state === 'dicetak'),
     problems,
-    ok: matched.length > 0 && unknown.length === 0 && rows.every(item => item.status === 'cocok') && problems.length === 0,
+    ok: matched.length > 0 && unknown.length === 0 && rows.every(item => item.status === 'cocok' || item.status === 'ditarik') && problems.length === 0,
   }
 }
 
-const allOpen = (detail: ShipmentDetail): Map<string, number> => new Map(detail.pos.flatMap(po => openCartons(po).map(carton => [keyOf(po, carton.index), 1] as const)))
+const listedKeys = (detail: ShipmentDetail): Map<string, number> =>
+  new Map(detail.pos.flatMap(po => po.cartons.filter(carton => carton.state === 'dicetak' || carton.state === 'ditarik').map(carton => [keyOf(po, carton.index), 1] as const)))
 
-export const listMatch = (detail: ShipmentDetail): SjMatch => build(detail, allOpen(detail), [], true, () => true)
+export const listMatch = (detail: ShipmentDetail): SjMatch => build(detail, listedKeys(detail), [], true, () => true)
 
 export const matchSjCartons = (detail: ShipmentDetail, doc: SjDocument): SjMatch => {
   const unknown: SjMatch['unknown'] = doc.loose.map(range => ({ label: `Kardus ${range.list}/${range.total}`, detail: LOOSE_DETAIL }))
@@ -155,5 +159,5 @@ export const matchSjCartons = (detail: ShipmentDetail, doc: SjDocument): SjMatch
   const counts = new Map([...new Set([...byRange.keys(), ...byCode.keys()])].map(key => [key, Math.max(byRange.get(key) ?? 0, byCode.get(key) ?? 0)]))
   const fromList = counts.size === 0 && unknown.length === 0
   const written = (po: DetailPo) => doc.poNumbers.some(value => matchPo(value, [po]) !== null)
-  return build(detail, fromList ? allOpen(detail) : counts, unknown, fromList, written)
+  return build(detail, fromList ? listedKeys(detail) : counts, unknown, fromList, written)
 }

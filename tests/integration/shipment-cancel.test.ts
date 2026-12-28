@@ -82,7 +82,7 @@ test('batal validasi tidak menyentuh kardus tidak_ikut yang sudah masuk surat ja
   const delivered = await deliverShipment(admin, shipment.id, { reading: readingOf(shipment.number), version: shipment.version, cartonIds: cartonIds.slice(0, 3), note: null, files: [{ name: 'surat.pdf', bytes: PDF_BYTES }] }, meta, PACKING_NOW)
   const second = await printShipment(admin, { poIds: [po2.id], note: null }, meta, PACKING_NOW)
   const reopened = await cancelShipment(admin, shipment.id, { version: delivered.shipment.version, reason: 'validasi keliru' }, meta, PACKING_NOW)
-  assert.deepEqual(reopened.shipment.cartons, { printed: 5, delivered: 0, open: 3 })
+  assert.deepEqual(reopened.shipment.cartons, { printed: 5, delivered: 0, open: 3, withdrawn: 0 })
   assert.deepEqual(await cartonRows(admin, po2.id), [
     [1, 'Siap jalan', shipment.number],
     [2, 'Siap jalan', shipment.number],

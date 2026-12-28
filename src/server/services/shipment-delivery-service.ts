@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { AppError } from '@/domain/errors'
 import { EVIDENCE_MIME, evidenceKind, evidenceProblem } from '@/domain/shipping/evidence'
 import { shipmentPeriod } from '@/domain/shipping/numbering'
-import type { ShipmentRow } from '@/domain/shipping/shipment'
+import { ALL_WITHDRAWN, type ShipmentRow } from '@/domain/shipping/shipment'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
 import { cartons, producers, shipmentCartons, shipmentFiles, shipments } from '../db/schema'
@@ -99,11 +99,14 @@ export const deliverShipment = async (
       await disk.write(file.storedPath, file.bytes)
     }
     return await db().transaction(async tx => {
-      await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
+      const scope = await lockShipmentScope(tx, producerId, { jobIds: jobs.map(job => job.id) })
       const [locked] = await tx.select().from(shipments).where(eq(shipments.id, id)).for('update')
       if (!locked || locked.status !== 'siap_jalan') throw invalid(SHIPMENT_MISSING)
       if (locked.version !== input.version) throw new AppError('VERSION_CONFLICT')
-      const open = (await tx.select().from(shipmentCartons).where(eq(shipmentCartons.shipmentId, id))).filter(link => link.state === 'dicetak')
+      const withdrawn = new Set(scope.cartons.filter(carton => carton.status === 'ditarik').map(carton => carton.id))
+      const printed = (await tx.select().from(shipmentCartons).where(eq(shipmentCartons.shipmentId, id))).filter(link => link.state === 'dicetak')
+      const open = printed.filter(link => !withdrawn.has(link.cartonId))
+      if (printed.length > 0 && open.length === 0) throw invalid(ALL_WITHDRAWN)
       const openIds = new Set(open.map(link => link.cartonId))
       const chosen = [...new Set(input.cartonIds)]
       if (chosen.some(cartonId => !openIds.has(cartonId))) throw invalid(CARTON_MISMATCH)

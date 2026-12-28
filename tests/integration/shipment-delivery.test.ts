@@ -54,7 +54,7 @@ test('validasi sebagian: dicentang Terkirim, tidak dicentang kembali Selesai pac
   assert.equal(result.delivered, 3)
   assert.equal(result.returned, 2)
   assert.equal(result.shipment.status, 'terkirim')
-  assert.deepEqual(result.shipment.cartons, { printed: 5, delivered: 3, open: 0 })
+  assert.deepEqual(result.shipment.cartons, { printed: 5, delivered: 3, open: 0, withdrawn: 0 })
   assert.equal(result.shipment.delivered?.note, 'Dua kardus tertinggal')
   const rows = (await purchaseOrderDetail(admin, po2.id, PACKING_NOW)).job?.cartons ?? []
   assert.deepEqual(
