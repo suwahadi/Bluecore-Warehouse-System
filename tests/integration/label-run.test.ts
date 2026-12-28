@@ -42,6 +42,17 @@ test('PO 2027 yang terbit Desember 2026 mencetak tahun 27 dan menyimpannya', asy
   assert.equal(await auditCount('po.barcode_shifted'), 0)
 })
 
+test('PO 2026 yang terbit Januari 2027 dan PO 2027 dengan nomor urut sama: barcode dan kode kardusnya berbeda', async () => {
+  const { admin, po } = await packingSetup()
+  const late = await clonePo(po.id, 'PO.0011/CNTG/FLEXO/2026', '2027-01-05')
+  const next = await clonePo(po.id, 'PO.0011/CNTG/FLEXO/2027', '2027-01-06')
+  const printed = await Promise.all([late, next].map(async ({ id }) => (await printLabels(admin, id, { from: 1, to: 3 }, meta, NOW)).stickers))
+  assert.deepEqual(printed.map(stickers => parseCartonBarcode14(stickers[0]!.barcode!)?.yy), ['26', '27'])
+  assert.equal(new Set(printed.flat().map(sticker => sticker.barcode)).size, 6)
+  assert.equal(new Set(printed.flat().map(sticker => sticker.code)).size, 6)
+  assert.equal(await auditCount('po.barcode_shifted'), 0)
+})
+
 test('PO yang tercetak sebagian sebelum rilis meneruskan tahun dan batch lama', async () => {
   const { admin, po } = await packingSetup()
   const next = await clonePo(po.id, 'PO.0009/CNTG/FLEXO/2027', '2026-12-28')
