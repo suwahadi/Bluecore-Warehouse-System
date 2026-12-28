@@ -14,9 +14,11 @@ export const labelYearOf = (number: string, issued: string): number | null => {
 
 export type IssueNote = { issue: number; rejected: { reason: string; at: string } | null }
 
-export const issueText = (issue: number): string | null => (issue > 1 ? `Terbitan ke-${issue}` : null)
+export const issueName = (issue: number): string => `Terbitan ke-${issue}`
 
-export const rejectedIssueText = (issue: number): string => `Terbitan ke-${issue} · sudah di-reject`
+export const issueText = (issue: number): string | null => (issue > 1 ? issueName(issue) : null)
+
+export const rejectedIssueText = (issue: number): string => `${issueName(issue)} · sudah di-reject`
 
 export const cartonIssueText = ({ issue, rejected }: IssueNote): string | null => {
   if (rejected) return rejectedIssueText(issue)

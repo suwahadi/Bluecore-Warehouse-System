@@ -11,6 +11,7 @@ import { config } from '@/server/config'
 import { adminDashboard } from '@/server/services/overview-service'
 import { AdminDashboard } from './admin-dashboard'
 import { superadminHome } from '@/server/services/superadmin-home-service'
+import { systemNotes } from '@/server/services/system-notes-service'
 import { SuperadminHome } from './superadmin-home'
 import { AnnouncementBox } from '@/components/announcements/announcement-box'
 import { AnnouncementWriter } from '@/components/announcements/announcement-writer'
@@ -49,10 +50,10 @@ export default async function HomePage() {
       </WorkspaceShell>
     )
   }
-  const [cards, requests, deletable] = await Promise.all([superadminHome(session), pendingReprints(session, 'menunggu'), deletableAnnouncements(session)])
+  const [cards, notes, requests, deletable] = await Promise.all([superadminHome(session), systemNotes(session, now), pendingReprints(session, 'menunggu'), deletableAnnouncements(session)])
   return (
     <WorkspaceShell session={session} activeHref="/" title={title}>
-      <SuperadminHome cards={cards} requests={requests} announcements={{ deletable, today, until: defaultUntil(now) }} />
+      <SuperadminHome cards={cards} notes={notes} requests={requests} announcements={{ deletable, today, until: defaultUntil(now) }} />
     </WorkspaceShell>
   )
 }

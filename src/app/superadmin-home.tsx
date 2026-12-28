@@ -10,12 +10,14 @@ import { PageHeading } from '@/components/workspace/page-heading'
 import type { AnnouncementView } from '@/domain/announcements'
 import { pendingByProducer, type ReprintView } from '@/domain/po/reprint'
 import type { HomeCard } from '@/server/services/superadmin-home-service'
+import type { SystemNote } from '@/server/services/system-notes-service'
 import { ProducerCard, ProducerVisibility } from './superadmin-home-parts'
 import { HIDDEN_KEY, hiddenProducersOf } from './superadmin-home-logic'
+import { SystemNotes } from './system-notes'
 
-type SuperadminHomeProps = { cards: HomeCard[]; requests: ReprintView[]; announcements: { deletable: AnnouncementView[]; today: string; until: string } }
+type SuperadminHomeProps = { cards: HomeCard[]; notes: SystemNote[]; requests: ReprintView[]; announcements: { deletable: AnnouncementView[]; today: string; until: string } }
 
-export function SuperadminHome({ cards, requests, announcements }: SuperadminHomeProps) {
+export function SuperadminHome({ cards, notes, requests, announcements }: SuperadminHomeProps) {
   const [hidden, setHidden] = useState<string[]>([])
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [requestProducer, setRequestProducer] = useState('')
@@ -54,6 +56,7 @@ export function SuperadminHome({ cards, requests, announcements }: SuperadminHom
           </>
         }
       />
+      <SystemNotes notes={notes} />
       {cards.length === 0 ? (
         <p className="sa-empty">Belum ada produsen aktif.</p>
       ) : shown.length === 0 ? (

@@ -24,3 +24,10 @@
 :is([data-theme=dark],[data-theme=contrast]) .sa-card footer a{color:#8fc3f3}
 :is([data-theme=dark],[data-theme=contrast]) .req-filter{color:#c3ced8}
 :is([data-theme=dark],[data-theme=contrast]) .req-filter button{color:#8fc3f3}
+.sa-notes{border:1px solid var(--border,#d1d3d5);background:var(--card,#fff);border-radius:12px;margin:0 0 24px;padding:16px 24px}
+.sa-notes h2{align-items:center;gap:8px;margin:0 0 8px;font-size:16px;font-weight:700;line-height:24px;display:flex}
+.sa-notes ul{max-height:208px;margin:0;padding:0;list-style:none;overflow:auto}
+.sa-notes li{border-top:1px solid var(--border,#d1d3d5);flex-wrap:wrap;gap:4px 16px;padding:8px 0;font-size:14px;line-height:20px;display:flex}
+.sa-notes li:first-child{border-top:0}
+.sa-notes li span{flex:1;min-width:240px}
+.sa-notes time{color:var(--muted-foreground,#5e656b)}

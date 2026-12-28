@@ -1,14 +1,15 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { PackageCheck } from 'lucide-react'
+import Link from 'next/link'
+import { PackageCheck, Video } from 'lucide-react'
 import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { cartonTone } from '@/domain/po/status'
 import { formatDateTime } from '@/lib/format'
 import type { CartonPacking, CartonRow } from '@/server/services/job-records'
 import { packingNote } from './packing-note'
 
-type CartonTableProps = { cartons: CartonRow[]; perBox: number | null; busy?: boolean; controls?: ReactNode; onUnpack?: (carton: CartonRow & { id: string }) => void }
+type CartonTableProps = { cartons: CartonRow[]; perBox: number | null; busy?: boolean; recordings?: boolean; controls?: ReactNode; onUnpack?: (carton: CartonRow & { id: string }) => void }
 
 export function RequestForm({ label, busy, onCancel, onSubmit }: { label: string; busy: boolean; onCancel: () => void; onSubmit: (reason: string) => void }) {
   const [reason, setReason] = useState('')
@@ -58,7 +59,7 @@ export function PackingCell({ packing }: { packing: CartonPacking | null }) {
   )
 }
 
-export function CartonTable({ cartons, perBox, busy = false, controls, onUnpack }: CartonTableProps) {
+export function CartonTable({ cartons, perBox, busy = false, recordings = false, controls, onUnpack }: CartonTableProps) {
   return (
     <section>
       <h3>
@@ -77,6 +78,7 @@ export function CartonTable({ cartons, perBox, busy = false, controls, onUnpack 
               <th scope="col">Cetak</th>
               <th scope="col">Packing</th>
               <th scope="col">Status</th>
+              {recordings && <th scope="col">Video</th>}
               {onUnpack && <th scope="col">Aksi</th>}
             </tr>
           </thead>
@@ -125,6 +127,15 @@ export function CartonTable({ cartons, perBox, busy = false, controls, onUnpack 
                     '—'
                   )}
                 </td>
+                {recordings && (
+                  <td>
+                    {carton.packing?.done && carton.code && (
+                      <Link className="carton-video" href={`/videos?resi=${encodeURIComponent(carton.code)}`} aria-label={`Rekaman kardus ${carton.index}`} title="Lihat rekaman">
+                        <Video size={18} aria-hidden="true" />
+                      </Link>
+                    )}
+                  </td>
+                )}
                 {onUnpack && (
                   <td>
                     <div className="ds-buttons">

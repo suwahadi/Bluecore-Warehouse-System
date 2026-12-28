@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { RotateCcw, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cartonTotals } from '@/domain/po/cartons'
-import { issueText } from '@/domain/po/number'
+import { issueName } from '@/domain/po/number'
 import type { RejectInput } from '@/domain/po/order-form'
 import { apiSend } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
@@ -120,7 +120,7 @@ export function RejectForm({ subject, options, today, onClose, onRejected, onSes
         Password
         <input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} />
       </label>
-      <p className="ds-hint po-create-wide">{`Nomor PO tetap sama. PO baru ditandai "${issueText(subject.issue + 1)}".`}</p>
+      <p className="ds-hint po-create-wide">{`Nomor PO tetap sama. PO baru ditandai "${issueName(subject.issue + 1)}".`}</p>
       {error && (
         <p role="alert" className="op-error-text po-create-wide">
           {error}

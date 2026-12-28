@@ -12,13 +12,14 @@ import type { HistoryEntry, RestorePreview, SourceSummary, VersionView } from '@
 import { confirmAndSave } from '@/lib/confirm-save'
 import { useImportFlow } from './import-flow'
 import { ConfirmForm, ReviewDiffs } from './import-review'
+import { DeletedChoice } from './merge-review'
 
 type SourceDialogProps = { source: SourceSummary; versions: VersionView[]; history: HistoryEntry[]; onClose: () => void }
 
 type View =
   | { kind: 'manage' }
   | { kind: 'rows'; version: VersionView; rows: DiffRow[] }
-  | { kind: 'restore'; version: VersionView; preview: RestorePreview }
+  | { kind: 'restore'; version: VersionView; preview: RestorePreview; includeDeleted: boolean }
 
 const ORIGIN_LABEL = { impor: 'Impor file', aplikasi: 'Diubah di aplikasi', pulihkan: 'Pulihkan versi' } as const
 
@@ -56,20 +57,20 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
     setView({ kind: 'rows', version, rows: result.data.rows })
   }
 
-  const previewRestore = async (version: VersionView) => {
+  const previewRestore = async (version: VersionView, includeDeleted = false) => {
     setBusy(true)
     setError('')
-    const result = await apiGet(`${base}/versions/${version.n}/restore`)
+    const result = await apiGet(`${base}/versions/${version.n}/restore${includeDeleted ? '?includeDeleted=1' : ''}`)
     setBusy(false)
     if (result.status === 401) return router.replace('/login')
     if (!result.ok) return setError(errorMessageOf(result))
-    setView({ kind: 'restore', version, preview: result.data.preview })
+    setView({ kind: 'restore', version, preview: result.data.preview, includeDeleted })
   }
 
-  const save = async (path: string, note: string) => {
+  const restore = async (version: VersionView, includeDeleted: boolean, note: string) => {
     setBusy(true)
     setError('')
-    const result = await confirmAndSave(apiSend, password, path, { note: note.trim() || null })
+    const result = await confirmAndSave(apiSend, password, `${base}/versions/${version.n}/restore`, { note: note.trim() || null, includeDeleted })
     setBusy(false)
     if (result.kind === 'session-lost') return router.replace('/login')
     if (result.kind === 'failed') {
@@ -220,8 +221,9 @@ export function SourceDialog({ source, versions, history, onClose }: SourceDialo
               password={password}
               onPassword={setPassword}
               onCancel={back}
-              onSave={note => save(`${base}/versions/${view.version.n}/restore`, note)}
+              onSave={note => restore(view.version, view.includeDeleted, note)}
             >
+              <DeletedChoice numbers={view.preview.deleted} checked={view.includeDeleted} busy={busy} onChange={checked => previewRestore(view.version, checked)} />
               <ReviewDiffs diff={view.preview} />
             </ConfirmForm>
           )}

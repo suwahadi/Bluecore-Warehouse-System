@@ -8,7 +8,7 @@ import { DataSheet } from '@/components/workspace/data-sheet'
 import { FilterChips, FilterDate, FilterSelect } from '@/components/workspace/filter-controls'
 import { readStored, visibleColumns, writeStored } from '@/components/workspace/data-sheet-logic'
 import { PageHeading } from '@/components/workspace/page-heading'
-import { issueText } from '@/domain/po/number'
+import { issueName } from '@/domain/po/number'
 import type { ReprintView } from '@/domain/po/reprint'
 import { SHOWN_STATUSES } from '@/domain/po/status'
 import type { Role } from '@/domain/roles'
@@ -91,7 +91,7 @@ export function PoView({ items, role, userId, username, producerName, producers,
   const toLogin = useCallback(() => router.replace('/login'), [router])
   const clearFilter = { producer: () => setProducerId(''), deadline: () => setDeadline(''), status: () => setStatus('') }
   const chips = poFilterChips({ producerName: producers.find(producer => producer.id === producerId)?.name ?? '', deadline, status }).map(chip => ({ ...chip, onRemove: clearFilter[chip.key] }))
-  const noProducts = !superadmin && !items.some(item => item.ean13)
+  const noProducts = !superadmin && stored.finished === 0 && !items.some(item => item.ean13)
 
   return (
     <div className="page-fill">
@@ -250,7 +250,7 @@ export function PoView({ items, role, userId, username, producerName, producers,
           onRejected={item => {
             setForm(null)
             setOpenId('')
-            notify(`${item.number} di-reject. PO dimulai lagi sebagai ${issueText(item.issue)}.`)
+            notify(`${item.number} di-reject. PO dimulai lagi sebagai ${issueName(item.issue)}.`)
             router.refresh()
           }}
         />

@@ -189,3 +189,14 @@ tr.is-reprint-ok>:last-child{box-shadow:inset -3px 0 #e0a800,inset 0 3px #e0a800
 .ds-buttons button.is-danger:hover:not(:disabled){background:#fff1f3;border-color:#a52236}
 :is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger{color:#ffb8c4;border-color:#9a4a5a}
 :is([data-theme=dark],[data-theme=contrast]) .ds-buttons button.is-danger:hover:not(:disabled){background:#3d1d26;border-color:#ffb8c4}
+.carton-video{color:#024c90;background:#e8f0f9;border-radius:8px;place-items:center;width:40px;height:40px;display:inline-grid}
+.carton-video:hover{background:#d6e4f3}
+.carton-video:focus-visible{outline-offset:1px;outline:2px solid #024c90}
+:is([data-theme=dark],[data-theme=contrast]) .carton-video{color:#9cc8f2;background:#14304f}
+.ob-lots.po-reject dl{margin:0}
+.po-rejected small{margin-top:4px;font-size:14px;display:block}
+.po-kinds{border:1px solid var(--border,#b6bcc1);border-radius:8px;flex-shrink:0;gap:4px;padding:3px;display:inline-flex}
+.po-kinds button{min-height:32px;color:inherit;cursor:pointer;background:0 0;border:0;border-radius:6px;align-items:center;gap:8px;padding:0 12px;font-size:14px;font-weight:600;display:inline-flex}
+.po-kinds button span{font-variant-numeric:tabular-nums;font-weight:400}
+.po-kinds button[aria-pressed=true]{color:#fff;background:#024c90}
+.po-kinds button:focus-visible{outline-offset:1px;outline:3px solid #2c6eac}
