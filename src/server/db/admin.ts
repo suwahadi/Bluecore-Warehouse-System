@@ -81,8 +81,10 @@ export const truncateAll = async (adminUrl: string, appUrl: string): Promise<voi
   const target = new URL(serverUrl(adminUrl))
   target.pathname = `/${account.database}`
   await withConnection(target.toString(), async connection => {
+    const tables = [...APP_TABLES, ...APPEND_ONLY_TABLES]
+    const [filled] = await connection.query<mysql.RowDataPacket[]>(tables.map(table => `SELECT '${table}' AS name FROM DUAL WHERE EXISTS (SELECT 1 FROM \`${table}\`)`).join(' UNION ALL '))
     await connection.query('SET FOREIGN_KEY_CHECKS = 0')
-    for (const table of [...APP_TABLES, ...APPEND_ONLY_TABLES]) await connection.query(`TRUNCATE TABLE \`${table}\``)
+    for (const { name } of filled) await connection.query(`TRUNCATE TABLE \`${name}\``)
     await connection.query('SET FOREIGN_KEY_CHECKS = 1')
   })
 }
