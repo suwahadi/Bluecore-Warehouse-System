@@ -132,10 +132,11 @@ test('cetak ulang tanpa pengajuan yang disetujui ditolak', async () => {
   assert.deepEqual([first.stickers.length, await count(cartons), await count(cartonPrints)], [2, 2, 2])
 })
 
-test('kode kardus yang sudah dipakai PO lain menolak seluruh cetak', async () => {
+test('kode kardus yang sudah dipakai PO lain digeser ke akhiran berikutnya, label tetap tercetak', async () => {
   const { admin, po } = await adminWithOlderCartonCode()
-  await assert.rejects(printLabels(admin, po.id, { from: 1, to: 2 }, meta, NOW), /Kode kardus CNTG-26-0001-001 sudah dipakai PO lain./)
-  assert.equal(await count(cartons), 1)
+  const { stickers } = await printLabels(admin, po.id, { from: 1, to: 2 }, meta, NOW)
+  assert.deepEqual(stickers.map(sticker => sticker.code), ['CNTG-26-0001-001-2', 'CNTG-26-0001-002-2'])
+  assert.equal(await count(cartons), 3)
 })
 
 test('Admin produsen lain tidak bisa membuka atau mencetak PO ini', async () => {

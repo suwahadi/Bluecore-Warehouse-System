@@ -9,7 +9,7 @@ import { shortDate } from '@/domain/po/lots'
 import { RECORDING_PAGE_SIZE, recordingStatus, wibDayBounds, type RecordingKind, type RecordingStatus } from '@/domain/recordings/rules'
 import { db } from '../db/client'
 import { escapeLike } from '../db/like'
-import { cartonPrints, cartons, packingCancellations, producers, productionJobs, recordings, users } from '../db/schema'
+import { cartons, packingCancellations, producers, productionJobs, recordings, users } from '../db/schema'
 import type { AuthContext } from '../sessions'
 
 export type RecordingFilter = { cari?: string; jenis?: RecordingKind; stasiun?: string; packer?: string; tanggal?: string; produsen?: string; halaman?: number }
@@ -84,7 +84,7 @@ const searchOf = (cari: string | undefined): SQL | undefined => {
   const text = cari?.trim()
   if (!text) return undefined
   const barcode = cartonBarcodeKey(text)
-  if (barcode) return inArray(recordings.cartonId, db().select({ id: cartonPrints.cartonId }).from(cartonPrints).where(eq(cartonPrints.barcode, barcode)))
+  if (barcode) return eq(cartons.barcode, barcode)
   const pattern = `%${escapeLike((dashedCartonCode(text) ?? text).toLowerCase())}%`
   return or(like(productionJobs.number, pattern), like(cartons.code, pattern), like(snapshotText('product'), pattern), like(snapshotText('variant'), pattern))
 }

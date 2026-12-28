@@ -1,19 +1,17 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { labelWeightOf } from '@/domain/packing/weight'
-import { cartonBarcode14 } from '@/domain/po/barcode'
-import { cartonCode, pcsInCarton, serialOf } from '@/domain/po/cartons'
+import { pcsInCarton } from '@/domain/po/cartons'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
-import { labelYearOf } from '@/domain/po/number'
 import { preparationMessage, shortDate, validateLots, type LotInput } from '@/domain/po/lots'
 import { recordAudit, type RequestMeta } from '../audit'
 import { config } from '../config'
 import { db, type Executor } from '../db/client'
-import { duplicateIndex, duplicateValue } from '../db-errors'
 import { batchLabelPrints, cartonPrints, cartons, dataSourceActive, productionJobs, purchaseOrders, reprintRequests } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
-import { findVisible, jakartaToday, loadPoState, purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
+import { labelRunFor, labelsAt, withLabelRetry } from './label-run-service'
+import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
 
 export type StickerData = {
   index: number
@@ -117,14 +115,6 @@ const stickerOf = (state: PoState, index: number, code: string, barcode: string 
   }
 }
 
-const codeOf = (state: PoState, index: number): string => {
-  try {
-    return cartonCode(state.producer.code, labelYearOf(state.row.number, state.row.issued), state.row.number, index)
-  } catch (error) {
-    throw new AppError('VALIDATION_FAILED', { message: error instanceof Error ? error.message : 'Kode kardus belum bisa dibuat.' })
-  }
-}
-
 const approvedRequest = async (executor: Executor, requestId: string, jobId: string, kind: 'label' | 'batch', index: number | null) => {
   const [row] = await executor.select().from(reprintRequests).where(eq(reprintRequests.id, requestId)).for('update')
   if (!row || row.jobId !== jobId || row.kind !== kind || row.status !== 'disetujui' || row.cartonIndex !== index) return null
@@ -138,18 +128,11 @@ const markUsed = async (executor: Executor, row: typeof reprintRequests.$inferSe
 export const printLabels = async (ctx: AuthContext, poId: string, request: PrintRequest, meta: RequestMeta, now = new Date()): Promise<{ runId: string; message: string; stickers: StickerData[]; detail: PoDetail }> => {
   ownProducer(ctx)
   const runId = newId()
-  const stickers = await db().transaction(async tx => {
+  const print = async (tx: Executor): Promise<StickerData[]> => {
     const { state, job } = await lockedState(tx, ctx, poId, now)
     if (!job || !state.job) throw new AppError('VALIDATION_FAILED', { message: 'Isi tanggal produksi dulu. Label belum bisa dicetak.' })
     if (state.changes.length > 0) throw new AppError('VALIDATION_FAILED', { message: `PO berubah di Bluecore: ${state.changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.` })
     const lots = state.job.lots
-    const barcodeFor = (index: number): string => {
-      try {
-        return cartonBarcode14({ manufacturerNo: state.producer.manufacturerNo ?? 0, serial: serialOf(state.row.number) ?? 0, issuedYear: state.row.issued, batch: lots.findIndex(lot => index >= lot.from && index <= lot.to) + 1, index })
-      } catch (error) {
-        throw new AppError('VALIDATION_FAILED', { message: error instanceof Error ? error.message : 'Kode kardus belum bisa dibuat.' })
-      }
-    }
     const existing = new Map(state.job.cartons.map(carton => [carton.index, carton]))
 
     if ('requestId' in request) {
@@ -158,15 +141,14 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
       const approved = await approvedRequest(tx, request.requestId, job.id, 'label', carton.index)
       if (!approved) throw new AppError('VALIDATION_FAILED', { message: `Kardus ${request.index} sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.` })
       await markUsed(tx, approved, now)
-      const barcode = barcodeFor(carton.index)
-      await tx.insert(cartonPrints).values({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: approved.reason, barcode, weightGrams: labelWeight(state, carton.index) })
+      await tx.insert(cartonPrints).values({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: approved.reason, barcode: carton.barcode, weightGrams: labelWeight(state, carton.index) })
       await recordAudit(
         tx,
         meta,
         { action: 'po.label_reprinted', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), reason: approved.reason, after: { number: state.row.number, carton: carton.index, runId, requestId: approved.id } },
         now,
       )
-      return [stickerOf(state, carton.index, carton.code, barcode)]
+      return [stickerOf(state, carton.index, carton.code, carton.barcode)]
     }
 
     const targets: number[] = []
@@ -174,26 +156,49 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
     if (targets.length === 0) throw new AppError('VALIDATION_FAILED', { message: 'Pilih kardus yang dicetak.' })
     const missingLot = targets.find(index => !lotOf(state, index))
     if (missingLot !== undefined) throw new AppError('VALIDATION_FAILED', { message: `Kardus ${missingLot} belum punya tanggal produksi. Label belum bisa dicetak.` })
-    const codes = targets.map(index => codeOf(state, index))
-    const [taken] = await tx.select({ code: cartons.code }).from(cartons).where(inArray(cartons.code, codes))
-    if (taken) throw new AppError('VALIDATION_FAILED', { message: `Kode kardus ${taken.code} sudah dipakai PO lain.` })
-    const rows = targets.map((index, position) => ({ id: newId(), jobId: job.id, index, code: codes[position] ?? '', createdAt: now }))
-    try {
-      await tx.insert(cartons).values(rows)
-    } catch (error) {
-      if (duplicateIndex(error) !== 'cartons_code_unique') throw error
-      const code = duplicateValue(error)
-      throw new AppError('VALIDATION_FAILED', { message: code ? `Kode kardus ${code} sudah dipakai PO lain.` : 'Kode kardus sudah dipakai PO lain.' })
+    const subject = labelSubjectOf(state, state.job)
+    const { run, shiftedFrom } = await labelRunFor(tx, subject)
+    const rows = targets.map(index => ({
+      id: newId(),
+      jobId: job.id,
+      index,
+      ...labelsAt(
+        subject,
+        run,
+        index,
+        lots.findIndex(lot => index >= lot.from && index <= lot.to),
+      ),
+      createdAt: now,
+    }))
+    if (!subject.run) {
+      await tx.update(productionJobs).set({ labelYear: run.year, labelBatch: run.batch, labelSuffix: run.suffix }).where(eq(productionJobs.id, job.id))
+      if (shiftedFrom !== null || run.suffix !== subject.issue)
+        await recordAudit(
+          tx,
+          meta,
+          {
+            action: 'po.barcode_shifted',
+            outcome: 'success',
+            actorUserId: ctx.userId,
+            actorSessionId: ctx.sessionId,
+            targetType: 'purchase_order',
+            targetId: state.row.number.slice(0, 64),
+            after: { number: state.row.number, producer: state.producer.name, batch: run.batch, from: shiftedFrom ?? run.batch, suffix: run.suffix },
+          },
+          now,
+        )
     }
-    await tx.insert(cartonPrints).values(rows.map(row => ({ id: newId(), cartonId: row.id, runId, printedAt: now, printedBy: ctx.userId, reason: null, barcode: barcodeFor(row.index), weightGrams: labelWeight(state, row.index) })))
+    await tx.insert(cartons).values(rows)
+    await tx.insert(cartonPrints).values(rows.map(row => ({ id: newId(), cartonId: row.id, runId, printedAt: now, printedBy: ctx.userId, reason: null, barcode: row.barcode, weightGrams: labelWeight(state, row.index) })))
     await recordAudit(
       tx,
       meta,
       { action: 'po.labels_printed', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), after: { number: state.row.number, cartons: targets, runId } },
       now,
     )
-    return rows.map(row => stickerOf(state, row.index, row.code, barcodeFor(row.index)))
-  })
+    return rows.map(row => stickerOf(state, row.index, row.code, row.barcode))
+  }
+  const stickers = await withLabelRetry(() => db().transaction(print))
   const message = `${stickers.length} label dikirim ke dialog cetak.`
   return { runId, message, stickers, detail: await purchaseOrderDetail(ctx, poId, now) }
 }

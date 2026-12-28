@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '@/server/db/client'
-import { productionJobs } from '@/server/db/schema'
+import { productionJobs, purchaseOrders } from '@/server/db/schema'
+import { newId } from '@/server/security'
 
 export const closeJobRaw = async (jobId: string): Promise<void> => {
   await db().update(productionJobs).set({ active: null }).where(eq(productionJobs.id, jobId))
@@ -10,4 +11,18 @@ export const jobIdOf = async (number: string): Promise<string> => {
   const [job] = await db().select({ id: productionJobs.id }).from(productionJobs).where(eq(productionJobs.number, number))
   if (!job) throw new Error(`Pekerjaan ${number} tidak ada.`)
   return job.id
+}
+
+export const clonePo = async (poId: string, number: string, issued?: string): Promise<{ id: string; jobId: string }> => {
+  const [order] = await db().select().from(purchaseOrders).where(eq(purchaseOrders.id, poId))
+  if (!order) throw new Error('PO contoh tidak ada.')
+  const [job] = await db().select().from(productionJobs).where(and(eq(productionJobs.producerId, order.producerId), eq(productionJobs.number, order.number)))
+  if (!job) throw new Error('PO contoh belum disiapkan.')
+  const id = newId()
+  const jobId = newId()
+  await db().insert(purchaseOrders).values({ ...order, id, number, issued: issued ?? order.issued })
+  await db()
+    .insert(productionJobs)
+    .values({ ...job, id: jobId, number, snapshot: { ...job.snapshot, number, issued: issued ?? job.snapshot.issued }, labelYear: null, labelBatch: null, labelSuffix: null })
+  return { id, jobId }
 }

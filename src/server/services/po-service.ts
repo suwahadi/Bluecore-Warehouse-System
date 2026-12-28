@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { cartonBarcode14 } from '@/domain/po/barcode'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
+import type { LabelRun } from '@/domain/po/label-run'
 import { labelYearOf } from '@/domain/po/number'
 import { sortReprints, type ReprintView } from '@/domain/po/reprint'
-import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
+import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
 import type { WeightCheckKind } from '@/domain/packing/weight'
 import type { CartonStatusKey } from '@/domain/packing/next-carton'
@@ -20,6 +20,7 @@ import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellati
 import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
 import { activateMasterPo, activeMasterPoOrders, lockActive } from './data-source-service'
+import { cartonBarcodeAt, cartonCodeAt, labelRunFor, type LabelSubject } from './label-run-service'
 
 export const PO_LIST_LIMIT = 5000
 
@@ -90,15 +91,15 @@ export type PoDetail = PoListItem & {
   reprints: ReprintView[]
 }
 
-type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: string; reason: string | null; barcode: string | null }
+type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: string; reason: string | null }
 
-type CartonRecord = { id: string; index: number; code: string; status: CartonStatusKey; shipmentId: string | null; shipmentNumber: string | null; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
+type CartonRecord = { id: string; index: number; code: string; barcode: string | null; status: CartonStatusKey; shipmentId: string | null; shipmentNumber: string | null; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
 
 export type BatchLabelPrint = { at: string; by: string; size: BatchSize; sheet: SheetKind }
 
 export type ReprintRecord = Omit<ReprintView, 'poId' | 'number' | 'producer'>
 
-export type PoJob = { id: string; snapshot: JobSnapshot; lots: Lot[]; version: number; cartons: CartonRecord[]; holds: HoldNote[]; lacks: LackNote[]; batchLabels: BatchLabelPrint[]; reprints: ReprintRecord[] }
+export type PoJob = { id: string; snapshot: JobSnapshot; lots: Lot[]; version: number; issue: number; run: LabelRun | null; cartons: CartonRecord[]; holds: HoldNote[]; lacks: LackNote[]; batchLabels: BatchLabelPrint[]; reprints: ReprintRecord[] }
 
 export type PoProducer = { id: string; code: string; name: string; labelName: string | null; manufacturerNo: number | null }
 
@@ -154,7 +155,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   const cartonRows = await executor.select().from(cartons).where(scope ? inArray(cartons.jobId, jobIds) : undefined)
   const cartonIds = cartonRows.map(carton => carton.id)
   const printRows = await executor
-    .select({ cartonId: cartonPrints.cartonId, runId: cartonPrints.runId, printedAt: cartonPrints.printedAt, by: users.name, reason: cartonPrints.reason, barcode: cartonPrints.barcode })
+    .select({ cartonId: cartonPrints.cartonId, runId: cartonPrints.runId, printedAt: cartonPrints.printedAt, by: users.name, reason: cartonPrints.reason })
     .from(cartonPrints)
     .innerJoin(users, eq(users.id, cartonPrints.printedBy))
     .where(scope ? inArray(cartonPrints.cartonId, cartonIds) : undefined)
@@ -194,7 +195,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   }
   const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
   const cartonsByJob = Map.groupBy(
-    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, status: carton.status, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
+    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, barcode: carton.barcode, status: carton.status, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
     carton => carton.jobId,
   )
   const lacksOf = (jobCartons: CartonRecord[]): LackNote[] =>
@@ -212,6 +213,8 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
           snapshot: job.snapshot,
           lots: job.lots,
           version: job.version,
+          issue: job.issue,
+          run: job.labelYear !== null && job.labelBatch !== null ? { year: job.labelYear, batch: job.labelBatch, suffix: job.labelSuffix ?? 1 } : null,
           cartons: jobCartons,
           holds: (holdsByJob.get(job.id) ?? []).map(row => ({ bn: row.bn, qty: row.qty, reason: row.reason, by: nameOf(row.by) })),
           batchLabels: (batchesByJob.get(job.id) ?? []).map(row => ({ at: row.printedAt.toISOString(), by: nameOf(row.printedBy), size: row.size, sheet: row.sheet })),
@@ -289,16 +292,58 @@ export const listPurchaseOrders = async (ctx: AuthContext, now = new Date()): Pr
   return states.map(state => listItemFor(ctx, state))
 }
 
-const plannedBarcode = (state: PoState, index: number): string | null => {
-  const lots = state.job?.lots ?? []
+export const labelSubjectOf = (state: PoState, job: PoJob): LabelSubject => ({
+  jobId: job.id,
+  producer: state.producer,
+  number: state.row.number,
+  issued: state.row.issued,
+  issue: job.issue,
+  lots: job.lots.length,
+  total: state.totals.total,
+  run: job.run,
+})
+
+type PlannedLabels = (index: number) => { code: string | null; barcode: string | null }
+
+const textOrNull = (work: () => string): string | null => {
   try {
-    return cartonBarcode14({ manufacturerNo: state.producer.manufacturerNo ?? 0, serial: serialOf(state.row.number) ?? 0, issuedYear: state.row.issued, batch: lots.findIndex(lot => index >= lot.from && index <= lot.to) + 1, index })
+    return work()
   } catch {
     return null
   }
 }
 
-const cartonRowsOf = (state: PoState): CartonRow[] => {
+const runOrNull = async (executor: Executor, subject: LabelSubject): Promise<LabelRun | null> => {
+  try {
+    return (await labelRunFor(executor, subject)).run
+  } catch (error) {
+    if (error instanceof AppError) return null
+    throw error
+  }
+}
+
+const plannedLabels = async (executor: Executor, state: PoState): Promise<PlannedLabels> => {
+  const job = state.job
+  const year = labelYearOf(state.row.number, state.row.issued)
+  if (!job || year === null) return () => ({ code: null, barcode: null })
+  const subject = labelSubjectOf(state, job)
+  const run = await runOrNull(executor, subject)
+  return index => ({
+    code: textOrNull(() => cartonCodeAt(subject, run ?? { year, batch: 1, suffix: job.issue }, index)),
+    barcode:
+      run &&
+      textOrNull(() =>
+        cartonBarcodeAt(
+          subject,
+          run,
+          index,
+          job.lots.findIndex(lot => index >= lot.from && index <= lot.to),
+        ),
+      ),
+  })
+}
+
+const cartonRowsOf = (state: PoState, planned: PlannedLabels): CartonRow[] => {
   const job = state.job
   if (!job || !state.row.perBox) return []
   const perBox = state.row.perBox
@@ -306,19 +351,12 @@ const cartonRowsOf = (state: PoState): CartonRow[] => {
     const index = offset + 1
     const record = job.cartons.find(carton => carton.index === index)
     const last = record?.prints.at(-1)
-    let code: string | null = record?.code ?? null
-    if (!code) {
-      try {
-        code = cartonCode(state.producer.code, labelYearOf(state.row.number, state.row.issued), state.row.number, index)
-      } catch {
-        code = null
-      }
-    }
+    const labels = record ?? planned(index)
     return {
       id: record?.id ?? null,
       index,
-      code,
-      barcode: last?.barcode ?? plannedBarcode(state, index),
+      code: labels.code,
+      barcode: labels.barcode,
       qty: pcsInCarton(state.row.qty, perBox, index),
       bn: job.lots.find(lot => index >= lot.from && index <= lot.to)?.bn ?? null,
       print: last ? { by: last.by, count: record?.prints.length ?? 0, reason: last.reason, at: last.printedAt.toISOString() } : null,
@@ -330,7 +368,7 @@ const cartonRowsOf = (state: PoState): CartonRow[] => {
   })
 }
 
-export const detailOf = (ctx: AuthContext, state: PoState, all: PoState[]): PoDetail => {
+const detailOf = (ctx: AuthContext, state: PoState, all: PoState[], planned: PlannedLabels): PoDetail => {
   const packed = (state.job?.cartons ?? []).filter(carton => carton.status === 'selesai' || carton.status === 'terkirim').reduce((sum, carton) => sum + (state.row.perBox ? pcsInCarton(state.row.qty, state.row.perBox, carton.index) : 0), 0)
   const peerLots = all
     .filter(other => other !== state && other.producer.id === state.producer.id && other.job)
@@ -339,7 +377,7 @@ export const detailOf = (ctx: AuthContext, state: PoState, all: PoState[]): PoDe
     ...listItemFor(ctx, state),
     manufacturerNo: state.producer.manufacturerNo,
     cartonWeightGrams: state.row.cartonWeightGrams,
-    job: state.job ? { lots: state.job.lots, cartons: cartonRowsOf(state) } : null,
+    job: state.job ? { lots: state.job.lots, cartons: cartonRowsOf(state, planned) } : null,
     peerLots,
     numbers: { asked: state.row.qty, packed, held: state.job ? heldTotal(state.job) : 0, left: state.row.qty - packed },
     changes: state.changes,
@@ -364,7 +402,8 @@ export const findVisible = (ctx: AuthContext, states: PoState[], id: string): Po
 export const purchaseOrderDetail = async (ctx: AuthContext, id: string, now = new Date()): Promise<PoDetail> => {
   const [po] = await db().select({ producerId: purchaseOrders.producerId }).from(purchaseOrders).where(eq(purchaseOrders.id, id))
   const states = po ? await loadPoState(db(), now, { producerId: po.producerId }) : []
-  return detailOf(ctx, findVisible(ctx, states, id), states)
+  const state = findVisible(ctx, states, id)
+  return detailOf(ctx, state, states, await plannedLabels(db(), state))
 }
 
 const CREATE_WARNING = 'PO ini belum ada di file Master PO. Tambahkan juga ke file supaya catatan Bluecore sama. Impor berikutnya tidak menghapusnya.'

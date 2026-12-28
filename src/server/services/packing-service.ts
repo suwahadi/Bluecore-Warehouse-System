@@ -9,6 +9,7 @@ import { dashedCartonCode, matchTypedPo, parseManualEntry } from '@/domain/packi
 import { cartonBarcode14, cartonBarcodeKey, parseCartonBarcode14 } from '@/domain/po/barcode'
 import { cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { shortDate } from '@/domain/po/lots'
+import { labelYearOf } from '@/domain/po/number'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
 import { cartonLacks, cartonPrints, cartons, dataSourceActive, packingCancellations, packingHolds, producers, productionJobs, purchaseOrders, recordings, users } from '../db/schema'
@@ -83,15 +84,18 @@ const unknownBarcodeMessage = async (producerId: string, barcode: string): Promi
   const [producer] = await db().select({ manufacturerNo: producers.manufacturerNo }).from(producers).where(eq(producers.id, producerId))
   if (!decoded || !producer?.manufacturerNo) return UNKNOWN_BARCODE
   const orders = await db()
-    .select({ number: purchaseOrders.number, issued: purchaseOrders.issued, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox })
+    .select({ number: purchaseOrders.number, issued: purchaseOrders.issued, qty: purchaseOrders.qty, perBox: purchaseOrders.perBox, labelYear: productionJobs.labelYear, labelBatch: productionJobs.labelBatch, lots: productionJobs.lots })
     .from(productionJobs)
     .innerJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
     .where(activeJobs(producerId))
-  const order = orders.find(row => serialOf(row.number) === decoded.serial && row.issued.slice(2, 4) === decoded.yy)
+  const yearOf = (row: (typeof orders)[number]): string => String(row.labelYear ?? labelYearOf(row.number, row.issued) ?? '').slice(-2)
+  const order = orders.find(row => serialOf(row.number) === decoded.serial && yearOf(row) === decoded.yy)
   const total = order?.perBox ? cartonTotals(order.qty, order.perBox).total : 0
   const ours = cartonBarcode14({ manufacturerNo: producer.manufacturerNo, serial: decoded.serial, issuedYear: `20${decoded.yy}`, batch: decoded.batch, index: decoded.index }) === barcode
   if (!order || !ours || decoded.index > total) return UNKNOWN_BARCODE
-  return decoded.batch === 1 ? NOT_PRINTED : `Barcode kardus Kardus ${decoded.index}/${total} tidak cocok dengan BN di sistem. Lapor admin.`
+  const firstBatch = order.labelBatch ?? 1
+  const batchKnown = decoded.batch >= firstBatch && decoded.batch < firstBatch + Math.max(1, order.lots.length)
+  return batchKnown ? NOT_PRINTED : `Barcode kardus Kardus ${decoded.index}/${total} tidak cocok dengan BN di sistem. Lapor admin.`
 }
 
 const resolveOpen = async (producerId: string, text: string): Promise<OpenRequest> => {
@@ -101,10 +105,9 @@ const resolveOpen = async (producerId: string, text: string): Promise<OpenReques
   if (entry.kind === 'carton-barcode') {
     const [found] = await db()
       .select(columns)
-      .from(cartonPrints)
-      .innerJoin(cartons, eq(cartons.id, cartonPrints.cartonId))
+      .from(cartons)
       .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
-      .where(and(eq(cartonPrints.barcode, entry.barcode), producerJobs(producerId)))
+      .where(and(eq(cartons.barcode, entry.barcode), producerJobs(producerId)))
       .limit(1)
     if (!found) throw invalid(await unknownBarcodeMessage(producerId, entry.barcode))
     return { job: found, cartonId: found.cartonId, label: entry.barcode }
@@ -168,7 +171,7 @@ const candidatesOf = (state: PoState, rows: CartonRow[]): Array<NextCandidate & 
 const lastPrint = async (executor: Executor, cartonId: string) =>
   (
     await executor
-      .select({ barcode: cartonPrints.barcode, weightGrams: cartonPrints.weightGrams })
+      .select({ weightGrams: cartonPrints.weightGrams })
       .from(cartonPrints)
       .where(eq(cartonPrints.cartonId, cartonId))
       .orderBy(desc(cartonPrints.printedAt), desc(cartonPrints.id))
@@ -182,7 +185,7 @@ const packingCartonOf = async (executor: Executor, state: PoState, carton: Carto
   return {
     id: carton.id,
     code: carton.code,
-    barcode: print?.barcode ?? null,
+    barcode: carton.barcode,
     index: carton.index,
     total: state.totals.total,
     number: state.row.number,
@@ -298,16 +301,9 @@ export const cancelPacking = async (ctx: AuthContext, cartonId: string, openId: 
   })
 }
 
-const cartonByLabel = async (executor: Executor, rows: CartonRow[], text: string): Promise<CartonRow | undefined> => {
+const cartonByLabel = (rows: CartonRow[], text: string): CartonRow | undefined => {
   const barcode = cartonBarcodeKey(text)
-  if (barcode) {
-    const [hit] = await executor
-      .select({ cartonId: cartonPrints.cartonId })
-      .from(cartonPrints)
-      .where(and(eq(cartonPrints.barcode, barcode), inArray(cartonPrints.cartonId, rows.map(row => row.id))))
-      .limit(1)
-    return rows.find(row => row.id === hit?.cartonId)
-  }
+  if (barcode) return rows.find(row => row.barcode === barcode)
   const code = dashedCartonCode(text)
   return code ? rows.find(row => row.code === code) : undefined
 }
@@ -319,7 +315,7 @@ export const retargetCarton = async (ctx: AuthContext, cartonId: string, input: 
     const { rows, state } = await lockJobCartons(tx, producerId, target, now)
     const open = rows.find(row => row.id === cartonId)
     if (!open || !holds(open, ctx, input.openId)) throw notHolding()
-    const physical = await cartonByLabel(tx, rows, input.labelText)
+    const physical = cartonByLabel(rows, input.labelText)
     if (!physical) throw invalid(`Kode kardus ini milik PO lain. Scan kode kardus ${state.row.number}.`)
     if (physical.id === open.id) return { openId: input.openId, carton: await packingCartonOf(tx, state, open, rows) }
     const problem = retargetProblem(candidatesOf(state, rows), open.index, physical.index, pcsInCarton(state.row.qty, state.row.perBox ?? 1, open.index))
@@ -334,14 +330,11 @@ export const retargetCarton = async (ctx: AuthContext, cartonId: string, input: 
   })
 }
 
-const labelMatches = async (executor: Executor, carton: CartonRow, text: string): Promise<boolean> => {
+const labelMatches = (carton: CartonRow, text: string): boolean => {
   const barcode = cartonBarcodeKey(text)
   const code = dashedCartonCode(text)
   if (carton.packingLabel && (barcode ?? code) === carton.packingLabel) return true
-  if (code) return code === carton.code
-  if (!barcode) return false
-  const [hit] = await executor.select({ id: cartonPrints.id }).from(cartonPrints).where(and(eq(cartonPrints.cartonId, carton.id), eq(cartonPrints.barcode, barcode))).limit(1)
-  return hit !== undefined
+  return code ? code === carton.code : barcode !== null && barcode === carton.barcode
 }
 
 export const closeCarton = async (
@@ -362,7 +355,7 @@ export const closeCarton = async (
       throw invalid(carton.status === 'terkirim' ? 'Kardus ini sudah terkirim.' : `Kardus ini sudah selesai dipacking oleh ${await userName(tx, carton.closedBy)} dan siap kirim.`)
     }
     if (!holds(carton, ctx, openId)) throw notHolding()
-    if (!(await labelMatches(tx, carton, input.labelText))) throw invalid(CLOSE_LABEL)
+    if (!labelMatches(carton, input.labelText)) throw invalid(CLOSE_LABEL)
     const qty = pcsInCarton(state.row.qty, state.row.perBox ?? 1, carton.index)
     if (input.scanned !== qty) throw invalid(`Isi belum lengkap: ${input.scanned} dari ${qty} pcs.`)
     if (!Number.isInteger(input.weightGrams) || input.weightGrams < 50 || input.weightGrams > 60000) throw invalid('Isi berat kardus.')
