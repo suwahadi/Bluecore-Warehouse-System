@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { spacedCartonBarcode } from '@/domain/po/barcode'
+import { cartonTone } from '@/domain/po/status'
 import { formatDateTime } from '@/lib/format'
 import type { CartonPacking, CartonRow } from '@/server/services/job-records'
 import type { PoDetail } from '@/server/services/po-service'
@@ -37,7 +38,8 @@ export function RequestForm({ label, busy, onCancel, onSubmit }: { label: string
   )
 }
 
-function PackingCell({ packing }: { packing: CartonPacking }) {
+export function PackingCell({ packing }: { packing: CartonPacking | null }) {
+  if (!packing?.done) return packing?.by ?? '—'
   const note = packingNote(packing, formatDateTime)
   return (
     <>
@@ -110,11 +112,7 @@ export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonT
                   )}
                 </td>
                 <td>
-                  {carton.packing?.done ? (
-                    <PackingCell packing={carton.packing} />
-                  ) : (
-                    (carton.packing?.by ?? '—')
-                  )}
+                  <PackingCell packing={carton.packing} />
                   {carton.cancellations.map(item => (
                     <small key={item.at}>{`Dibatalkan ${formatDateTime(item.at)} · ${item.by} · ${item.reason}`}</small>
                   ))}
@@ -122,7 +120,7 @@ export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonT
                 <td>
                   {carton.status ? (
                     <span className="resi-cell">
-                      <span className={`resi-status tone-${carton.status === 'Selesai packing' || carton.status === 'Siap jalan' || carton.status === 'Terkirim' ? 'done' : 'ready'}`}>{carton.status}</span>
+                      <span className={`resi-status tone-${cartonTone(carton.status)}`}>{carton.status}</span>
                       {carton.shipment && <small>{carton.shipment}</small>}
                     </span>
                   ) : (

@@ -1,0 +1,5 @@
+.carton-list .carton-video{color:#024c90;background:#e8f0f9;border-radius:8px;place-items:center;width:40px;height:40px;display:inline-grid}
+.carton-list .carton-video:hover{background:#d6e4f3}
+.carton-list .carton-video:focus-visible{outline-offset:1px;outline:2px solid #024c90}
+.carton-list td .resi-status{white-space:nowrap}
+:is([data-theme=dark],[data-theme=contrast]) .carton-list .carton-video{color:#9cc8f2;background:#14304f}

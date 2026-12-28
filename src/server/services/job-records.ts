@@ -70,6 +70,22 @@ const reprintRecordOf = (row: typeof reprintRequests.$inferSelect, nameOf: (id: 
   version: row.version,
 })
 
+export const cartonPackingOf = (carton: typeof cartons.$inferSelect, nameOf: (id: string | null) => string): CartonPacking | null => {
+  if (carton.status === 'packing' && carton.packingBy) return { by: nameOf(carton.packingBy), done: false, weightGrams: null, at: null, weightCheck: null, labelGrams: null, diffGrams: null, confirmedAt: null }
+  if ((carton.status === 'selesai' || carton.status === 'terkirim' || carton.status === 'ditarik') && carton.closedBy)
+    return {
+      by: nameOf(carton.closedBy),
+      done: true,
+      weightGrams: carton.weightGrams,
+      at: carton.closedAt?.toISOString() ?? null,
+      weightCheck: carton.weightCheck,
+      labelGrams: carton.weightLabelGrams,
+      diffGrams: carton.weightGrams !== null && carton.weightLabelGrams !== null ? carton.weightGrams - carton.weightLabelGrams : null,
+      confirmedAt: carton.weightConfirmedAt?.toISOString() ?? null,
+    }
+  return null
+}
+
 export const isArchived = (job: PoJob | null): boolean => {
   if (!job?.snapshot.perBox) return false
   const { total } = cartonTotals(job.snapshot.qty, job.snapshot.perBox)
@@ -107,24 +123,9 @@ export const loadJobRecords = async (executor: Executor, jobIds: readonly string
   )
   const holdsByJob = Map.groupBy(await executor.select().from(packingHolds).where(jobIds ? inArray(packingHolds.jobId, jobIds) : undefined).orderBy(asc(packingHolds.at)), row => row.jobId)
   const lacksByCarton = Map.groupBy(await executor.select().from(cartonLacks).where(jobIds ? inArray(cartonLacks.cartonId, cartonIds) : undefined).orderBy(asc(cartonLacks.at)), row => row.cartonId)
-  const packingOf = (carton: (typeof cartonRows)[number]): CartonPacking | null => {
-    if (carton.status === 'packing' && carton.packingBy) return { by: nameOf(carton.packingBy), done: false, weightGrams: null, at: null, weightCheck: null, labelGrams: null, diffGrams: null, confirmedAt: null }
-    if ((carton.status === 'selesai' || carton.status === 'terkirim' || carton.status === 'ditarik') && carton.closedBy)
-      return {
-        by: nameOf(carton.closedBy),
-        done: true,
-        weightGrams: carton.weightGrams,
-        at: carton.closedAt?.toISOString() ?? null,
-        weightCheck: carton.weightCheck,
-        labelGrams: carton.weightLabelGrams,
-        diffGrams: carton.weightGrams !== null && carton.weightLabelGrams !== null ? carton.weightGrams - carton.weightLabelGrams : null,
-        confirmedAt: carton.weightConfirmedAt?.toISOString() ?? null,
-      }
-    return null
-  }
   const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
   const cartonsByJob = Map.groupBy(
-    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, barcode: carton.barcode, status: carton.status, station: carton.packingStation, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
+    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, barcode: carton.barcode, status: carton.status, station: carton.packingStation, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: cartonPackingOf(carton, nameOf), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
     carton => carton.jobId,
   )
   const lacksOf = (jobCartons: CartonRecord[]): LackNote[] =>

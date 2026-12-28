@@ -33,6 +33,19 @@ export function FilterSelect({ icon: Icon, label, value, onChange, options, base
   )
 }
 
+type FilterToggleProps = { icon: LucideIcon; label: string; on: boolean; onChange: (on: boolean) => void }
+
+export function FilterToggle({ icon: Icon, label, on, onChange }: FilterToggleProps) {
+  return (
+    <span className={`fi-btn${on ? ' is-active' : ''}`}>
+      <button type="button" aria-label={label} aria-pressed={on} title={label} onClick={() => onChange(!on)}>
+        <Icon size={18} aria-hidden="true" />
+      </button>
+      {on && <span className="fi-dot" />}
+    </span>
+  )
+}
+
 const dateLabel = (value: string): string => new Date(`${value}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 type FilterDateProps = { icon: LucideIcon; label: string; value: string; onChange: (value: string) => void }

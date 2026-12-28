@@ -52,6 +52,11 @@ export type CartonStatusLabel = (typeof CARTON_STATUS_LABEL)[CartonStatusKey] | 
 
 export const cartonStatusLabel = (status: CartonStatusKey, shipmentId: string | null): CartonStatusLabel => (status === 'selesai' && shipmentId ? 'Siap jalan' : CARTON_STATUS_LABEL[status])
 
+export const cartonTone = (status: CartonStatusLabel): 'done' | 'attention' | 'ready' => {
+  if (status === 'Ditarik') return 'attention'
+  return status === 'Selesai packing' || status === 'Siap jalan' || status === 'Terkirim' ? 'done' : 'ready'
+}
+
 const cartonText = (snapshot: JobSnapshot): string => (snapshot.perBox && snapshot.box ? `${snapshot.perBox} per ${snapshot.box}` : 'belum ada')
 
 export const poChanges = (snapshot: JobSnapshot, current: JobSnapshot): string[] =>

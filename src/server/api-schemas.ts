@@ -3,6 +3,7 @@ import { ACCOUNT_STATUSES } from '@/domain/account'
 import { USERNAME_PATTERN, USERNAME_RULE } from '@/domain/credentials'
 import { normalizeMarkers, RECORDING_CONTAINERS } from '@/domain/packing/recording'
 import { normalizePhone, PHONE_RULE } from '@/domain/phone'
+import { CARTON_FILTER_STATUSES, CARTON_FILTER_WEIGHTS } from '@/domain/po/carton-filter'
 import { RECORDING_KINDS } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
 
@@ -336,6 +337,14 @@ export const recordingListQuery = z.strictObject({
   tanggal: z.iso.date().optional(),
   produsen: entityId.optional(),
   halaman: z.coerce.number().int().min(1).max(10000).optional(),
+})
+
+export const cartonListQuery = z.strictObject({
+  cari: z.string().max(120).optional(),
+  produsen: entityId.optional(),
+  po: z.string().max(100).optional(),
+  status: z.enum(CARTON_FILTER_STATUSES).optional(),
+  berat: z.enum(CARTON_FILTER_WEIGHTS).optional(),
 })
 
 export const recordingHoldBody = z.strictObject({ hold: z.boolean() })

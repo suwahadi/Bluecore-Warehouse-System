@@ -74,7 +74,7 @@ export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[]
         .set({ lots, snapshot, version: existing.version + 1, updatedAt: now, updatedBy: ctx.userId })
         .where(eq(productionJobs.id, existing.id))
     } else {
-      await tx.insert(productionJobs).values({ id: newId(), producerId: state.row.producerId, number: state.row.number, snapshot, lots, createdAt: now, updatedAt: now, updatedBy: ctx.userId })
+      await tx.insert(productionJobs).values({ id: newId(), producerId: state.row.producerId, number: state.row.number, issue: state.row.issue, snapshot, lots, createdAt: now, updatedAt: now, updatedBy: ctx.userId })
     }
     await recordAudit(
       tx,

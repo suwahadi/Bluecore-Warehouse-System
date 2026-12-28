@@ -86,6 +86,17 @@ test('Reject dua kali: terbitan ke-3 dan semua barcode berbeda', async () => {
   assert.deepEqual((await closuresOf(po.number)).map(closure => closure.issue), [1, 2])
 })
 
+test('pekerjaan tiap terbitan menyimpan nomor terbitannya, dan batch berikutnya bukan pergeseran', async () => {
+  const { superadminCtx, admin, po } = await packingSetup()
+  await rejectPurchaseOrder(superadminCtx, po.id, rejection(), meta, NOW)
+  await prepare(admin, po.id, 1)
+  await rejectPurchaseOrder(superadminCtx, po.id, rejection({ issue: 2 }), meta, NOW)
+  await prepare(admin, po.id, 1)
+  const jobs = await db().select({ issue: productionJobs.issue, batch: productionJobs.labelBatch, suffix: productionJobs.labelSuffix }).from(productionJobs).where(eq(productionJobs.number, po.number)).orderBy(productionJobs.issue)
+  assert.deepEqual(jobs, [{ issue: 1, batch: 1, suffix: 1 }, { issue: 2, batch: 2, suffix: 2 }, { issue: 3, batch: 3, suffix: 3 }])
+  assert.equal(await auditCount('po.barcode_shifted'), 0)
+})
+
 test('produk dan qty diubah: isi dan total kardus dihitung ulang, nilai lama tersimpan', async () => {
   const { superadminCtx, po } = await packingSetup()
   const item = await rejectPurchaseOrder(superadminCtx, po.id, rejection({ product: { ean13: po.ean13!, qty: 30 } }), meta, NOW)

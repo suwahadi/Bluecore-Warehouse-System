@@ -1,16 +1,15 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
 import { dashedCartonCode } from '@/domain/packing/scan'
 import type { RecordingMarker } from '@/domain/packing/recording'
-import { cartonBarcodeKey } from '@/domain/po/barcode'
 import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
 import { shortDate } from '@/domain/po/lots'
 import { RECORDING_PAGE_SIZE, recordingStatus, wibDayBounds, type RecordingKind, type RecordingStatus } from '@/domain/recordings/rules'
 import { db } from '../db/client'
-import { escapeLike } from '../db/like'
 import { cartons, packingCancellations, poClosures, producers, productionJobs, recordings, users } from '../db/schema'
 import type { AuthContext } from '../sessions'
+import { cartonSearch } from './carton-search'
 import { visibleJob } from './closure-service'
 
 export type RecordingFilter = { cari?: string; jenis?: RecordingKind; stasiun?: string; packer?: string; tanggal?: string; produsen?: string; halaman?: number }
@@ -76,8 +75,6 @@ const KIND_CONDITION: Record<Exclude<RecordingKind, 'semua'>, SQL> = {
   hold: isNotNull(recordings.heldAt),
 }
 
-const snapshotText = (field: 'product' | 'variant'): SQL => sql`lower(json_unquote(json_extract(${productionJobs.snapshot}, ${`$.${field}`})))`
-
 const producerScope = (ctx: AuthContext, produsen?: string): SQL | undefined => {
   if (ctx.role === 'superadmin') return produsen ? eq(recordings.producerId, produsen) : undefined
   return ctx.role === 'admin' && ctx.producer ? eq(recordings.producerId, ctx.producer.id) : sql`false`
@@ -86,19 +83,10 @@ const producerScope = (ctx: AuthContext, produsen?: string): SQL | undefined => 
 const scopeOf = (ctx: AuthContext, produsen?: string): SQL | undefined =>
   and(producerScope(ctx, produsen), inArray(recordings.jobId, db().select({ id: productionJobs.id }).from(productionJobs).where(visibleJob())))
 
-const searchOf = (cari: string | undefined): SQL | undefined => {
-  const text = cari?.trim()
-  if (!text) return undefined
-  const barcode = cartonBarcodeKey(text)
-  if (barcode) return eq(cartons.barcode, barcode)
-  const pattern = `%${escapeLike((dashedCartonCode(text) ?? text).toLowerCase())}%`
-  return or(like(productionJobs.number, pattern), like(cartons.code, pattern), like(snapshotText('product'), pattern), like(snapshotText('variant'), pattern))
-}
-
 const filterOf = (filter: RecordingFilter): Array<SQL | undefined> => {
   const day = filter.tanggal ? wibDayBounds(filter.tanggal) : null
   return [
-    searchOf(filter.cari),
+    cartonSearch(filter.cari),
     filter.jenis && filter.jenis !== 'semua' ? KIND_CONDITION[filter.jenis] : undefined,
     filter.stasiun ? eq(recordings.station, filter.stasiun) : undefined,
     filter.packer ? eq(recordings.packedBy, filter.packer) : undefined,
