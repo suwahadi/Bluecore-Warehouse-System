@@ -69,6 +69,14 @@ test('scan pcs: barang salah, NOMOR PO, label kardus lain, label sendiri terlalu
   assert.deepEqual(scan(state, OWN_BARCODE).notice, { tone: 'info', text: 'Timbang dan isi berat dulu, lalu scan label ini.' })
 })
 
+test('packing vendor Logisto: barcode 8998 diterima, barcode lama produk yang sama ditolak', () => {
+  const logisto = stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton: { ...carton, producer: 'Logisto', product: 'FishBond', variant: '10 gr', ean13: '8998018001039', box: 'Kardus Logisto' } })
+  const old = scan(logisto, '8991018001030')
+  assert.deepEqual([old.scanned, old.wrong, old.wrongScans], [0, '8991018001030', 1])
+  const right = scan(old, '8998018001039')
+  assert.deepEqual([right.scanned, right.wrong], [1, null])
+})
+
 test('stiker terbitan yang di-reject dijawab dengan pesannya sendiri selama kardus belum ditutup', () => {
   const old = barcode(9)
   const opened = stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton: { ...carton, rejectedLabels: [old, 'CNTG-26-0001-009'] } })

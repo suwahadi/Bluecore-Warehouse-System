@@ -98,7 +98,7 @@ export function PoView({ items, role, userId, username, producerName, producers,
       <PageHeading
         crumbs={[{ label: 'Home', href: '/' }, { label: title }]}
         title={title}
-        description={superadmin ? 'PO semua produsen, tanpa harga. Isi per kardus mengikuti 03B.' : 'PO dari Bluecore untuk produsen Anda. Isi per kardus mengikuti 03B.'}
+        description={superadmin ? 'PO semua produsen, tanpa harga. Isi per kardus mengikuti standar kardus.' : 'PO dari Bluecore untuk produsen Anda. Isi per kardus mengikuti standar kardus.'}
         actions={<PoActions superadmin={superadmin} producing={running.length} onRunning={() => setPanel('running')} onImport={() => setPanel('import')} onCreate={() => setForm({ kind: 'create' })} />}
       />
       {flash && (
