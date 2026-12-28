@@ -1,5 +1,5 @@
 import { poDetailEnvelope, poItemEnvelope } from '@/server/api-responses'
-import { poEditBody, reasonBody } from '@/server/api-schemas'
+import { poDeleteBody, poEditBody } from '@/server/api-schemas'
 import { defineRoute, json } from '@/server/http'
 import { pathId } from '@/server/route-params'
 import { deletePurchaseOrder, purchaseOrderDetail, updatePurchaseOrder } from '@/server/services/po-service'
@@ -22,10 +22,10 @@ export const PATCH = defineRoute({
 
 export const DELETE = defineRoute({
   access: { kind: 'permission', permission: 'purchase.manage' },
-  doc: { tag: 'PO', summary: 'Menghapus PO dari Master PO yang dipakai', description: 'Ditolak bila label kardus sudah dicetak. Versi sebelumnya bisa dipulihkan.', success: { status: 204 }, errors: ['NOT_FOUND'], stepUp: 'always' },
-  body: reasonBody,
+  doc: { tag: 'PO', summary: 'Menghapus PO dari Master PO yang dipakai', description: 'PO yang belum diproses dihapus tanpa alasan dan tanpa password. PO yang sudah diproses atau pernah di-reject wajib alasan dan konfirmasi password. Ditolak bila ada kardus yang sedang dipacking, sudah terkirim, atau masuk surat jalan. Versi sebelumnya bisa dipulihkan.', success: { status: 204 }, errors: ['NOT_FOUND', 'STEP_UP_REQUIRED'] },
+  body: poDeleteBody,
   handler: async ({ ctx, params, body, meta }) => {
-    await deletePurchaseOrder(ctx, pathId(params), body.reason, meta)
+    await deletePurchaseOrder(ctx, pathId(params), body.reason ?? null, meta)
     return json(null, 204)
   },
 })

@@ -130,6 +130,8 @@ export const statusChangeBody = z.strictObject({ version, reason })
 
 export const reasonBody = z.strictObject({ reason })
 
+export const poDeleteBody = z.strictObject({ reason: z.string().trim().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.').optional() })
+
 const stationName = z.string().trim().min(2, 'Nama stasiun minimal 2 karakter.').max(40, 'Nama stasiun maksimal 40 karakter.').regex(NO_CONTROL_CHARS)
 
 export const createStationBody = z.strictObject({ name: stationName.optional() })

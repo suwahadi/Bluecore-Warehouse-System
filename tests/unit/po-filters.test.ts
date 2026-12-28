@@ -7,7 +7,7 @@ const po = (overrides: Partial<PoListItem>): PoListItem => ({
   id: 'id',
   producer: { id: 'cntg', code: 'CNTG', name: 'Cantiga' },
   no: 1,
-  number: 'PO.001/CNTG/FLEXO/2026',
+  issue: 1, number: 'PO.001/CNTG/FLEXO/2026',
   origin: 'file',
   planned: '',
   issued: '2026-11-17',

@@ -250,6 +250,7 @@ const poItemShape = {
   producer: z.strictObject({ id: z.string(), code: z.string(), name: z.string() }),
   no: z.int(),
   number: z.string(),
+  issue: z.int(),
   origin: z.enum(['file', 'aplikasi']),
   planned: z.string(),
   issued: z.string(),

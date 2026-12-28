@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
 import type { LabelRun } from '@/domain/po/label-run'
+import { deleteBlocker } from '@/domain/po/closure'
 import { labelYearOf } from '@/domain/po/number'
 import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
@@ -19,6 +20,7 @@ import { db, type Executor } from '../db/client'
 import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellations, packingHolds, producers, productionJobs, products, purchaseOrders, reprintRequests, shipments, users } from '../db/schema'
 import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
+import { closeIssue } from './closure-service'
 import { activateMasterPo, activeMasterPoOrders, lockActive } from './data-source-service'
 import { cartonBarcodeAt, cartonCodeAt, labelRunFor, type LabelSubject } from './label-run-service'
 
@@ -29,6 +31,7 @@ export type PoListItem = {
   producer: { id: string; code: string; name: string }
   no: number
   number: string
+  issue: number
   origin: 'file' | 'aplikasi'
   planned: string
   issued: string
@@ -93,7 +96,7 @@ export type PoDetail = PoListItem & {
 
 type PrintRecord = { cartonId: string; runId: string; printedAt: Date; by: string; reason: string | null }
 
-type CartonRecord = { id: string; index: number; code: string; barcode: string | null; status: CartonStatusKey; shipmentId: string | null; shipmentNumber: string | null; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
+type CartonRecord = { id: string; index: number; code: string; barcode: string | null; status: CartonStatusKey; station: string | null; shipmentId: string | null; shipmentNumber: string | null; prints: PrintRecord[]; packing: CartonPacking | null; cancellations: Array<{ at: string; by: string; reason: string }> }
 
 export type BatchLabelPrint = { at: string; by: string; size: BatchSize; sheet: SheetKind }
 
@@ -195,7 +198,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
   }
   const printsByCarton = Map.groupBy(printRows, print => print.cartonId)
   const cartonsByJob = Map.groupBy(
-    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, barcode: carton.barcode, status: carton.status, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
+    cartonRows.map(carton => ({ id: carton.id, jobId: carton.jobId, index: carton.index, code: carton.code, barcode: carton.barcode, status: carton.status, station: carton.packingStation, shipmentId: carton.shipmentId, shipmentNumber: carton.shipmentId ? (shipmentNumbers.get(carton.shipmentId) ?? null) : null, prints: printsByCarton.get(carton.id) ?? [], packing: packingOf(carton), cancellations: (cancellationsByCarton.get(carton.id) ?? []).map(row => ({ at: row.cancelledAt.toISOString(), by: nameOf(row.cancelledBy), reason: row.reason })) })),
     carton => carton.jobId,
   )
   const lacksOf = (jobCartons: CartonRecord[]): LackNote[] =>
@@ -258,6 +261,7 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
       producer: { id: producer.id, code: producer.code, name: producer.name },
       no: row.no,
       number: row.number,
+      issue: row.issue,
       origin: row.origin,
       planned: row.planned,
       issued: row.issued,
@@ -587,18 +591,28 @@ export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: P
   return listItemByKey(ctx, orderKey(order), now)
 }
 
-export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: string, meta: RequestMeta, now = new Date()): Promise<void> => {
+const REASON_TOO_SHORT = 'Isi alasan minimal 3 karakter.'
+
+export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: string | null, meta: RequestMeta, now = new Date()): Promise<void> => {
   requireManager(ctx)
-  requireStepUp(ctx, now)
+  const given = reason?.trim() || null
   await db().transaction(async tx => {
     await lockActive(tx, 'po', now)
     const state = (await loadPoState(tx, now)).find(candidate => candidate.row.id === id)
     if (!state) throw new AppError('NOT_FOUND')
-    if (state.printed > 0) throw new AppError('VALIDATION_FAILED', { message: 'Label kardus PO ini sudah dicetak. PO tidak bisa dihapus.' })
+    const blocker = deleteBlocker(state.job?.cartons ?? [])
+    if (blocker) throw new AppError('VALIDATION_FAILED', { message: blocker })
+    if (state.job !== null || state.row.issue > 1) {
+      if ((given ?? '').length < 3) throw new AppError('VALIDATION_FAILED', { message: REASON_TOO_SHORT, fields: { reason: REASON_TOO_SHORT } })
+      requireStepUp(ctx, now)
+    }
     const key = orderKey(state.row)
     const stored = await activeMasterPoOrders(tx)
-    const version = await activateMasterPo(tx, stored.filter(order => orderKey(order) !== key), { label: `Hapus ${state.row.number}`, note: reason }, ctx, now)
-    await auditPo(tx, ctx, meta, now, { action: 'po.deleted', number: state.row.number, reason, version })
+    const order = stored.find(candidate => orderKey(candidate) === key)
+    if (!order) throw new AppError('NOT_FOUND')
+    await closeIssue(tx, { state, order, kind: 'hapus', reason: given, ctx, now })
+    const version = await activateMasterPo(tx, stored.filter(order => orderKey(order) !== key), { label: `Hapus ${state.row.number}`, note: given }, ctx, now)
+    await auditPo(tx, ctx, meta, now, { action: 'po.deleted', number: state.row.number, reason: given, version })
   })
 }
 

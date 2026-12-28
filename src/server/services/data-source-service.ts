@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, inArray, lte, max, sql } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { cartonCodeClashes } from '@/domain/po/cartons'
+import { numberKeyOf } from '@/domain/po/number'
 import { deriveMaster, type ActiveSources, type DerivedOrder, type DeriveProducer } from '@/domain/sources/derive'
 import { parseEan13 } from '@/domain/sources/ean'
 import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
@@ -31,6 +32,7 @@ import { requireStepUp } from '../guards'
 import { newId } from '../security'
 import { readWorkbook } from '../sources/workbook'
 import type { AuthContext } from '../sessions'
+import { closuresByKey } from './closure-service'
 
 type Origin = 'impor' | 'aplikasi' | 'pulihkan'
 
@@ -368,6 +370,7 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
         })),
       ),
   )
+  const closures = await closuresByKey(executor)
   const existing = await executor.select({ id: purchaseOrders.id, producerId: purchaseOrders.producerId, number: purchaseOrders.number }).from(purchaseOrders)
   const idByKey = new Map(existing.map(row => [orderKey(row), row.id]))
   const rows = derived.orders.map((order, position) => ({
@@ -392,12 +395,13 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
     box: order.box,
     cartonWeightGrams: order.cartonWeightGrams,
     issues: order.issues,
+    issue: 1 + (closures.get(numberKeyOf(order))?.rejects ?? 0),
     updatedAt: now,
   }))
   const keep = new Set(rows.map(row => row.id))
   const stale = existing.filter(row => !keep.has(row.id)).map(row => row.id)
   await inChunks(stale, 500, chunk => executor.delete(purchaseOrders).where(inArray(purchaseOrders.id, chunk)))
-  const updatable = ['position', 'no', 'planned', 'issued', 'deadline', 'product', 'variant', 'sku', 'qty', 'origin', 'filePerBox', 'fileBox', 'ean13', 'productCode', 'perBox', 'box', 'cartonWeightGrams', 'issues', 'updatedAt'] as const
+  const updatable = ['position', 'no', 'planned', 'issued', 'deadline', 'product', 'variant', 'sku', 'qty', 'origin', 'filePerBox', 'fileBox', 'ean13', 'productCode', 'perBox', 'box', 'cartonWeightGrams', 'issues', 'issue', 'updatedAt'] as const
   await inChunks(rows, 500, chunk =>
     executor
       .insert(purchaseOrders)
