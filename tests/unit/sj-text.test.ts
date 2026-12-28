@@ -120,3 +120,7 @@ test('P0. dengan angka nol dibaca sebagai PO., dan rentang tanpa nomor PO dicata
   assert.deepEqual(loose.ranges.map(range => `${range.po} ${range.index}/${range.total}`), ['PO.0031/CNTG/FLEXO/2026 1/2', 'PO.0031/CNTG/FLEXO/2026 2/2'])
   assert.deepEqual(loose.loose, [{ list: '1-3, 5', total: 25 }])
 })
+
+test('kode kardus berakhiran terbitan terbaca utuh di dokumen', () => {
+  assert.deepEqual(readSjDocument('Kode CNTG-26-0047-001-2, CNTG-26-0047-002').codes, ['CNTG-26-0047-001-2', 'CNTG-26-0047-002'])
+})

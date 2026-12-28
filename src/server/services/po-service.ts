@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
+import { labelYearOf } from '@/domain/po/number'
 import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonCode, cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
@@ -308,7 +309,7 @@ const cartonRowsOf = (state: PoState): CartonRow[] => {
     let code: string | null = record?.code ?? null
     if (!code) {
       try {
-        code = cartonCode(state.producer.code, state.row.issued, state.row.number, index)
+        code = cartonCode(state.producer.code, labelYearOf(state.row.number, state.row.issued), state.row.number, index)
       } catch {
         code = null
       }

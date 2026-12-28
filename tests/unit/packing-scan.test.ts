@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { classifyScan, matchTypedPo, parseManualEntry } from '@/domain/packing/scan'
+import { classifyScan, dashedCartonCode, matchTypedPo, parseManualEntry } from '@/domain/packing/scan'
 
 test('jenis scan: NOMOR PO, BARCODE KARDUS, EAN produk, kode kardus, dan lainnya', () => {
   assert.deepEqual(classifyScan(' 12739991701874 '), { kind: 'carton-barcode', barcode: '12739991701874' })
@@ -40,4 +40,11 @@ test('awalan AIM dari scanner dibuang untuk semua jenis scan', () => {
   assert.deepEqual(classifyScan(']c1CNTG-26-0020-003'), { kind: 'carton-code', code: 'CNTG-26-0020-003' })
   assert.deepEqual(parseManualEntry(']C0PO0020CNTGFLEXO2026'), { kind: 'po', number: 'PO0020CNTGFLEXO2026' })
   assert.deepEqual(parseManualEntry(' ]C012 7399 9170 1874 '), { kind: 'carton-barcode', barcode: '12739991701874' })
+})
+
+test('kode kardus terbaca dengan dan tanpa akhiran terbitan', () => {
+  assert.equal(dashedCartonCode('cntg 26 0047 001'), 'CNTG-26-0047-001')
+  assert.equal(dashedCartonCode('CNTG-26-0047-001-2'), 'CNTG-26-0047-001-2')
+  assert.equal(dashedCartonCode('CNTG-26-0047-001-12'), 'CNTG-26-0047-001-12')
+  assert.equal(dashedCartonCode('CNTG-26-0047-001-0'), null)
 })

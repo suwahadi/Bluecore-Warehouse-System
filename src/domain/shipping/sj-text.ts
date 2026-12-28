@@ -24,7 +24,7 @@ const PO_NUMBER = /\bPO\.?([0-9O]{0,5}[0-9][0-9O]{0,5})(?![A-Za-z])((?:\/[A-Z0-9
 
 const CARTON_RANGES = /\b(?:Kardus|Dus)\s*((?:\d{1,3}(?:-\d{1,3})?\s*,\s*)*\d{1,3}(?:-\d{1,3})?)\/(\d{1,3})/gi
 
-const CARTON_CODE = /(?<![A-Za-z0-9])([A-Za-z]{4})[\s-]?(\d{2})[\s-]?(\d{4})[\s-]?(\d{3})(?![0-9])/g
+const CARTON_CODE = /(?<![A-Za-z0-9])([A-Za-z]{4})[\s-]?(\d{2})[\s-]?(\d{4})[\s-]?(\d{3})(?:-([1-9]\d?))?(?![0-9])/g
 
 const MAX_INDEX = 999
 
@@ -85,6 +85,6 @@ export const readSjDocument = (raw: string): SjDocument => {
     poNumbers: [...new Set(pos.map(po => po.po))],
     ranges,
     loose: paired.flatMap(({ po, list, total }) => (po ? [] : [{ list, total }])),
-    codes: [...text.matchAll(CARTON_CODE)].map(([, code = '', year, serial, index]) => `${code.toUpperCase()}-${year}-${serial}-${index}`),
+    codes: [...text.matchAll(CARTON_CODE)].map(([, code = '', ...parts]) => [code.toUpperCase(), ...parts].filter(Boolean).join('-')),
   }
 }

@@ -149,16 +149,16 @@ test('hasil periksa Master PO dari sebelum aturan gabung (tanpa layar gabung) di
 
 test('Ganti yang membuat kode kardus bentrok tidak terlihat di Periksa dan ditolak saat Simpan', async () => {
   const { cantiga, ctx } = await seeded()
-  const older: FixtureOrder = { no: 3, number: 'PO.1/CNTG/FLEXO/2026', deadline: 46346, product: 'Probiomax', variant: '500 ml', qty: 30, issued: 45978 }
+  const older: FixtureOrder = { no: 3, number: 'PO.1/CNTG/FLEXO', deadline: 46346, product: 'Probiomax', variant: '500 ml', qty: 30, issued: 45978 }
   await importAndApply(ctx, 'po', masterPoFile([...CANTIGA_ORDERS, older]))
   const review = await startImport(ctx, 'po', masterPoFile([{ ...older, issued: 46343 }]))
   assert.deepEqual(review.problems, [])
   assert.deepEqual(
     review.merge?.conflicts.map(conflict => conflict.number),
-    ['PO.1/CNTG/FLEXO/2026'],
+    ['PO.1/CNTG/FLEXO'],
   )
-  await assert.rejects(applyImport(ctx, 'po', review.id, { note: null, replace: [key(cantiga, 'PO.1/CNTG/FLEXO/2026')] }, meta), {
-    message: 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/FLEXO/2026 menghasilkan kode kardus yang sama',
+  await assert.rejects(applyImport(ctx, 'po', review.id, { note: null, replace: [key(cantiga, 'PO.1/CNTG/FLEXO')] }, meta), {
+    message: 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/FLEXO menghasilkan kode kardus yang sama',
   })
 })
 

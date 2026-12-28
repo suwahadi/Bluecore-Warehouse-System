@@ -6,8 +6,8 @@ export type ScanInput = { kind: 'carton-barcode'; barcode: string } | { kind: 'c
 export type ManualEntry = { kind: 'carton-barcode'; barcode: string } | { kind: 'carton-code'; code: string } | { kind: 'po'; number: string }
 
 export const dashedCartonCode = (text: string): string | null => {
-  const match = text.toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z]{4})(\d{2})(\d{4})(\d{3})$/)
-  return match ? `${match[1]}-${match[2]}-${match[3]}-${match[4]}` : null
+  const match = text.toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z]{4})(\d{2})(\d{4})(\d{3})([1-9]\d?)?$/)
+  return match ? match.slice(1).filter(Boolean).join('-') : null
 }
 
 const looksLikePo = (text: string): boolean => /^\d{1,4}$/.test(text) || /^PO/i.test(text)

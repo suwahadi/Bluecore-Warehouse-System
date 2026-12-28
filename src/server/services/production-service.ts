@@ -4,6 +4,7 @@ import { labelWeightOf } from '@/domain/packing/weight'
 import { cartonBarcode14 } from '@/domain/po/barcode'
 import { cartonCode, pcsInCarton, serialOf } from '@/domain/po/cartons'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
+import { labelYearOf } from '@/domain/po/number'
 import { preparationMessage, shortDate, validateLots, type LotInput } from '@/domain/po/lots'
 import { recordAudit, type RequestMeta } from '../audit'
 import { config } from '../config'
@@ -118,7 +119,7 @@ const stickerOf = (state: PoState, index: number, code: string, barcode: string 
 
 const codeOf = (state: PoState, index: number): string => {
   try {
-    return cartonCode(state.producer.code, state.row.issued, state.row.number, index)
+    return cartonCode(state.producer.code, labelYearOf(state.row.number, state.row.issued), state.row.number, index)
   } catch (error) {
     throw new AppError('VALIDATION_FAILED', { message: error instanceof Error ? error.message : 'Kode kardus belum bisa dibuat.' })
   }
