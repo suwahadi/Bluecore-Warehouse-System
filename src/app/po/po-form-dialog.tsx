@@ -59,7 +59,7 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
     setBusy(true)
     setError('')
     const result = edit
-      ? await confirmAndSave(apiSend, password, `/api/v1/purchase-orders/${edit.id}`, { ...input, reason: note.trim() }, 'PATCH')
+      ? await confirmAndSave(apiSend, password, `/api/v1/purchase-orders/${edit.id}`, { ...input, issue: edit.issue, reason: note.trim() }, 'PATCH')
       : await confirmAndSave(apiSend, password, '/api/v1/purchase-orders', { ...input, note: note.trim() || null })
     setBusy(false)
     if (result.kind === 'session-lost') return router.replace('/login')

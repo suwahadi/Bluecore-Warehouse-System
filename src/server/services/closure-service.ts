@@ -28,6 +28,11 @@ const cancelOpenRequests = async (tx: Executor, jobId: string): Promise<void> =>
       .where(eq(reprintRequests.id, request.id))
 }
 
+export const retireJob = async (tx: Executor, jobId: string, ctx: AuthContext, now: Date): Promise<void> => {
+  await tx.update(productionJobs).set({ active: null, updatedAt: now, updatedBy: ctx.userId }).where(eq(productionJobs.id, jobId))
+  await cancelOpenRequests(tx, jobId)
+}
+
 export const closeIssue = async (tx: Executor, input: { state: PoState; order: StoredOrder; kind: ClosureKind; reason: string | null; ctx: AuthContext; now: Date }): Promise<void> => {
   const { row, job, totals } = input.state
   await tx.insert(poClosures).values({
@@ -48,13 +53,12 @@ export const closeIssue = async (tx: Executor, input: { state: PoState; order: S
     closedAt: input.now,
   })
   if (!job) return
-  await tx.update(productionJobs).set({ active: null, updatedAt: input.now, updatedBy: input.ctx.userId }).where(eq(productionJobs.id, job.id))
+  await retireJob(tx, job.id, input.ctx, input.now)
   if (input.kind === 'reject')
     await tx
       .update(cartons)
       .set({ status: 'ditarik' })
       .where(and(eq(cartons.jobId, job.id), ne(cartons.status, 'terkirim')))
-  await cancelOpenRequests(tx, job.id)
 }
 
 export const closuresByKey = async (executor: Executor): Promise<Map<string, ClosureSummary>> => {

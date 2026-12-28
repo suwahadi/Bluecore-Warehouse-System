@@ -131,7 +131,9 @@ export const statusChangeBody = z.strictObject({ version, reason })
 
 export const reasonBody = z.strictObject({ reason })
 
-export const poDeleteBody = z.strictObject({ reason: z.string().trim().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.').optional() })
+const screenIssue = z.int().min(1)
+
+export const poDeleteBody = z.strictObject({ issue: screenIssue, reason: z.string().trim().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.').optional() })
 
 const stationName = z.string().trim().min(2, 'Nama stasiun minimal 2 karakter.').max(40, 'Nama stasiun maksimal 40 karakter.').regex(NO_CONTROL_CHARS)
 
@@ -183,8 +185,6 @@ export const restoreBody = z.strictObject({ ...noteBody.shape, includeDeleted: z
 
 export const restorePreviewQuery = z.strictObject({ includeDeleted: z.literal('1').optional() })
 
-const screenIssue = z.int().min(1)
-
 export const lotsBody = z.strictObject({
   issue: screenIssue.optional(),
   lots: z.array(z.strictObject({ producedOn: z.string().max(10), seq: z.int(), from: z.int() })).max(99, 'Paling banyak 99 batch.'),
@@ -204,7 +204,7 @@ export const poCreateBody = z.strictObject({ ...poInputShape, ...noteBody.shape 
 
 export const poCheckBody = z.strictObject({ ...poInputShape, editId: z.string().max(36).nullable() })
 
-export const poEditBody = z.strictObject({ ...poInputShape, reason })
+export const poEditBody = z.strictObject({ ...poInputShape, issue: screenIssue, reason })
 
 export const poRejectBody = z.strictObject({
   issue: screenIssue,

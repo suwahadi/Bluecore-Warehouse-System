@@ -116,6 +116,10 @@ test('layar lama ditolak setelah Reject', async () => {
   await assert.rejects(printBatchLabels(admin, po.id, { size: 'besar', issue: 1 }, meta, NOW), { message: OLD_SCREEN })
   await assert.rejects(requestReprint(admin, po.id, { kind: 'batch', reason: 'stiker rusak', issue: 1 }, meta, NOW), { message: OLD_SCREEN })
   await assert.rejects(rejectPurchaseOrder(superadminCtx, po.id, rejection(), meta, NOW), { message: OLD_SCREEN })
+  const edited = { producerId: po.producer.id, number: po.number, issued: po.issued, planned: '', deadline: '2026-12-30', ean13: po.ean13!, qty: po.qty, issue: 1 }
+  await assert.rejects(updatePurchaseOrder(superadminCtx, po.id, edited, 'deadline mundur', meta, NOW), { message: OLD_SCREEN })
+  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah unggah', issue: 1 }, meta, NOW), { message: OLD_SCREEN })
+  assert.equal((await updatePurchaseOrder(superadminCtx, po.id, { ...edited, issue: 2 }, 'deadline mundur', meta, NOW)).deadline, '2026-12-30')
   assert.equal((await call(lotsRoute, { method: 'PUT', cookie: adminCookie, params: { id: po.id }, body: { lots: ONE_BATCH, issue: 2 } })).status, 200)
 })
 
@@ -143,7 +147,7 @@ test('PO belum diproses bisa di-reject dan penutupannya tanpa pekerjaan', async 
 test('PO yang di-reject lalu dihapus menyimpan kedua riwayatnya', async () => {
   const { superadminCtx, po } = await packingSetup()
   await rejectPurchaseOrder(superadminCtx, po.id, rejection(), meta, NOW)
-  await deletePurchaseOrder(superadminCtx, po.id, 'dibatalkan pembeli', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'dibatalkan pembeli' }, meta, NOW)
   assert.deepEqual((await closuresOf(po.number)).map(closure => [closure.kind, closure.issue]), [['reject', 1], ['hapus', 2]])
 })
 
@@ -186,7 +190,7 @@ test('Ubah PO tidak bisa mengganti nomor PO terbitan ke-2 atau memakai nomor yan
   const rejected = await poNamed(superadminCtx, UNPROCESSED)
   await rejectPurchaseOrder(superadminCtx, rejected.id, rejection(), meta, NOW)
   await assert.rejects(rename(rejected.id, 'PO.009/CNTG/FLEXO/2026'), { message: 'Nomor PO yang pernah di-reject tidak bisa diganti.' })
-  await deletePurchaseOrder(superadminCtx, po.id, 'dibatalkan pembeli', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'dibatalkan pembeli' }, meta, NOW)
   const created = await createPurchaseOrder(superadminCtx, { ...input, number: 'PO.003/CNTG/FLEXO/2026' }, null, meta, NOW)
   await assert.rejects(rename(created.id, 'PO.1/CNTG/FLEXO/2026'), { message: 'Nomor PO.1/CNTG/FLEXO/2026 pernah dihapus atau di-reject. Pakai nomor lain.' })
   assert.equal((await rename(created.id, 'PO.004/CNTG/FLEXO/2026')).number, 'PO.004/CNTG/FLEXO/2026')

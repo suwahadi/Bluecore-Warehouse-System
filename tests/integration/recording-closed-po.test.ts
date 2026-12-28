@@ -53,7 +53,7 @@ const reject = async (ctx: AuthContext, number: string) => {
   await rejectPurchaseOrder(ctx, po.id, { issue: po.issue, reason: 'barang ditarik', issued: '2026-11-18', deadline: '2026-12-10', product: null }, meta, NOW)
 }
 
-const remove = async (ctx: AuthContext, number: string) => deletePurchaseOrder(ctx, (await poNow(ctx, number)).id, 'salah unggah', meta, NOW)
+const remove = async (ctx: AuthContext, number: string) => deletePurchaseOrder(ctx, (await poNow(ctx, number)).id, { reason: 'salah unggah' }, meta, NOW)
 
 const reimport = async (ctx: AuthContext) => {
   const review = await startImport(ctx, 'po', masterPoFile())

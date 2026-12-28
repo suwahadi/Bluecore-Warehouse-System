@@ -187,8 +187,8 @@ test('tabel kardus tanpa formulir cetak ulang per baris, dan tanpa kolom Aksi da
 })
 
 test('setiap perubahan dari Detail PO mengirim terbitan yang sedang dilihat', () => {
-  const sends = (file: string): string[] => read(file).split('\n').filter(line => /apiSend\(`\/api\/v1\/purchase-orders\/\$\{(detail\.)?id\}\//.test(line))
-  for (const file of ['src/app/po/lots-form.tsx', 'src/app/po/batch-label-panel.tsx', 'src/app/po/po-detail-dialog.tsx']) {
+  const sends = (file: string): string[] => read(file).split('\n').filter(line => /apiSend\(`\/api\/v1\/purchase-orders\/\$\{(detail\.)?id\}\/|await sendPrint\(|apiSend\(path, 'DELETE'|path, \{.*'DELETE'\)|purchase-orders\/\$\{edit\.id\}/.test(line))
+  for (const file of ['src/app/po/lots-form.tsx', 'src/app/po/batch-label-panel.tsx', 'src/app/po/po-detail-dialog.tsx', 'src/app/po/po-delete-dialog.tsx', 'src/app/po/po-form-dialog.tsx']) {
     assert.ok(sends(file).length > 0, file)
     for (const line of sends(file)) assert.match(line, /issue/, `${file}: ${line.trim()}`)
   }

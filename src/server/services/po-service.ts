@@ -14,10 +14,10 @@ import type { StoredOrder } from '@/domain/sources/types'
 import { orderKey } from '@/domain/sources/versions'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db, type Executor } from '../db/client'
-import { batchLabelPrints, cartons, producers, productionJobs, products, purchaseOrders, reprintRequests } from '../db/schema'
+import { cartons, producers, productionJobs, products, purchaseOrders } from '../db/schema'
 import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
-import { closeIssue, closuresByKey, deletedJobMatches, type ClosureSummary } from './closure-service'
+import { closeIssue, closuresByKey, deletedJobMatches, retireJob, type ClosureSummary } from './closure-service'
 import { activateMasterPo, activeMasterPoOrders, derivedOrdersWith, lockActive } from './data-source-service'
 import { cartonRowsFor, isArchived, loadJobRecords, type BatchLabelPrint, type CartonRow, type PlannedLabels, type PoJob, type PoProducer, type ReprintRecord } from './job-records'
 import { cartonBarcodeAt, cartonCodeAt, labelRunFor, requireFreeBatch, type LabelSubject } from './label-run-service'
@@ -373,12 +373,9 @@ const orphanJob = async (executor: Executor, producerId: string, number: string)
 
 const orphanLots = async (executor: Executor, producerId: string, number: string): Promise<boolean> => (await orphanJob(executor, producerId, number)) !== null
 
-const discardOrphanLots = async (executor: Executor, producerId: string, number: string): Promise<void> => {
-  const job = await orphanJob(executor, producerId, number)
-  if (!job) return
-  await executor.delete(batchLabelPrints).where(eq(batchLabelPrints.jobId, job.id))
-  await executor.delete(reprintRequests).where(eq(reprintRequests.jobId, job.id))
-  await executor.delete(productionJobs).where(eq(productionJobs.id, job.id))
+const closeOrphanLots = async (tx: Executor, order: StoredOrder, ctx: AuthContext, now: Date): Promise<void> => {
+  const job = await orphanJob(tx, order.producerId, order.number)
+  if (job) await retireJob(tx, job.id, ctx, now)
 }
 
 const REVIVED_WARNING = 'PO ini pernah dihapus. Tanggal produksi, label, dan kardusnya dipakai lagi karena datanya masih sama.'
@@ -442,7 +439,7 @@ export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note
     await lockActive(tx, 'po', now)
     const setup = await formSetup(tx, input.producerId, null, now)
     const created = savedOrder(setup, input)
-    await discardOrphanLots(tx, created.producerId, created.number)
+    await closeOrphanLots(tx, created, ctx, now)
     const version = await activateMasterPo(tx, [...setup.stored, created], { label: `Buat ${created.number}`, note }, ctx, now)
     await auditPo(tx, ctx, meta, now, { action: 'po.created', number: created.number, reason: note, version })
     return created
@@ -450,13 +447,14 @@ export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note
   return listItemByKey(ctx, orderKey(order), now)
 }
 
-export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: PoInput, reason: string, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {
+export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: PoInput & { issue?: number }, reason: string, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {
   requireManager(ctx)
   requireStepUp(ctx, now)
   const order = await db().transaction(async tx => {
     await lockActive(tx, 'po', now)
     const setup = await formSetup(tx, input.producerId, id, now)
     const edited = savedOrder(setup, input)
+    if (setup.edit) requireCurrentIssue(setup.edit.row.issue, input.issue)
     const editKey = setup.edit ? orderKey(setup.edit.row) : ''
     const orders = setup.stored.map(order => (orderKey(order) === editKey ? edited : order))
     const version = await activateMasterPo(tx, orders, { label: `Ubah ${edited.number}`, note: reason }, ctx, now)
@@ -466,13 +464,14 @@ export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: P
   return listItemByKey(ctx, orderKey(order), now)
 }
 
-export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: string | null, meta: RequestMeta, now = new Date()): Promise<void> => {
+export const deletePurchaseOrder = async (ctx: AuthContext, id: string, input: { reason: string | null; issue?: number }, meta: RequestMeta, now = new Date()): Promise<void> => {
   requireManager(ctx)
-  const given = reason?.trim() || null
+  const given = input.reason?.trim() || null
   await db().transaction(async tx => {
     await lockActive(tx, 'po', now)
     const state = (await loadPoState(tx, now)).find(candidate => candidate.row.id === id)
     if (!state) throw new AppError('NOT_FOUND')
+    requireCurrentIssue(state.row.issue, input.issue)
     const blocker = deleteBlocker(state.job?.cartons ?? [])
     if (blocker) throw new AppError('VALIDATION_FAILED', { message: blocker })
     if (state.job !== null || state.row.issue > 1) {

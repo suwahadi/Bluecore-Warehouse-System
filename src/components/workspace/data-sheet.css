@@ -237,3 +237,4 @@ html body :is(.picking-expand-dialog) .picking-sheet table.is-resizable col{widt
 .is-fill>.sheet-table>.picking-sheets{flex:1 0 auto;flex-direction:column;display:flex!important}
 .is-fill>.sheet-table>.picking-sheets>.picking-sheet{flex:1 0 auto;height:auto!important;display:flex}
 .sa-table.is-fill .picking-grid-scroll{flex:1 0 0px!important;height:auto!important;min-height:602px!important;max-height:none!important;overflow:auto!important}
+@media screen and (max-width:760px){html body .page-heading>div:first-child{flex:none}html body .picking-sheet>header,html body .picking-head-actions{flex-wrap:wrap}}

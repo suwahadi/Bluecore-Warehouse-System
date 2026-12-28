@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarDays, Pencil, Printer, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -16,9 +16,11 @@ import { CartonTable } from './carton-table'
 import { LotsForm } from './lots-form'
 import { CartonPrintControls } from './print-section'
 import { PrintStickers } from './print-stickers'
+import { awaitsDecision, watchDecision } from './decision-refresh'
 import { ReprintForm } from './reprint-form'
 import { PrintNowButton, ReprintProgress } from './reprint-progress'
 import { ReprintRequestList } from './reprint-requests'
+import { sendPrint, type PrintRequest } from './send-print'
 import { UnpackDialog } from './unpack-dialog'
 
 type PoDetailDialogProps = { id: string; role: Role; username: string; tomJerry: boolean; onClose: () => void; onEdit?: (detail: PoDetail) => void; onDelete?: (detail: PoDetail) => void; onReject?: (detail: PoDetail) => void }
@@ -69,17 +71,20 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
     router.refresh()
   }
 
-  const print = async (request: { from: number; to: number } | { requestId: string }) => {
+  const print = async (request: PrintRequest) => {
     if (!detail) return
     setBusy(true)
     setError('')
     setMessage('')
-    const result = await apiSend(`/api/v1/purchase-orders/${id}/prints`, 'POST', { ...request, issue: detail.issue })
+    const outcome = await sendPrint({ send: apiSend, get: apiGet }, id, { ...request, issue: detail.issue })
     setBusy(false)
-    if (result.status === 401) return sessionLost()
-    if (!result.ok) return setError(errorMessageOf(result))
-    updated(result.data.purchaseOrder, result.data.message)
-    setStickers(result.data.stickers)
+    if (outcome.kind === 'session-lost') return sessionLost()
+    if (outcome.kind === 'failed') {
+      if (outcome.detail) setDetail(outcome.detail)
+      return setError(outcome.message)
+    }
+    updated(outcome.detail, outcome.message)
+    setStickers(outcome.stickers)
   }
 
   const openBatchPanel = () => {
@@ -87,12 +92,15 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
     requestAnimationFrame(() => batchPanel.current?.scrollIntoView({ block: 'center' }))
   }
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     const result = await apiGet(`/api/v1/purchase-orders/${id}`)
     if (result.status === 401) return sessionLost()
     if (result.ok) setDetail(result.data.purchaseOrder)
     router.refresh()
-  }
+  }, [id, router, sessionLost])
+
+  const waiting = detail !== null && awaitsDecision(role, detail.reprints)
+  useEffect(() => (waiting ? watchDecision(() => void reload()) : undefined), [waiting, reload])
 
   const printDone = () => {
     setStickers([])
@@ -164,7 +172,7 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
             </p>
           )}
           {detail && (
-            <>
+            <Fragment key={detail.issue}>
               {detail.changes.length > 0 && (
                 <p className="ob-notice">
                   <TriangleAlert size={18} aria-hidden="true" />
@@ -264,7 +272,7 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
                   }}
                 />
               )}
-            </>
+            </Fragment>
           )}
         </div>
       </DialogContent>

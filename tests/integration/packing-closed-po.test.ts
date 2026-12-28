@@ -60,13 +60,13 @@ test('PO yang belum pernah di-reject tidak membawa daftar stiker lama', async ()
 
 test('PO yang dihapus: stiker dan nomor PO dijawab sudah dihapus', async () => {
   const { superadminCtx, staff, po, printed } = await packingSetup()
-  await deletePurchaseOrder(superadminCtx, po.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah unggah' }, meta, NOW)
   for (const text of [printed[0]!.barcode!, printed[0]!.code, po.number]) await assert.rejects(openCarton(staff, { text }, meta, NOW), { message: DELETED })
 })
 
 test('PO yang dihapus lalu dibuat lagi dengan data berbeda: stiker lamanya tetap dijawab sudah dihapus', async () => {
   const { superadminCtx, staff, cantigaId, po, printed } = await packingSetup()
-  await deletePurchaseOrder(superadminCtx, po.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah unggah' }, meta, NOW)
   await createPurchaseOrder(superadminCtx, { producerId: cantigaId, number: po.number, issued: po.issued, planned: '', deadline: po.deadline, ean13: po.ean13!, qty: 390 }, null, meta, NOW)
   await assert.rejects(openCarton(staff, { text: printed[0]!.barcode! }, meta, NOW), { message: DELETED })
   await assert.rejects(openCarton(staff, { text: po.number }, meta, NOW), { message: `PO ${po.number} tidak ditemukan atau labelnya belum disiapkan admin.` })
@@ -74,7 +74,7 @@ test('PO yang dihapus lalu dibuat lagi dengan data berbeda: stiker lamanya tetap
 
 test('di-reject lalu dihapus: tiap stiker dijawab menurut terbitannya', async () => {
   const { superadminCtx, staff, po, old, fresh } = await reprintedSetup()
-  await deletePurchaseOrder(superadminCtx, po.id, 'dibatalkan pembeli', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'dibatalkan pembeli' }, meta, NOW)
   await assert.rejects(openCarton(staff, { text: old.barcode! }, meta, NOW), { message: REJECTED })
   await assert.rejects(openCarton(staff, { text: fresh[0]!.barcode! }, meta, NOW), { message: DELETED })
 })

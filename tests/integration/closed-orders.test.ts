@@ -31,7 +31,7 @@ const deletedSetup = async () => {
   const setup = await packingSetup()
   const jobId = await jobIdOf(setup.po.number)
   const version = await latestVersion()
-  await deletePurchaseOrder(setup.superadminCtx, setup.po.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(setup.superadminCtx, setup.po.id, { reason: 'salah unggah' }, meta, NOW)
   return { ...setup, jobId, version }
 }
 
@@ -125,7 +125,7 @@ test('PO yang di-reject lalu dihapus kembali dengan data terakhirnya dan hitunga
   const created = await createPurchaseOrder(superadminCtx, poInput(cantigaId, { number: 'PO.003/CNTG/FLEXO/2026', qty: 30 }), null, meta, NOW)
   await recordReject(created.id, superadminCtx.userId)
   await createPurchaseOrder(superadminCtx, poInput(cantigaId, { number: 'PO.004/CNTG/FLEXO/2026', qty: 30 }), null, meta, NOW)
-  await deletePurchaseOrder(superadminCtx, created.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, created.id, { reason: 'salah unggah' }, meta, NOW)
   await importFile(superadminCtx, [{ ...FIRST, no: 3, number: created.number, qty: 45 }], true)
   const again = await poNamed(superadminCtx, created.number)
   assert.deepEqual([again?.qty, again?.issue], [30, 2])

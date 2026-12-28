@@ -34,7 +34,7 @@ const exportSetup = async () => {
   const rejected = await added('PO.003/CNTG/FLEXO/2026')
   const deleted = await added('PO.004/CNTG/FLEXO/2026')
   await rejectPurchaseOrder(setup.superadminCtx, rejected.id, REJECT_INPUT, meta, NOW)
-  await deletePurchaseOrder(setup.superadminCtx, deleted.id, null, meta, NOW)
+  await deletePurchaseOrder(setup.superadminCtx, deleted.id, { reason: null }, meta, NOW)
   const admin = await contextOf(setup.adminCookie)
   const { shipment } = await printShipment(admin, { poIds: [setup.po2.id], note: null }, meta, NOW)
   const cartonIds = (await shipmentDetail(admin, shipment.id)).pos.flatMap(po => po.cartons.map(carton => carton.id))

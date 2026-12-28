@@ -52,6 +52,20 @@ test('catatan pencarian hanya tampil saat ada kata kunci', () => {
   assert.doesNotMatch(render({ searchNote }), /catatan/)
 })
 
+test('PO, PO Tersimpan, dan List Kardus memakai tabel yang mengisi layar', () => {
+  for (const file of ['po/po-view.tsx', 'po/tersimpan/stored-view.tsx', 'kardus/carton-list-view.tsx']) {
+    const source = readFileSync(path.join(process.cwd(), 'src/app', file), 'utf8')
+    assert.match(source, /<div className="page-fill">/, file)
+    assert.match(source, /<DataSheet\n[^<]*\n\s+fill\n/, file)
+  }
+})
+
+test('di ponsel judul halaman tidak menyisakan ruang kosong dan kepala tabel boleh turun baris', () => {
+  const css = (file: string) => readFileSync(path.join(process.cwd(), 'src', file), 'utf8')
+  assert.match(css('components/workspace/data-sheet.css'), /@media screen and \(max-width:760px\)\{html body \.page-heading>div:first-child\{flex:none\}html body \.picking-sheet>header,html body \.picking-head-actions\{flex-wrap:wrap\}\}/)
+  assert.match(css('app/po/po.css'), /@media \(max-width:600px\)\{\.po-kinds button\{gap:4px;padding:0 8px\}\}/)
+})
+
 test('tabel yang mengisi layar memakai sisa tinggi, minimal delapan baris', () => {
   assert.match(render({ fill: true, className: 'po-table' }), /^<div class="sa-table po-table is-fill">/)
   assert.doesNotMatch(render(), /is-fill/)

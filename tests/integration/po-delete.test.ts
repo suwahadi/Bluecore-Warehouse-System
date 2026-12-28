@@ -23,7 +23,7 @@ const UNPROCESSED = 'PO.002/CNTG/FLEXO/2026'
 
 const removerFor = async (poId: string) => {
   const { cookie } = await signedIn('superadmin', 'Superadmin Hapus')
-  return { cookie, remove: (body: { reason?: string }) => call(deleteRoute, { method: 'DELETE', cookie, params: { id: poId }, body }) }
+  return { cookie, remove: (body: { reason?: string }) => call(deleteRoute, { method: 'DELETE', cookie, params: { id: poId }, body: { issue: 1, ...body } }) }
 }
 
 const poNamed = async (ctx: Parameters<typeof listPurchaseOrders>[0], number: string) => (await listPurchaseOrders(ctx, NOW)).find(item => item.number === number)
@@ -57,7 +57,7 @@ test('hapus menutup pekerjaan, menyimpan kardus, dan membatalkan pengajuan terbu
   const jobId = await jobIdOf(po.number)
   await requestReprint(admin, po.id, { kind: 'label', from: 2, to: 2, reason: 'label rusak' }, meta, NOW)
   await requestReprint(admin, po.id, { kind: 'batch', reason: 'stiker rusak' }, meta, NOW)
-  await deletePurchaseOrder(superadminCtx, po.id, 'salah qty', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah qty' }, meta, NOW)
   assert.equal(await jobActivity(jobId), null)
   assert.deepEqual(await cartonStatuses(jobId), { 1: 'siap', 2: 'siap', 3: 'siap' })
   assert.deepEqual(await requestStatuses(jobId), ['label batal', 'batch batal'])
@@ -68,14 +68,14 @@ test('hapus menutup pekerjaan, menyimpan kardus, dan membatalkan pengajuan terbu
 test('kardus yang sedang dipacking menahan hapus dan pesannya menyebut stasiunnya', async () => {
   const { superadminCtx, staff, po, printed } = await packingSetup()
   await openCarton(staff, { text: printed[1]!.barcode! }, meta, NOW)
-  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, 'salah qty', meta, NOW), { message: 'Ada kardus yang sedang dipacking. Tunggu sampai sesi packing selesai. (Kardus 2 di ST-01)' })
+  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah qty' }, meta, NOW), { message: 'Ada kardus yang sedang dipacking. Tunggu sampai sesi packing selesai. (Kardus 2 di ST-01)' })
   assert.equal(await jobActivity(await jobIdOf(po.number)), true)
 })
 
 test('PO di surat jalan tercetak ditolak', async () => {
   const { admin, superadminCtx, po } = await shippingSetup()
   await printShipment(admin, { poIds: [po.id], note: null }, meta, NOW)
-  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, 'salah qty', meta, NOW), { message: 'PO ini ada di surat jalan. Batalkan surat jalannya dulu.' })
+  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah qty' }, meta, NOW), { message: 'PO ini ada di surat jalan. Batalkan surat jalannya dulu.' })
 })
 
 test('terbitan bertambah sesudah reject, tidak kembali ke 1 saat tabel kerja dibangun ulang, dan hapusnya minta alasan', async () => {
@@ -88,18 +88,18 @@ test('terbitan bertambah sesudah reject, tidak kembali ke 1 saat tabel kerja dib
   await applyImport(superadminCtx, 'ean', review.id, { note: null }, meta)
   const [again, untouched] = [await poNamed(superadminCtx, UNPROCESSED), await poNamed(superadminCtx, 'PO.001/CNTG/FLEXO/2026')]
   assert.deepEqual([again?.id, again?.issue, untouched?.issue], [po.id, 2, 1])
-  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, null, meta, NOW), { message: 'Isi alasan minimal 3 karakter.' })
+  await assert.rejects(deletePurchaseOrder(superadminCtx, po.id, { reason: null }, meta, NOW), { message: 'Isi alasan minimal 3 karakter.' })
 })
 
 test('Admin tidak bisa menghapus PO', async () => {
   const { adminCookie, po } = await packingSetup()
-  assert.equal(await errorCode(await call(deleteRoute, { method: 'DELETE', cookie: adminCookie, params: { id: po.id }, body: { reason: 'coba' } })), 'FORBIDDEN')
+  assert.equal(await errorCode(await call(deleteRoute, { method: 'DELETE', cookie: adminCookie, params: { id: po.id }, body: { issue: 1, reason: 'coba' } })), 'FORBIDDEN')
 })
 
 test('hapus dan cetak label bersamaan: tidak ada pekerjaan aktif yang tertinggal', async () => {
   const { admin, superadminCtx, po } = await packingSetup()
   const jobId = await jobIdOf(po.number)
-  const [removed, printed] = await Promise.allSettled([deletePurchaseOrder(superadminCtx, po.id, 'salah qty', meta, NOW), printLabels(admin, po.id, { from: 4, to: 6 }, meta, NOW)])
+  const [removed, printed] = await Promise.allSettled([deletePurchaseOrder(superadminCtx, po.id, { reason: 'salah qty' }, meta, NOW), printLabels(admin, po.id, { from: 4, to: 6 }, meta, NOW)])
   assert.equal(removed.status, 'fulfilled', String(removed.status === 'rejected' ? removed.reason : ''))
   assert.equal(await jobActivity(jobId), null)
   assert.equal(Object.keys(await cartonStatuses(jobId)).length, printed.status === 'fulfilled' ? 6 : 3)

@@ -49,13 +49,14 @@ export function CartonListView({ page, filter, role, userId }: CartonListViewPro
   const chips = cartonFilterChips(filter, page.producers.find(producer => producer.id === filter.produsen)?.name ?? '').map(chip => ({ ...chip, onRemove: () => go({ [chip.key]: undefined }) }))
   const filtered = chips.length > 0 || Boolean(filter.cari)
   return (
-    <>
+    <div className="page-fill">
       <PageHeading crumbs={[{ label: 'Home', href: '/' }, { label: 'List Kardus' }]} title="List Kardus" description="Kardus yang labelnya sudah dicetak. Kardus yang selesai dipacking langsung siap kirim." />
       <DataSheet
         title="Kardus"
         icon={ListChecks}
         unit="kardus"
         className="carton-list"
+        fill
         columns={columns}
         rows={page.rows}
         rowKey={row => row.id}
@@ -101,6 +102,6 @@ export function CartonListView({ page, filter, role, userId }: CartonListViewPro
           </>
         }
       />
-    </>
+    </div>
   )
 }

@@ -63,7 +63,7 @@ test('cari nomor PO, produk, kode internal, dan barcode; PO dihapus tidak tampil
   assert.deepEqual([await totals(po.number.toLowerCase()), await totals('probiomax'), await totals('CNTG-26-0001-001'), await totals('cntg260001001'), await totals(printed[0]!.barcode ?? ''), await totals(po.ean13 ?? '')], [3, 3, 1, 1, 1, 3])
   assert.equal(await totals('100% tidak ada'), 0)
   assert.equal(await totals(printed2[0]!.barcode ?? ''), 1)
-  await deletePurchaseOrder(superadminCtx, po2.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po2.id, { reason: 'salah unggah' }, meta, NOW)
   assert.equal(await totals(printed2[0]!.barcode ?? ''), 0)
   assert.deepEqual((await listCartons(admin, {})).numbers, [po.number])
 })

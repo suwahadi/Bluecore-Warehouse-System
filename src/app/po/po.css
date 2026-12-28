@@ -200,3 +200,4 @@ tr.is-reprint-ok>:last-child{box-shadow:inset -3px 0 #e0a800,inset 0 3px #e0a800
 .po-kinds button span{font-variant-numeric:tabular-nums;font-weight:400}
 .po-kinds button[aria-pressed=true]{color:#fff;background:#024c90}
 .po-kinds button:focus-visible{outline-offset:1px;outline:3px solid #2c6eac}
+@media (max-width:600px){.po-kinds button{gap:4px;padding:0 8px}}

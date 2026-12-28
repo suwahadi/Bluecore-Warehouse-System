@@ -161,11 +161,11 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   const newPo = { producerId: producer.id, number: 'PO.003/CNTG/FLEXO/2026', issued: '2026-11-17', planned: '', deadline: '2026-11-30', ean13: probiomax.ean13, qty: 30 }
   await conforms(poCheckRoute, await call(poCheckRoute, { method: 'POST', cookie, body: { ...newPo, editId: null } }))
   const createdPo = (await conforms(poCreateRoute, await call(poCreateRoute, { method: 'POST', cookie, body: newPo }))).purchaseOrder
-  await conforms(poPatchRoute, await call(poPatchRoute, { method: 'PATCH', cookie, params: { id: createdPo.id }, body: { ...newPo, deadline: '2026-12-01', reason: 'Uji kontrak ubah' } }))
+  await conforms(poPatchRoute, await call(poPatchRoute, { method: 'PATCH', cookie, params: { id: createdPo.id }, body: { ...newPo, deadline: '2026-12-01', reason: 'Uji kontrak ubah', issue: 1 } }))
   await conforms(poRejectRoute, await call(poRejectRoute, { method: 'POST', cookie, params: { id: createdPo.id }, body: { issue: 1, reason: 'Uji kontrak reject', issued: '2026-11-18', deadline: '2026-12-01', product: { ean13: probiomax.ean13, qty: 45 } } }))
   const [rejectedIssue] = await storedPurchaseOrders(await contextOf(cookie))
   await conforms(storedPoRoute, await call(storedPoRoute, { cookie, params: { id: rejectedIssue!.id } }))
-  await conforms(poDeleteRoute, await call(poDeleteRoute, { method: 'DELETE', cookie, params: { id: createdPo.id }, body: { reason: 'Uji kontrak hapus' } }))
+  await conforms(poDeleteRoute, await call(poDeleteRoute, { method: 'DELETE', cookie, params: { id: createdPo.id }, body: { reason: 'Uji kontrak hapus', issue: 2 } }))
   await conforms(restorePreviewRoute, await call(restorePreviewRoute, { cookie, params: { source: 'po', n: '2' } }))
   const producerAdmin = await login(admin.username)
   await conforms(lotsRoute, await call(lotsRoute, { method: 'PUT', cookie: producerAdmin, params: { id: probiomax.id }, body: { lots: [{ producedOn: '2026-11-17', seq: 1, from: 1 }] } }))

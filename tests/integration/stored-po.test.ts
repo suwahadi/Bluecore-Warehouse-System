@@ -74,9 +74,9 @@ test('terbitan yang di-reject masuk, yang dihapus tidak, dan tetap ada setelah P
   const { superadminCtx, admin, po, po2 } = await freshSetup()
   await rejectPurchaseOrder(superadminCtx, po.id, REJECT_INPUT, meta, NOW)
   assert.equal(await isListed(admin, po.number), true)
-  await deletePurchaseOrder(superadminCtx, po2.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, po2.id, { reason: 'salah unggah' }, meta, NOW)
   const again = (await listPurchaseOrders(superadminCtx, NOW)).find(item => item.number === po.number)
-  await deletePurchaseOrder(superadminCtx, again!.id, 'salah unggah', meta, NOW)
+  await deletePurchaseOrder(superadminCtx, again!.id, { reason: 'salah unggah' }, meta, NOW)
   assert.deepEqual((await storedPurchaseOrders(superadminCtx, NOW)).map(row => [row.kind, row.number, row.issue, row.poId, row.closedAt]), [['reject', po.number, 1, null, NOW.toISOString()]])
 })
 

@@ -37,7 +37,7 @@ export function PoDeleteForm({ detail, onClose, onDeleted, onSessionLost }: PoDe
     if (busy) return
     setBusy(true)
     setError('')
-    const result = await apiSend(path, 'DELETE', {})
+    const result = await apiSend(path, 'DELETE', { issue: detail.issue })
     setBusy(false)
     if (result.status === 401) return onSessionLost()
     if (result.ok) return onDeleted()
@@ -49,7 +49,7 @@ export function PoDeleteForm({ detail, onClose, onDeleted, onSessionLost }: PoDe
   const removeProcessed = async (reason: string) => {
     setBusy(true)
     setError('')
-    const result = await confirmAndSave(apiSend, password, path, { reason: reason.trim() }, 'DELETE')
+    const result = await confirmAndSave(apiSend, password, path, { issue: detail.issue, reason: reason.trim() }, 'DELETE')
     setBusy(false)
     if (result.kind === 'session-lost') return onSessionLost()
     if (result.kind === 'failed') {
