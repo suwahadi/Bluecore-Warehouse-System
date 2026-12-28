@@ -72,6 +72,13 @@ test('kunci membandingkan PO dengan salinan beku, termasuk nama, varian, dan kod
   assert.deepEqual(lockViolations([derivedA], [derivedA], prepared).warnings, [`${derivedA.number}: tanggal produksi sudah diisi admin. PO menjadi Perlu review sampai BN dan ED disimpan ulang.`])
 })
 
+test('PO tercetak yang tidak tersentuh perubahan tidak menghalangi PO lain walau salinannya sudah berbeda', () => {
+  const printed = new Map([[`${derivedA.producerId}:${derivedA.number}`, { state: 'printed' as const, snapshot: { ...snapshotA, perBox: 117 } }]])
+  assert.deepEqual(lockViolations([derivedA], [derivedA], printed).problems, [])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, deadline: '2026-12-01' }], printed).problems, [])
+  assert.deepEqual(lockViolations([derivedA], [{ ...derivedA, qty: 1 }], printed).problems, [`${derivedA.number}: label kardus sudah dicetak, qty, isi kardus tidak bisa diubah.`])
+})
+
 test('tanpa kunci tidak ada masalah maupun peringatan', () => {
   assert.deepEqual(lockViolations([derivedA], [], new Map()), { problems: [], warnings: [] })
 })

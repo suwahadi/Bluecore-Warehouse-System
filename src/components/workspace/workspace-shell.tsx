@@ -30,7 +30,7 @@ type WorkspaceShellProps = { session: AuthContext; activeHref: string; title: st
 export async function WorkspaceShell({ session, activeHref, title, children }: WorkspaceShellProps) {
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value)
   const avatar = initials(session.name) || 'BC'
-  const sop = await sopBundle(session.role, sopsForPage(session.role, activeHref).map(item => item.id))
+  const sop = await sopBundle(session, sopsForPage(session.role, activeHref).map(item => item.id))
   return (
     <div data-slot="sidebar-wrapper" className="group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar">
       <div className="workspace-shell">

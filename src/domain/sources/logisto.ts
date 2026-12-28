@@ -6,7 +6,7 @@ type CodedProduct = { code: string | null; size: string }
 
 export type VendorCarton = { package: string; size: string; perBox: number; box: CartonBox; layout: string; codes: readonly string[] }
 
-const LOGISTO_MANUFACTURER_NO = 8
+export const LOGISTO_MANUFACTURER_NO = 8
 
 const LOGISTO_EAN_PREFIX = '8998'
 

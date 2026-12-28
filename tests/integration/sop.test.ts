@@ -8,7 +8,7 @@ import { loadSession, type AuthContext } from '@/server/sessions'
 import { eanFile, kartonFile, kodeFile, type SourceFile } from '../support/source-files'
 import { replaceableKeys } from '../support/imports'
 import { superadminWithStepUp } from './flows'
-import { useTestDatabase } from './harness'
+import { createProducer, useTestDatabase } from './harness'
 
 useTestDatabase()
 
@@ -27,15 +27,23 @@ const importAndApply = async (ctx: AuthContext, source: SourceKind, file: Source
   return applyImport(ctx, source, review.id, { note: null, replace: replaceableKeys(review) }, meta)
 }
 
+const viewer = (role: AuthContext['role'], producer: AuthContext['producer'] = null) => ({ role, producer })
+
 test('tabel susunan SOP dibaca dari 03B aktif hanya bila SOP Packing Kardus diminta', async () => {
-  assert.deepEqual(await sopBundle('admin', ['sop-karton', 'sop-bn']), { sopIds: ['sop-karton', 'sop-bn'], cartons: [], showDiffers: false })
+  assert.deepEqual(await sopBundle(viewer('admin'), ['sop-karton', 'sop-bn']), { sopIds: ['sop-karton', 'sop-bn'], cartons: [], showDiffers: false })
   const ctx = await superadmin()
   for (const [source, file] of [['kode', kodeFile()], ['ean', eanFile()], ['karton', kartonFile()]] as const) await importAndApply(ctx, source, file)
-  const bundle = await sopBundle('superadmin', ['sop-karton'])
+  const bundle = await sopBundle(viewer('admin'), ['sop-karton'])
   assert.deepEqual(bundle.cartons, [
     { package: 'Botol Agro', size: '500 ml', box: 'Kardus L', perBox: 15, layout: '', layer: '', partition: '' },
     { package: 'Botol Agro', size: '100 ml', box: 'Kardus XL', perBox: 90, layout: '', layer: '', partition: '' },
   ])
-  assert.equal(bundle.showDiffers, true)
-  assert.deepEqual(await sopBundle('staff', ['sop-label']), { sopIds: ['sop-label'], cartons: [], showDiffers: false })
+  assert.equal(bundle.showDiffers, false)
+  const logisto = { id: await createProducer('LGST', 'Logisto', 'active', { manufacturerNo: 8 }), code: 'LGST', name: 'Logisto' }
+  const boxesFor = async (who: ReturnType<typeof viewer>) => (await sopBundle(who, ['sop-karton'])).cartons.map(row => `${row.package} ${row.size} ${row.perBox}`)
+  const both = ['Botol Agro 500 ml 15', 'Botol Agro 100 ml 90', 'Botol Fliptop 25 ml 117', 'Botol Tetes 15 ml 135', 'Botol Tetes 30 ml 70']
+  assert.deepEqual(await boxesFor(viewer('admin', logisto)), both)
+  assert.deepEqual(await boxesFor(viewer('superadmin')), both)
+  assert.equal((await sopBundle(viewer('superadmin'), ['sop-karton'])).showDiffers, true)
+  assert.deepEqual(await sopBundle(viewer('staff'), ['sop-label']), { sopIds: ['sop-label'], cartons: [], showDiffers: false })
 })

@@ -28,6 +28,6 @@ export async function StationPage({ session }: { session: AuthContext }) {
       </main>
     )
   }
-  const sop = await sopBundle(session.role, sopsForPage(session.role, '/packing').map(item => item.id))
+  const sop = await sopBundle(session, sopsForPage(session.role, '/packing').map(item => item.id))
   return <PackingStation packer={session.name} producer={session.producer?.name ?? ''} station={overview.station} initial={overview} sop={sop} />
 }

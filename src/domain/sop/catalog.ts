@@ -25,7 +25,7 @@ const CATALOG: Record<SopId, Sop> = {
         items: [
           'Pilih baris sesuai produk dan ukuran di tabel susunan.',
           'Satu kardus berisi satu produsen dan satu batch.',
-          'Hanya ada dua kardus: L (36 × 21,5 × 20 cm) dan XL (46 × 26 × 28 cm).',
+          'Kardus L (36 × 21,5 × 20 cm) dan XL (46 × 26 × 28 cm) dipakai semua produsen. Logisto juga punya kardus sendiri (31,5 × 22 × 9 cm).',
         ],
       },
       {

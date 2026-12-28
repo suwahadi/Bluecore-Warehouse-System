@@ -21,7 +21,7 @@ export default async function SopPage({ searchParams }: { searchParams: Promise<
   const sops = sopsForRole(session.role)
   const initialId = initialSopId(sops, typeof requested === 'string' ? requested : undefined)
   if (!initialId) notFound()
-  const bundle = await sopBundle(session.role, sops.map(sop => sop.id))
+  const bundle = await sopBundle(session, sops.map(sop => sop.id))
   return (
     <WorkspaceShell session={session} activeHref="/sop" title="SOP">
       <SopLibrary bundle={bundle} initialId={initialId} manage={session.role === 'superadmin'} />

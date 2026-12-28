@@ -130,3 +130,28 @@ test('daftar produk per vendor: tidak ada produk ganda', () => {
   assert.deepEqual(logisto.filter(product => !product.ean13.startsWith('8998')).map(product => product.ean13), ['8992039002556', '8991003010023', ...KIHK_PRODUCTS.map(product => product.ean13)])
   for (const manufacturerNo of [1, 2, null]) assert.deepEqual(vendorProducts(catalog, manufacturerNo), [...EARLIER_PRODUCTS, ...KIHK_PRODUCTS])
 })
+
+test('barcode tertulis yang tidak ada di master tidak berpindah ke barcode vendor lain', () => {
+  const missing = [null, null, null, null, ['Produk belum cocok dengan master']]
+  const withoutLogisto = (item: StoredOrder) => {
+    const [found] = deriveMaster({ ...sources([item]), products: EARLIER_PRODUCTS }, producers).orders
+    return [found?.ean13, found?.code, found?.perBox, found?.box, found?.issues]
+  }
+  assert.deepEqual(withoutLogisto(order('logisto', 'FishBond', '10 gr', { ean13: '8998018001039' })), missing)
+  assert.deepEqual(derivedOne(order('logisto', 'Melon Cream', '25 ml', { sku: '8998039002558' })), missing)
+  const oldBarcode = deriveMaster({ ...sources([order('logisto', 'FishBond', '10 gr', { ean13: '8991018001030' })]), products: LOGISTO_PRODUCTS }, producers).orders[0]
+  assert.deepEqual([oldBarcode?.ean13, oldBarcode?.issues], [null, ['Produk belum cocok dengan master']])
+})
+
+test('barcode lama yang dibetulkan di master tetap mengikuti nama produk untuk vendor selain Logisto', () => {
+  assert.equal(derivedOne(order('cantiga', 'FishBond', '10 gr', { ean13: '8991018009999' }))[0], '8991018001030')
+})
+
+test('baris 03B yang menulis 10 gr sendiri menang atas aturan kemasan Fliptop 25 ml', () => {
+  const [fliptop] = LOGISTO_03B.filter(row => row.size.startsWith('25 ml'))
+  assert.ok(fliptop)
+  const own = { ...fliptop, size: '10 gr', perBox: 250, users: ['Fishbond'] }
+  assert.equal(derivedOne(order('cantiga', 'FishBond', '10 gr'), [...LOGISTO_03B, own])[2], 250)
+  assert.equal(derivedOne(order('cantiga', 'FishBond', '10 gr'), [own])[2], 250)
+  assert.equal(derivedOne(order('logisto', 'FishBond', '10 gr'), [...LOGISTO_03B, own])[2], 117)
+})

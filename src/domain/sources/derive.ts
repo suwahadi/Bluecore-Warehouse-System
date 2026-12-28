@@ -3,7 +3,7 @@ import { ean13From, normalizeName, normalizeSize } from './cells'
 import type { SourceProduct } from './ean'
 import { packedSize, type CartonRow } from './karton'
 import type { Manufacturer, ProductCode } from './kode'
-import { logistoCarton, vendorProducts } from './logisto'
+import { logistoCarton, makerNoOf, vendorProducts } from './logisto'
 import type { ProducerRef, StoredOrder } from './types'
 
 export type ActiveSources = { orders: StoredOrder[]; products: SourceProduct[]; codes: ProductCode[]; manufacturers: Manufacturer[]; cartons: CartonRow[] }
@@ -54,8 +54,9 @@ const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | 
   const ean = ean13From(order.sku)
   const byEan = ean ? index.byEan.get(ean) : undefined
   if (byEan) return byEan
+  const written = order.ean13 ?? ean
   const size = normalizeSize(order.variant)
-  const sameSize = index.bySize.get(size) ?? []
+  const sameSize = (index.bySize.get(size) ?? []).filter(product => !written || makerNoOf(product.ean13) === makerNoOf(written))
   const sku = order.sku.trim().toUpperCase()
   if (sku) {
     const firstToken = sku.split(/[\s_./-]/)[0]
@@ -66,6 +67,12 @@ const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | 
   const target = NAME_ALIASES[`${name}|${size}`] ?? name
   const byName = sameSize.filter(product => normalizeName(product.name) === target)
   return byName.length === 1 ? (byName[0] ?? null) : null
+}
+
+const cartonsFor = (cartons: DerivedCarton[], code: string, size: string): DerivedCarton[] => {
+  const usable = cartons.filter(carton => carton.codes.includes(code))
+  const exact = usable.filter(carton => normalizeSize(carton.size) === normalizeSize(size))
+  return exact.length > 0 ? exact : usable.filter(carton => normalizeSize(carton.size) === packedSize(code, size))
 }
 
 export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]): DerivedMaster => {
@@ -89,7 +96,7 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
       warnings.add(`${product.name} ${product.size}: kode produk belum ditemukan di daftar Kode Produk`)
       return { ...product, code, carton: null }
     }
-    const matches = cartons.filter(carton => carton.codes.includes(code) && normalizeSize(carton.size) === packedSize(code, product.size))
+    const matches = cartonsFor(cartons, code, product.size)
     if (matches.length > 1) warnings.add(`${code} ${product.size} cocok dengan dua baris 03B: ${matches.slice(0, 2).map(row => `${row.package} isi ${row.perBox} per ${row.box}`).join(' dan ')}.`)
     const match = matches.length === 1 ? matches[0] : undefined
     return { ...product, code, carton: match ? { package: match.package, perBox: match.perBox, box: match.box, weightGrams: match.weightGrams ?? null } : null }

@@ -28,7 +28,7 @@ function CartonTable({ cartons, showDiffers }: { cartons: SopCartonRow[]; showDi
             {cartons.map(row => {
               const differs = showDiffers ? sopTableDiffers(row) : ''
               return (
-                <tr key={`${row.package} ${row.size}`}>
+                <tr key={`${row.package} ${row.size} ${row.box}`}>
                   <th scope="row">{`${row.package} ${row.size}`}</th>
                   <td>{row.box}</td>
                   <td>

@@ -1,5 +1,7 @@
 import type { CartonBox } from '@/domain/sources/boxes'
 import { normalizeName, normalizeSize } from '@/domain/sources/cells'
+import { LOGISTO_CARTONS, LOGISTO_MANUFACTURER_NO } from '@/domain/sources/logisto'
+import type { Role } from '@/domain/roles'
 
 export type SopCartonRow = { package: string; size: string; box: CartonBox; perBox: number; layout: string; layer: string; partition: string }
 
@@ -21,7 +23,21 @@ export const SOP_CARTON_TABLE: readonly SopTableRow[] = [
 
 const packSize = (size: string): boolean => /×|pak/i.test(size)
 
+const LOGISTO_ROWS: readonly SopCartonRow[] = LOGISTO_CARTONS.map(({ package: packageName, size, box, perBox, layout }) => ({ package: packageName, size, box, perBox, layout, layer: '', partition: '' }))
+
+const rowKey = (row: SopCartonRow): string => `${normalizeName(row.package)} ${normalizeSize(row.size)}`
+
+const LOGISTO_KEYS = new Set(LOGISTO_ROWS.map(rowKey))
+
+export const sopCartonRows = (standard: SopCartonRow[], role: Role, manufacturerNo: number | null): SopCartonRow[] => {
+  if (standard.length === 0) return []
+  if (role === 'superadmin') return [...standard, ...LOGISTO_ROWS]
+  if (manufacturerNo !== LOGISTO_MANUFACTURER_NO) return standard
+  return [...standard.filter(row => !LOGISTO_KEYS.has(rowKey(row))), ...LOGISTO_ROWS]
+}
+
 export const sopTableDiffers = (row: { package: string; size: string; perBox: number; box: string }): string => {
+  if (row.box === 'Kardus Logisto') return ''
   const match = SOP_CARTON_TABLE.find(
     item => normalizeName(item.package) === normalizeName(row.package) && packSize(item.size) === packSize(row.size) && normalizeSize(item.size) === normalizeSize(row.size),
   )

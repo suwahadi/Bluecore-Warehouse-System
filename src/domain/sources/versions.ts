@@ -107,6 +107,10 @@ export const lockChanges = (next: DerivedOrder, lock: OrderLock): string[] => {
   ].filter(Boolean)
 }
 
+const LOCKED_FIELDS = ['ean13', 'code', 'product', 'variant', 'qty', 'issued', 'perBox', 'box'] as const
+
+const untouched = (old: DerivedOrder, next: DerivedOrder): boolean => LOCKED_FIELDS.every(field => old[field] === next[field])
+
 export const lockViolations = (before: DerivedOrder[], after: DerivedOrder[], locks: ReadonlyMap<string, OrderLock>): { problems: string[]; warnings: string[] } => {
   const problems: string[] = []
   const warnings: string[] = []
@@ -121,7 +125,7 @@ export const lockViolations = (before: DerivedOrder[], after: DerivedOrder[], lo
       continue
     }
     const changes = lockChanges(next, lock)
-    if (changes.length === 0) continue
+    if (changes.length === 0 || (lock.state === 'printed' && untouched(old, next))) continue
     if (lock.state === 'printed') problems.push(`${old.number}: label kardus sudah dicetak, ${changes.join(', ')} tidak bisa diubah.`)
     else warnings.push(`${old.number}: tanggal produksi sudah diisi admin. PO menjadi Perlu review sampai BN dan ED disimpan ulang.`)
   }
