@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, inArray, lte, max, sql } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
-import { cartonCodeClashes } from '@/domain/po/cartons'
+import { cartonCodeClashes, cartonTotals } from '@/domain/po/cartons'
 import { numberKeyOf } from '@/domain/po/number'
+import { guardRestored, type OrderClosures } from '@/domain/sources/closed-orders'
 import { deriveMaster, type ActiveSources, type DerivedOrder, type DeriveProducer } from '@/domain/sources/derive'
 import { parseEan13 } from '@/domain/sources/ean'
 import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
@@ -32,7 +33,7 @@ import { requireStepUp } from '../guards'
 import { newId } from '../security'
 import { readWorkbook } from '../sources/workbook'
 import type { AuthContext } from '../sessions'
-import { closuresByKey } from './closure-service'
+import { closuresByKey, reviveDeleted } from './closure-service'
 
 type Origin = 'impor' | 'aplikasi' | 'pulihkan'
 
@@ -49,8 +50,9 @@ export type ImportReview = DiffView & {
   tabs: TabReport | null
   merge: MergeView | null
 }
-export type ImportChoice = { note: string | null; replace?: string[] }
-export type RestorePreview = DiffView & { problems: string[]; warnings: string[] }
+export type ImportChoice = { note: string | null; replace?: string[]; includeDeleted?: boolean }
+export type RestoreChoice = { note: string | null; includeDeleted: boolean }
+export type RestorePreview = DiffView & { problems: string[]; warnings: string[]; deleted: string[] }
 export type VersionView = { n: number; label: string; origin: Origin; note: string | null; summary: string; createdAt: Date; createdBy: string; active: boolean }
 export type HistoryEntry = { source: SourceKind; n: number; label: string; origin: Origin; note: string | null; summary: string; createdAt: Date; createdBy: string }
 export type ProductCodeItem = {
@@ -153,6 +155,18 @@ type Evaluation = { content: unknown; diff: ReturnType<typeof diffRows>; problem
 
 const LISTED_ORDERS = 10
 
+const MAX_CARTONS = 999
+
+const listedNumbers = (numbers: string[]): string => `${numbers.slice(0, LISTED_ORDERS).join(', ')}${numbers.length > LISTED_ORDERS ? `, dan ${numbers.length - LISTED_ORDERS} PO lain` : ''}`
+
+const oversizedOrders = (orders: DerivedOrder[]): string[] => orders.filter(order => order.perBox !== null && cartonTotals(order.qty, order.perBox).total > MAX_CARTONS).map(order => order.number)
+
+const newlyOversized = (before: DerivedOrder[], after: DerivedOrder[]): string[] => {
+  const known = new Set(oversizedOrders(before))
+  const numbers = oversizedOrders(after).filter(number => !known.has(number))
+  return numbers.length === 0 ? [] : [`${numbers.length} PO lebih dari ${MAX_CARTONS} kardus: ${listedNumbers(numbers)}. Pecah menjadi beberapa PO.`]
+}
+
 const newlyAffectedOrders = (before: DerivedOrder[], after: DerivedOrder[]): string[] => {
   const issuesBefore = new Map(before.map(order => [orderKey(order), order.issues]))
   const numbersByIssue = new Map<string, string[]>()
@@ -161,10 +175,7 @@ const newlyAffectedOrders = (before: DerivedOrder[], after: DerivedOrder[]): str
     if (!previous) continue
     for (const issue of order.issues.filter(issue => !previous.includes(issue))) numbersByIssue.set(issue, [...(numbersByIssue.get(issue) ?? []), order.number])
   }
-  return [...numbersByIssue].map(([issue, numbers]) => {
-    const more = numbers.length > LISTED_ORDERS ? `, dan ${numbers.length - LISTED_ORDERS} PO lain` : ''
-    return `${numbers.length} PO menjadi Perlu review (${issue}): ${numbers.slice(0, LISTED_ORDERS).join(', ')}${more}.`
-  })
+  return [...numbersByIssue].map(([issue, numbers]) => `${numbers.length} PO menjadi Perlu review (${issue}): ${listedNumbers(numbers)}.`)
 }
 
 const evaluate = (source: SourceKind, current: ActiveContents, nextContent: unknown, producerList: DeriveProducer[], orderLocks: ReadonlyMap<string, OrderLock>): Evaluation => {
@@ -184,11 +195,15 @@ const evaluate = (source: SourceKind, current: ActiveContents, nextContent: unkn
       ...(source === 'po' ? derivedAfter.boxMismatches : []),
       ...derivedAfter.warnings.filter(warning => !previousWarnings.has(warning)),
       ...newlyAffectedOrders(derivedBefore.orders, derivedAfter.orders),
+      ...newlyOversized(derivedBefore.orders, derivedAfter.orders),
       ...locks.warnings,
     ],
     derived: derivedAfter.orders,
   }
 }
+
+export const derivedOrdersWith = async (executor: Executor, orders: StoredOrder[]): Promise<DerivedOrder[]> =>
+  deriveMaster(activeSources({ ...contentsOf(await activeContents(executor)), po: { orders } }), await deriveProducers(executor)).orders
 
 export const activeMasterPoOrders = async (executor: Executor): Promise<SourceContent['po']['orders']> => (await activeContents(executor, ['po'])).po?.content.orders ?? []
 
@@ -231,16 +246,18 @@ const fieldText = (field: ComparedField, value: string): string => {
 
 const UNLOCKED: ConflictOutcome = { locked: null, notes: [] }
 
-const checkMasterPo = async (parsed: MasterPoParse, current: ActiveContents, producerList: DeriveProducer[]): Promise<CheckedImport> => {
+const rejectedWarning = (numbers: string[], rule: string): string[] => (numbers.length === 0 ? [] : [`${numbers.length} PO pernah di-reject. ${rule}`])
+
+const checkMasterPo = async (parsed: MasterPoParse, current: ActiveContents, producerList: DeriveProducer[], closures: OrderClosures): Promise<CheckedImport> => {
   const fileOrders = parsed.content.orders
   const base = { rowCount: fileOrders.length, tabs: parsed.tabs }
   if (parsed.problems.length > 0) {
     return { content: parsed.content, review: { ...base, ...diffView(diffRows([], []), REVIEW_LIMIT), problems: parsed.problems, warnings: parsed.warnings, merge: null } }
   }
   const orders = current.po?.content.orders ?? []
-  const plan = planMasterPo(orders, fileOrders)
-  const kept = applyMasterPoPlan(orders, fileOrders, new Set())
-  const replacedAll = applyMasterPoPlan(orders, fileOrders, new Set(plan.conflicts.map(conflict => conflict.key)))
+  const plan = planMasterPo(orders, fileOrders, closures)
+  const kept = applyMasterPoPlan(orders, fileOrders, new Set(), closures, false)
+  const replacedAll = applyMasterPoPlan(orders, fileOrders, new Set(plan.conflicts.map(conflict => conflict.key)), closures, false)
   const locks = await loadLocks(db())
   const evaluation = evaluate('po', current, { orders: kept }, producerList, locks)
   const replacedDerived = deriveMaster(activeSources({ ...contentsOf(current), po: { orders: replacedAll } }), producerList).orders
@@ -260,10 +277,11 @@ const checkMasterPo = async (parsed: MasterPoParse, current: ActiveContents, pro
       ...(outcomes.get(conflict.key) ?? UNLOCKED),
     })),
     missingColumns: parsed.missingColumns,
+    deleted: plan.deleted.map(order => order.number),
   }
   return {
     content: parsed.content,
-    review: { ...base, ...diffView(evaluation.diff, REVIEW_LIMIT), problems: [...plan.problems, ...evaluation.problems], warnings: [...parsed.warnings, ...evaluation.warnings], merge },
+    review: { ...base, ...diffView(evaluation.diff, REVIEW_LIMIT), problems: evaluation.problems, warnings: [...parsed.warnings, ...rejectedWarning(plan.protectedNumbers, 'Data dari file tidak dipakai.'), ...evaluation.warnings], merge },
   }
 }
 
@@ -272,7 +290,7 @@ export const startImport = async (ctx: AuthContext, source: SourceKind, file: { 
   const producerList = await deriveProducers(db())
   const current = await activeContents(db())
   const { content, review } =
-    source === 'po' ? await checkMasterPo(parseMasterPo(readWorkbook(file.name, file.bytes), producerList), current, producerList) : await checkSource(source, parseFor(source, file), current, producerList)
+    source === 'po' ? await checkMasterPo(parseMasterPo(readWorkbook(file.name, file.bytes), producerList), current, producerList, await closuresByKey(db())) : await checkSource(source, parseFor(source, file), current, producerList)
   const id = newId()
   const label = file.name.slice(0, 160)
   const expiresAt = new Date(now.getTime() + IMPORT_TTL_MS)
@@ -307,7 +325,8 @@ const activate = async (
   const n = await nextNumber(executor, source)
   await executor.insert(dataSourceVersions).values({ id, source, n, ...version, createdBy: ctx.userId, createdAt: now })
   await executor.update(dataSourceActive).set({ versionId: id, updatedAt: now }).where(eq(dataSourceActive.source, source))
-  await rebuildWorkTables(executor, now)
+  const orders = await rebuildWorkTables(executor, now)
+  if (source === 'po') await reviveDeleted(executor, orders, now)
   return n
 }
 
@@ -326,7 +345,7 @@ const inChunks = async <T>(items: T[], size: number, write: (chunk: T[]) => Prom
   for (let start = 0; start < items.length; start += size) await write(items.slice(start, start + size))
 }
 
-const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> => {
+const rebuildWorkTables = async (executor: Executor, now: Date): Promise<DerivedOrder[]> => {
   const contents = contentsOf(await activeContents(executor))
   const derived = deriveMaster(activeSources(contents), await deriveProducers(executor))
   await executor.delete(products)
@@ -408,16 +427,18 @@ const rebuildWorkTables = async (executor: Executor, now: Date): Promise<void> =
       .values(chunk)
       .onDuplicateKeyUpdate({ set: Object.fromEntries(updatable.map(column => [column, sql.raw(`values(\`${purchaseOrders[column].name}\`)`)])) }),
   )
+  return derived.orders
 }
 
-const chosenMasterPo = (orders: StoredOrder[], fileOrders: SourceOrder[], replace: string[], fileSha256: string) => {
-  const plan = planMasterPo(orders, fileOrders)
+const chosenMasterPo = (orders: StoredOrder[], fileOrders: SourceOrder[], replace: string[], closures: OrderClosures, includeDeleted: boolean, fileSha256: string) => {
+  const plan = planMasterPo(orders, fileOrders, closures)
   const conflictKeys = new Set(plan.conflicts.map(conflict => conflict.key))
   if (replace.some(key => !conflictKeys.has(key))) throw new AppError('VALIDATION_FAILED', { message: 'Pilihan Ganti tidak cocok dengan hasil periksa. Tutup, lalu periksa lagi.' })
   const chosen = new Set(replace)
-  if (plan.added.length === 0 && chosen.size === 0) throw new AppError('VALIDATION_FAILED', { message: NOTHING_CHOSEN })
-  const content = { orders: applyMasterPoPlan(orders, fileOrders, chosen) }
-  return { content, sha256: contentHash(content), audit: { ...mergeAudit(plan, chosen), fileSha256 } }
+  const readded = includeDeleted ? plan.deleted.length : 0
+  if (plan.added.length + readded === 0 && chosen.size === 0) throw new AppError('VALIDATION_FAILED', { message: NOTHING_CHOSEN })
+  const content = { orders: applyMasterPoPlan(orders, fileOrders, chosen, closures, includeDeleted) }
+  return { content, sha256: contentHash(content), audit: { ...mergeAudit(plan, chosen, includeDeleted), fileSha256 } }
 }
 
 export const applyImport = async (ctx: AuthContext, source: SourceKind, importId: string, choice: ImportChoice, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
@@ -439,7 +460,7 @@ export const applyImport = async (ctx: AuthContext, source: SourceKind, importId
     const current = await activeContents(tx)
     const version =
       source === 'po'
-        ? chosenMasterPo(current.po?.content.orders ?? [], (pending.content as SourceContent['po']).orders, replace, pending.sha256)
+        ? chosenMasterPo(current.po?.content.orders ?? [], (pending.content as SourceContent['po']).orders, replace, await closuresByKey(tx), choice.includeDeleted ?? false, pending.sha256)
         : { content: pending.content, sha256: pending.sha256, audit: {} }
     const evaluation = evaluate(source, current, version.content, await deriveProducers(tx), await loadLocks(tx))
     const [problem] = evaluation.problems
@@ -466,7 +487,14 @@ export const applyImport = async (ctx: AuthContext, source: SourceKind, importId
   return sourceSummary(source, (await activeVersions(db(), [source]))[source])
 }
 
-const restoreEvaluation = async (executor: Executor, source: SourceKind, n: number) => {
+const restoredContent = async (executor: Executor, source: SourceKind, content: unknown, current: ActiveContents, includeDeleted: boolean) => {
+  if (source === 'karton') return { content: carryCartonWeights(content as KartonContent, current.karton?.content ?? null) as unknown, protectedNumbers: [], deleted: [] }
+  if (source !== 'po') return { content, protectedNumbers: [], deleted: [] }
+  const { orders, protectedNumbers, deletedNumbers } = guardRestored((content as SourceContent['po']).orders, current.po?.content.orders ?? [], await closuresByKey(executor), includeDeleted)
+  return { content: { orders } as unknown, protectedNumbers, deleted: deletedNumbers }
+}
+
+const restoreEvaluation = async (executor: Executor, source: SourceKind, n: number, includeDeleted: boolean) => {
   const [version] = await executor
     .select()
     .from(dataSourceVersions)
@@ -474,35 +502,37 @@ const restoreEvaluation = async (executor: Executor, source: SourceKind, n: numb
   if (!version) throw new AppError('NOT_FOUND')
   const current = await activeContents(executor)
   const withoutWeights = source === 'karton' && (version.content as KartonContent).weightColumn !== true
-  const content = source === 'karton' ? carryCartonWeights(version.content as KartonContent, current.karton?.content ?? null) : version.content
+  const { content, protectedNumbers, deleted } = await restoredContent(executor, source, version.content, current, includeDeleted)
   const evaluation = evaluate(source, current, content, await deriveProducers(executor), await loadLocks(executor))
-  const identical = current[source]?.version.sha256 === version.sha256 && evaluation.diff.summary === 'Tidak ada perbedaan'
-  const warnings = withoutWeights ? [RESTORED_WITHOUT_WEIGHT, ...evaluation.warnings] : evaluation.warnings
-  return { version, evaluation: { ...evaluation, warnings }, problems: [...(identical ? [SAME_CONTENT] : []), ...evaluation.problems] }
+  const guarded = source === 'po' && contentHash(content) !== contentHash(version.content)
+  const sameAsActive = guarded ? contentHash(content) === contentHash(current.po?.content) : current[source]?.version.sha256 === version.sha256
+  const identical = sameAsActive && evaluation.diff.summary === 'Tidak ada perbedaan'
+  const warnings = [...(withoutWeights ? [RESTORED_WITHOUT_WEIGHT] : []), ...rejectedWarning(protectedNumbers, 'Data terbitan aktifnya tetap dipakai.'), ...evaluation.warnings]
+  return { version, guarded, deleted, evaluation: { ...evaluation, warnings }, problems: [...(identical ? [SAME_CONTENT] : []), ...evaluation.problems] }
 }
 
-export const restorePreview = async (source: SourceKind, n: number): Promise<RestorePreview> => {
-  const { evaluation, problems } = await restoreEvaluation(db(), source, n)
-  return { ...diffView(evaluation.diff, REVIEW_LIMIT), problems, warnings: evaluation.warnings }
+export const restorePreview = async (source: SourceKind, n: number, includeDeleted: boolean): Promise<RestorePreview> => {
+  const { evaluation, problems, deleted } = await restoreEvaluation(db(), source, n, includeDeleted)
+  return { ...diffView(evaluation.diff, REVIEW_LIMIT), problems, warnings: evaluation.warnings, deleted }
 }
 
-export const restoreVersion = async (ctx: AuthContext, source: SourceKind, n: number, note: string | null, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
+export const restoreVersion = async (ctx: AuthContext, source: SourceKind, n: number, choice: RestoreChoice, meta: RequestMeta, now = new Date()): Promise<SourceSummary> => {
   requireStepUp(ctx, now)
   await db().transaction(async tx => {
     await lockActive(tx, source, now)
-    const { version, evaluation, problems } = await restoreEvaluation(tx, source, n)
+    const { version, guarded, evaluation, problems } = await restoreEvaluation(tx, source, n, choice.includeDeleted)
     if (problems.length > 0) throw new AppError('VALIDATION_FAILED', { message: problems[0] })
     const created = await activate(
       tx,
       source,
-      { label: `Pulihan versi ${n}: ${version.label}`.slice(0, 160), origin: 'pulihkan', note, summary: `Isi sama dengan versi ${n}`, sha256: version.sha256, content: evaluation.content },
+      { label: `Pulihan versi ${n}: ${version.label}`.slice(0, 160), origin: 'pulihkan', note: choice.note, summary: (guarded ? `Dari versi ${n}: ${evaluation.diff.summary}` : `Isi sama dengan versi ${n}`).slice(0, 200), sha256: guarded ? contentHash(evaluation.content) : version.sha256, content: evaluation.content },
       ctx,
       now,
     )
     await recordAudit(
       tx,
       meta,
-      { action: 'data_source.restored', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'data_source', targetId: source, reason: note ?? undefined, after: { n: created, restoredFrom: n } },
+      { action: 'data_source.restored', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'data_source', targetId: source, reason: choice.note ?? undefined, after: { n: created, restoredFrom: n } },
       now,
     )
   })

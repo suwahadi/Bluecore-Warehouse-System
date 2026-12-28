@@ -1,4 +1,6 @@
 import type { DerivedOrder } from './derive'
+import { numberKeyOf } from '../po/number'
+import { orderFinder, wasRejected, type OrderClosures } from './closed-orders'
 import type { SourceOrder, StoredOrder } from './types'
 import { lockChanges, orderKey, type DiffRow, type DiffView, type OrderLock } from './versions'
 
@@ -19,9 +21,7 @@ const PRODUCT_FIELDS: readonly ComparedField[] = ['product', 'variant', 'sku']
 
 export type FieldChange = { field: ComparedField; before: string; after: string }
 export type PoConflict = { key: string; number: string; label: string; changes: FieldChange[] }
-export type MasterPoPlan = { added: SourceOrder[]; same: number; conflicts: PoConflict[]; problems: string[] }
-
-const foldedKey = (order: { producerId: string; number: string }): string => `${order.producerId}:${order.number.toUpperCase()}`
+export type MasterPoPlan = { added: SourceOrder[]; same: number; conflicts: PoConflict[]; protectedNumbers: string[]; deleted: Array<{ key: string; number: string }> }
 
 const fieldChanges = (old: SourceOrder, file: SourceOrder): FieldChange[] =>
   COMPARED_FIELDS.filter(field => String(file[field]).trim() !== '' && String(old[field]) !== String(file[field])).map(field => ({
@@ -30,22 +30,22 @@ const fieldChanges = (old: SourceOrder, file: SourceOrder): FieldChange[] =>
     after: String(file[field]),
   }))
 
-export const planMasterPo = (current: StoredOrder[], incoming: SourceOrder[]): MasterPoPlan => {
-  const byKey = new Map(current.map(order => [orderKey(order), order]))
-  const byFolded = new Map(current.map(order => [foldedKey(order), order]))
-  const plan: MasterPoPlan = { added: [], same: 0, conflicts: [], problems: [] }
+export const planMasterPo = (current: StoredOrder[], incoming: SourceOrder[], closures: OrderClosures): MasterPoPlan => {
+  const find = orderFinder(current)
+  const plan: MasterPoPlan = { added: [], same: 0, conflicts: [], protectedNumbers: [], deleted: [] }
   for (const file of incoming) {
-    const key = orderKey(file)
-    const old = byKey.get(key)
+    const old = find(file)
     if (!old) {
-      const twin = byFolded.get(foldedKey(file))
-      if (twin) plan.problems.push(`Nomor ${file.number} sudah ada sebagai ${twin.number}. Samakan huruf besar-kecilnya di file.`)
+      const key = numberKeyOf(file)
+      const deleted = closures.get(key)?.deleted
+      if (deleted) plan.deleted.push({ key, number: deleted.number })
       else plan.added.push(file)
       continue
     }
     const changes = fieldChanges(old, file)
     if (changes.length === 0) plan.same += 1
-    else plan.conflicts.push({ key, number: old.number, label: `${old.number} · ${old.product} ${old.variant}`, changes })
+    else if (wasRejected(closures, old)) plan.protectedNumbers.push(old.number)
+    else plan.conflicts.push({ key: orderKey(old), number: old.number, label: `${old.number} · ${old.product} ${old.variant}`, changes })
   }
   return plan
 }
@@ -59,36 +59,54 @@ const replaceFields = (old: StoredOrder, changes: FieldChange[], file: SourceOrd
   return changes.some(change => PRODUCT_FIELDS.includes(change.field)) ? { ...next, ean13: null } : next
 }
 
-export const applyMasterPoPlan = (current: StoredOrder[], incoming: SourceOrder[], replace: ReadonlySet<string>): StoredOrder[] => {
-  const fileByKey = new Map(incoming.map(order => [orderKey(order), order]))
+const withFileBox = (old: StoredOrder, file: SourceOrder): StoredOrder => ({ ...old, fileBox: { perBox: file.fileBox.perBox ?? old.fileBox.perBox, box: file.fileBox.box || old.fileBox.box } })
+
+const replacedBy = (old: StoredOrder, file: SourceOrder): StoredOrder => replaceFields(withFileBox(old, file), fieldChanges(old, file), file)
+
+export const applyMasterPoPlan = (current: StoredOrder[], incoming: SourceOrder[], replace: ReadonlySet<string>, closures: OrderClosures, includeDeleted: boolean): StoredOrder[] => {
+  const find = orderFinder(current)
+  const fileByOld = new Map(
+    incoming.flatMap(file => {
+      const old = find(file)
+      return old ? [[orderKey(old), file] as const] : []
+    }),
+  )
   const updated = current.map(old => {
-    const file = fileByKey.get(orderKey(old))
-    if (!file) return old
-    const refreshed: StoredOrder = { ...old, fileBox: { perBox: file.fileBox.perBox ?? old.fileBox.perBox, box: file.fileBox.box || old.fileBox.box } }
-    return replace.has(orderKey(old)) ? replaceFields(refreshed, fieldChanges(old, file), file) : refreshed
+    const file = fileByOld.get(orderKey(old))
+    if (!file || wasRejected(closures, old)) return old
+    return replace.has(orderKey(old)) ? replacedBy(old, file) : withFileBox(old, file)
+  })
+  const entering = incoming.flatMap((file): StoredOrder[] => {
+    if (find(file)) return []
+    const closure = closures.get(numberKeyOf(file))
+    if (!closure?.deleted) return [{ ...file, origin: 'file' }]
+    if (!includeDeleted) return []
+    return [closure.rejects > 0 ? closure.deleted.order : replacedBy(closure.deleted.order, file)]
   })
   const lastNo = new Map<string, number>()
   for (const order of current) lastNo.set(order.producerId, Math.max(lastNo.get(order.producerId) ?? 0, order.no))
-  const added = planMasterPo(current, incoming).added.map(file => {
-    const no = (lastNo.get(file.producerId) ?? 0) + 1
-    lastNo.set(file.producerId, no)
-    return { ...file, no, origin: 'file' as const }
+  const added = entering.map(order => {
+    const no = (lastNo.get(order.producerId) ?? 0) + 1
+    lastNo.set(order.producerId, no)
+    return { ...order, no }
   })
   return [...updated, ...added]
 }
 
 export const AUDIT_LISTED_NUMBERS = 500
 
-export type MergeAudit = { added: number; same: number; replaced: number; ignored: number; replacedNumbers: string[] }
+export type MergeAudit = { added: number; same: number; replaced: number; ignored: number; replacedNumbers: string[]; readdedNumbers: string[] }
 
-export const mergeAudit = (plan: MasterPoPlan, chosen: ReadonlySet<string>): MergeAudit => {
+export const mergeAudit = (plan: MasterPoPlan, chosen: ReadonlySet<string>, includeDeleted: boolean): MergeAudit => {
   const replacedNumbers = plan.conflicts.filter(conflict => chosen.has(conflict.key)).map(conflict => conflict.number)
+  const readdedNumbers = includeDeleted ? plan.deleted.map(order => order.number) : []
   return {
-    added: plan.added.length,
+    added: plan.added.length + readdedNumbers.length,
     same: plan.same,
     replaced: replacedNumbers.length,
     ignored: plan.conflicts.length - replacedNumbers.length,
     replacedNumbers: replacedNumbers.slice(0, AUDIT_LISTED_NUMBERS),
+    readdedNumbers: readdedNumbers.slice(0, AUDIT_LISTED_NUMBERS),
   }
 }
 
@@ -105,7 +123,7 @@ export const conflictOutcome = (kept: DerivedOrder, replaced: DerivedOrder, lock
 }
 
 export type MergeConflictView = { key: string; number: string; label: string; changes: Array<{ label: string; before: string; after: string }>; locked: string | null; notes: string[] }
-export type MergeView = { same: number; conflicts: MergeConflictView[]; missingColumns: string[] }
+export type MergeView = { same: number; conflicts: MergeConflictView[]; missingColumns: string[]; deleted: string[] }
 
 export type MergeConfirmation = { facts: Array<[string, string]>; diff: DiffView; problems: string[]; warnings: string[] }
 
@@ -114,9 +132,11 @@ export const NOTHING_CHOSEN = 'Tidak ada PO baru atau perubahan yang dipilih.'
 export const mergeConfirmation = (
   review: { label: string; totals: DiffView['totals']; added: DiffRow[]; problems: string[]; warnings: string[]; merge: MergeView },
   replace: ReadonlySet<string>,
+  includeDeleted = false,
 ): MergeConfirmation => {
+  const readded = includeDeleted ? review.merge.deleted : []
   const chosen = review.merge.conflicts.filter(conflict => conflict.locked === null && replace.has(conflict.key))
-  const added = review.totals.added
+  const added = review.totals.added + readded.length
   const nothing = added + chosen.length === 0
   return {
     facts: [
@@ -129,7 +149,7 @@ export const mergeConfirmation = (
     diff: {
       summary: nothing ? 'Tidak ada perbedaan' : `${added} baru, ${chosen.length} berubah, 0 hilang`,
       totals: { added, changed: chosen.length, removed: 0 },
-      added: review.added,
+      added: [...review.added, ...readded.map(number => ({ key: number, label: number, value: 'pernah dihapus, ditambahkan lagi' }))],
       changed: chosen.map(conflict => ({
         key: conflict.key,
         label: conflict.label,

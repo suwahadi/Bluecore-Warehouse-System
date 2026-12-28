@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MergeReview, withChoice, type MergeReviewData } from '@/app/data/merge-review'
 
-const CASE_PROBLEM = 'Nomor PO.001/cntg/FLEXO/2026 sudah ada sebagai PO.001/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.'
+const CASE_PROBLEM = 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/AGRO/2026 menghasilkan kode kardus yang sama'
 
 const review = (problems: string[]): MergeReviewData => ({
   id: 'impor-1',
@@ -23,6 +23,7 @@ const review = (problems: string[]): MergeReviewData => ({
   merge: {
     same: 1,
     missingColumns: [],
+    deleted: [],
     conflicts: [{ key: 'k1', number: 'PO.002/CNTG/FLEXO/2026', label: 'PO.002/CNTG/FLEXO/2026 · Probiomax 500 ml', changes: [{ label: 'Qty', before: '375', after: '400' }], locked: null, notes: [] }],
   },
 })

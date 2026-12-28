@@ -8,8 +8,8 @@ import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
 import { auditEvents, batchLabelPrints, reprintRequests } from '@/server/db/schema'
 import { newId } from '@/server/security'
-import { applyImport, listVersions, restoreVersion, startImport } from '@/server/services/data-source-service'
-import { checkPurchaseOrder, createPurchaseOrder, deletePurchaseOrder, listPurchaseOrders, purchaseOrderDetail, purchaseOrderFormOptions, updatePurchaseOrder } from '@/server/services/po-service'
+import { applyImport, listVersions, startImport } from '@/server/services/data-source-service'
+import { checkPurchaseOrder, createPurchaseOrder, listPurchaseOrders, purchaseOrderDetail, purchaseOrderFormOptions, updatePurchaseOrder } from '@/server/services/po-service'
 import { loadSession, type AuthContext } from '@/server/sessions'
 import { replaceableKeys } from '../support/imports'
 import { markPrepared, markPrinted, PROBIOMAX_SNAPSHOT } from '../support/production'
@@ -87,17 +87,6 @@ test('Ubah PO tercetak: qty dikunci, deadline tetap bisa diubah', async () => {
   assert.equal((await listVersions('po'))[0]?.label, 'Ubah PO.001/CNTG/FLEXO/2026')
 })
 
-test('PO yang dihapus muncul lagi setelah versi sebelumnya dipulihkan', async () => {
-  const { ctx } = await seeded()
-  const po = await findPo(ctx, 'PO.002/CNTG/FLEXO/2026')
-  assert.ok(po)
-  const before = (await listVersions('po'))[0]?.n ?? 0
-  await deletePurchaseOrder(ctx, po.id, null, meta, NOW)
-  assert.equal(await findPo(ctx, 'PO.002/CNTG/FLEXO/2026'), undefined)
-  await restoreVersion(ctx, 'po', before, null, meta, NOW)
-  assert.ok(await findPo(ctx, 'PO.002/CNTG/FLEXO/2026'))
-})
-
 test('daftar produk formulir: produk tanpa baris 03B tampil nonaktif dengan alasannya', async () => {
   const { ctx } = await seeded()
   await importAndApply(ctx, 'ean', eanWithExtra())
@@ -122,33 +111,25 @@ test('dua Buat PO bersamaan sama-sama tersimpan', async () => {
 
 test('nomor PO yang menghasilkan kode kardus sama ditolak di Buat PO dan impor', async () => {
   const { cantiga, ctx } = await seeded()
-  const clash = 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/FLEXO/2026 menghasilkan kode kardus yang sama'
-  const input = newPo(cantiga, { number: 'PO.1/CNTG/FLEXO/2026' })
+  const clash = 'Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/AGRO/2026 menghasilkan kode kardus yang sama'
+  const input = newPo(cantiga, { number: 'PO.1/CNTG/AGRO/2026' })
   assert.deepEqual((await checkPurchaseOrder(ctx, input, null, NOW)).problems, [clash])
   await assert.rejects(createPurchaseOrder(ctx, input, null, meta, NOW), { message: clash })
-  const review = await startImport(ctx, 'po', masterPoFile([...CANTIGA_ORDERS, { ...CANTIGA_ORDERS[0]!, no: 3, number: 'PO.1/CNTG/FLEXO/2026' }]))
+  const review = await startImport(ctx, 'po', masterPoFile([...CANTIGA_ORDERS, { ...CANTIGA_ORDERS[0]!, no: 3, number: 'PO.1/CNTG/AGRO/2026' }]))
   assert.ok(review.problems.includes(clash), review.problems.join(' | '))
 })
 
-test('PO yang dihapus lalu dibuat lagi tidak memakai BN/ED lamanya', async () => {
+test('tanggal produksi yatim dari versi lama tidak dipakai Buat PO, dan catatannya dibersihkan', async () => {
   const { cantiga, ctx } = await seeded()
-  const created = await createPurchaseOrder(ctx, newPo(cantiga), null, meta, NOW)
-  await markPrepared(cantiga, created.number, { ...PROBIOMAX_SNAPSHOT, number: created.number, qty: 30 }, ctx.userId)
-  await deletePurchaseOrder(ctx, created.id, 'uji hapus', meta, NOW)
-  const again = await createPurchaseOrder(ctx, newPo(cantiga), null, meta, NOW)
-  assert.equal((await purchaseOrderDetail(ctx, again.id, NOW)).job, null)
-})
-
-test('PO yang dihapus sesudah label batch dicetak bisa dibuat lagi tanpa BN/ED, dan catatan batch lamanya tetap tersimpan', async () => {
-  const { cantiga, ctx } = await seeded()
-  const created = await createPurchaseOrder(ctx, newPo(cantiga), null, meta, NOW)
-  const jobId = await markPrepared(cantiga, created.number, { ...PROBIOMAX_SNAPSHOT, number: created.number, qty: 30 }, ctx.userId)
+  const number = newPo(cantiga).number
+  const jobId = await markPrepared(cantiga, number, { ...PROBIOMAX_SNAPSHOT, number, qty: 30 }, ctx.userId)
   await db().insert(batchLabelPrints).values({ id: newId(), jobId, size: 'besar', printedAt: NOW, printedBy: ctx.userId, reprintRequestId: null })
-  await db().insert(reprintRequests).values({ id: newId(), producerId: cantiga, jobId, kind: 'batch', cartonIndex: null, label: `Label batch ${created.number}`, reason: 'stiker rusak', requestedBy: ctx.userId, requestedAt: NOW })
-  await deletePurchaseOrder(ctx, created.id, 'uji hapus', meta, NOW)
-  const again = await createPurchaseOrder(ctx, newPo(cantiga), null, meta, NOW)
-  assert.equal((await purchaseOrderDetail(ctx, again.id, NOW)).job, null)
-  assert.deepEqual([(await db().select().from(batchLabelPrints)).length, (await db().select().from(reprintRequests)).map(request => request.status)], [1, ['batal']])
+  await db().insert(reprintRequests).values({ id: newId(), producerId: cantiga, jobId, kind: 'batch', cartonIndex: null, label: `Label batch ${number}`, reason: 'stiker rusak', requestedBy: ctx.userId, requestedAt: NOW })
+  const check = await checkPurchaseOrder(ctx, newPo(cantiga), null, NOW)
+  assert.ok(check.warnings.includes('Tanggal produksi lama untuk nomor ini (dari PO yang dihapus) tidak dipakai. Admin produsen mengisi ulang BN dan ED.'), check.warnings.join(' | '))
+  const created = await createPurchaseOrder(ctx, newPo(cantiga), null, meta, NOW)
+  assert.equal((await purchaseOrderDetail(ctx, created.id, NOW)).job, null)
+  assert.deepEqual([(await db().select().from(batchLabelPrints)).length, (await db().select().from(reprintRequests)).length], [0, 0])
 })
 
 test('audit PO memuat nomor PO, nomor versi, dan ringkasan perubahan', async () => {

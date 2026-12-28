@@ -175,7 +175,12 @@ export const noteBody = z.strictObject({
 export const importApplyBody = z.strictObject({
   ...noteBody.shape,
   replace: z.array(z.string().max(160)).max(20_000, 'Paling banyak 20.000 PO.').optional(),
+  includeDeleted: z.boolean().optional(),
 })
+
+export const restoreBody = z.strictObject({ ...noteBody.shape, includeDeleted: z.boolean().optional() })
+
+export const restorePreviewQuery = z.strictObject({ includeDeleted: z.literal('1').optional() })
 
 export const lotsBody = z.strictObject({
   lots: z.array(z.strictObject({ producedOn: z.string().max(10), seq: z.int(), from: z.int() })).max(99, 'Paling banyak 99 batch.'),

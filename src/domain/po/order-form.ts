@@ -1,6 +1,8 @@
+import type { OrderClosures } from '@/domain/sources/closed-orders'
 import type { StoredOrder } from '@/domain/sources/types'
 import { cartonCodeClash, cartonCodeKey, cartonTotals, serialOf } from './cartons'
 import { isCalendarDate } from './lots'
+import { numberKeyOf } from './number'
 
 export type PoInput = { producerId: string; number: string; issued: string; planned: string; deadline: string; ean13: string; qty: number }
 
@@ -13,15 +15,17 @@ export type OrderFormContext = {
   existing: Array<{ key: string; producerId: string; number: string; issued: string; no: number }>
   edit: { order: StoredOrder; lock: OrderLockState } | null
   products: ProductOption[]
+  closures: OrderClosures
 }
 
-export const suggestNumber = (orders: Array<{ producerId: string; number: string }>, producer: { id: string; code: string }, year: number): string => {
+export const suggestNumber = (orders: Array<{ producerId: string; number: string }>, producer: { id: string; code: string }, year: number, closedNumbers: string[] = []): string => {
   const sameYear = orders.filter(order => order.producerId === producer.id && order.number.endsWith(`/${year}`))
   const digits = sameYear.map(order => order.number.match(/^PO\.?\s*(\d+)/i)?.[1] ?? '').filter(Boolean)
   const counts = new Map<number, number>()
   for (const text of digits) counts.set(text.length, (counts.get(text.length) ?? 0) + 1)
   const width = digits.length === 0 ? 4 : Math.max(3, [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0])
-  const next = Math.max(0, ...digits.map(Number)) + 1
+  const closed = closedNumbers.filter(number => number.endsWith(`/${year}`)).map(number => serialOf(number) ?? 0)
+  const next = Math.max(0, ...digits.map(Number), ...closed) + 1
   return `PO.${String(next).padStart(width, '0')}/${producer.code}/FLEXO/${year}`
 }
 
@@ -42,11 +46,12 @@ const baseProblems = (input: PoInput, context: OrderFormContext): string[] => {
   const codeKey = producer ? cartonCodeKey({ producerId: producer.id, number, issued: input.issued }) : null
   const introduced = codeKey !== null && !(context.edit && cartonCodeKey(context.edit.order) === codeKey)
   const sameCode = introduced ? context.existing.find(order => cartonCodeKey(order) === codeKey) : undefined
+  const taken = producer ? context.existing.find(order => numberKeyOf(order) === numberKeyOf({ producerId: producer.id, number })) : undefined
   if (!producer) problems.push('Pilih produsen.')
   if (!number) problems.push('Isi nomor PO.')
   else if (serialOf(number) === null) problems.push('Nomor PO diawali PO. dan angka, mis. PO.0053/CNTG/FLEXO/2026.')
   else if (producer && !number.toUpperCase().split(/[/\s]+/).includes(producer.code)) problems.push(`Nomor PO harus memuat kode ${producer.code}.`)
-  else if (producer && context.existing.some(order => order.producerId === producer.id && order.number.toUpperCase() === number.toUpperCase())) problems.push(`${number} sudah ada untuk ${producer.name}.`)
+  else if (producer && taken) problems.push(`${number} sudah ada untuk ${producer.name}${taken.number.toUpperCase() === number.toUpperCase() ? '' : ` sebagai ${taken.number}`}.`)
   else if (sameCode) problems.push(cartonCodeClash(sameCode.number, number))
   if (!isCalendarDate(input.issued)) problems.push('Isi tanggal terbit.')
   if (input.planned && !isCalendarDate(input.planned)) problems.push('Tanggal rencana terbit tidak sah.')
@@ -63,7 +68,9 @@ const baseProblems = (input: PoInput, context: OrderFormContext): string[] => {
 export const checkOrderInput = (input: PoInput, context: OrderFormContext): { problems: string[]; warnings: string[]; order: StoredOrder | null } => {
   const edit = context.edit
   const product = context.products.find(option => option.ean13 === input.ean13)
-  const number = input.number.trim()
+  const typed = input.number.trim()
+  const reused = edit || !context.producer ? null : context.closures.get(numberKeyOf({ producerId: context.producer.id, number: typed }))?.deleted
+  const number = reused?.number ?? typed
   const planned = input.planned || input.issued
   const problems = baseProblems(input, context)
   const warnings: string[] = []

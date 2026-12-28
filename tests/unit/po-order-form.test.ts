@@ -11,11 +11,18 @@ const context: OrderFormContext = {
   existing: [{ key: 'c:PO.001/CNTG/FLEXO/2026', producerId: 'c', number: 'PO.001/CNTG/FLEXO/2026', issued: '2026-11-02', no: 1 }],
   edit: null,
   products: [probiomaxOption, noCartonOption],
+  closures: new Map(),
 }
 
 test('saran nomor PO berikutnya per produsen', () => {
   assert.equal(suggestNumber([{ producerId: 'c', number: 'PO.001/CNTG/FLEXO/2026' }, { producerId: 'c', number: 'PO.0020/CNTG/FLEXO/2026' }], { id: 'c', code: 'CNTG' }, 2026), 'PO.021/CNTG/FLEXO/2026')
   assert.equal(suggestNumber([], { id: 'c', code: 'CNTG' }, 2027), 'PO.0001/CNTG/FLEXO/2027')
+})
+
+test('nomor berikutnya melewati nomor yang pernah dihapus', () => {
+  const orders = [{ producerId: 'c', number: 'PO.0002/CNTG/FLEXO/2026' }]
+  assert.equal(suggestNumber(orders, { id: 'c', code: 'CNTG' }, 2026, ['PO.0003/CNTG/FLEXO/2026', 'PO.0009/CNTG/FLEXO/2025']), 'PO.0004/CNTG/FLEXO/2026')
+  assert.equal(suggestNumber([], { id: 'c', code: 'CNTG' }, 2026, ['PO.0001/CNTG/FLEXO/2026']), 'PO.0002/CNTG/FLEXO/2026')
 })
 
 test('validasi Buat PO memakai pesan prototipe', () => {
@@ -50,8 +57,18 @@ test('tanggal yang tidak ada di kalender ditolak', () => {
   assert.ok(checkOrderInput({ ...base, planned: '2026-11-31' }, context).problems.includes('Tanggal rencana terbit tidak sah.'))
 })
 
+test('nomor yang sama dengan nol berbeda sudah ada, pesannya menyebut nomor yang tersimpan', () => {
+  assert.deepEqual(checkOrderInput({ ...base, number: 'PO.0001/CNTG/FLEXO/2026' }, context).problems, ['PO.0001/CNTG/FLEXO/2026 sudah ada untuk Cantiga sebagai PO.001/CNTG/FLEXO/2026.'])
+})
+
+test('nomor yang pernah dihapus memakai lagi nomor yang tersimpan', () => {
+  const deleted = { ...checkOrderInput(base, context).order!, number: 'PO.0003/CNTG/FLEXO/2026' }
+  const closures = new Map([['c:PO.3/CNTG/FLEXO/2026', { rejects: 0, deleted: { number: deleted.number, order: deleted } }]])
+  assert.equal(checkOrderInput(base, { ...context, closures }).order?.number, 'PO.0003/CNTG/FLEXO/2026')
+})
+
 test('nomor PO yang menghasilkan kode kardus sama dengan PO lain ditolak', () => {
-  assert.deepEqual(checkOrderInput({ ...base, number: 'PO.1/CNTG/FLEXO/2026' }, context).problems, ['Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/FLEXO/2026 menghasilkan kode kardus yang sama'])
+  assert.deepEqual(checkOrderInput({ ...base, number: 'PO.1/CNTG/AGRO/2026' }, context).problems, ['Nomor PO.001/CNTG/FLEXO/2026 dan PO.1/CNTG/AGRO/2026 menghasilkan kode kardus yang sama'])
   assert.deepEqual(checkOrderInput({ ...base, number: 'PO.1/CNTG/FLEXO/2027', issued: '2027-01-05', deadline: '2027-01-30' }, context).problems, [])
 })
 

@@ -132,7 +132,7 @@ test('PO baru di akhir dengan no terbesar + 1, ringkasan versi, dan audit jumlah
     same: 0,
     replaced: 1,
     ignored: 0,
-    replacedNumbers: ['PO.001/CNTG/FLEXO/2026'],
+    replacedNumbers: ['PO.001/CNTG/FLEXO/2026'], readdedNumbers: [],
     fileSha256: createHash('sha256').update(file.bytes).digest('hex'),
   })
 })
@@ -162,10 +162,10 @@ test('Ganti yang membuat kode kardus bentrok tidak terlihat di Periksa dan ditol
   })
 })
 
-test('Periksa memberi masalah huruf besar-kecil bersama daftar PO berbeda di layar gabung', async () => {
+test('nomor dengan huruf kecil di file dibaca sebagai PO yang sudah ada', async () => {
   const { ctx } = await seeded()
   const review = await startImport(ctx, 'po', masterPoFile([{ ...CANTIGA_ORDERS[0]!, qty: 400 }, { ...CANTIGA_ORDERS[1]!, number: 'po.002/cntg/flexo/2026' }]))
-  assert.deepEqual(review.problems, ['Nomor po.002/cntg/flexo/2026 sudah ada sebagai PO.002/CNTG/FLEXO/2026. Samakan huruf besar-kecilnya di file.'])
+  assert.deepEqual([review.problems, review.merge?.same], [[], 1])
   assert.deepEqual(
     review.merge?.conflicts.map(conflict => conflict.number),
     ['PO.001/CNTG/FLEXO/2026'],

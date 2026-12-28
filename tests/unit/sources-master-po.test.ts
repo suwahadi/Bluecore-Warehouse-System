@@ -179,6 +179,12 @@ test('nomor PO yang hanya beda huruf besar-kecil dianggap ganda, sama seperti da
   assert.ok(result.problems.includes('PO Cantiga baris 6: nomor po.001/cntg/flexo/2026 ganda untuk produsen yang sama.'), result.problems.join(' | '))
 })
 
+test('nomor PO yang hanya beda nol di depan dianggap ganda', () => {
+  const rows = [order(1, 'PO.001/CNTG/FLEXO/2026', 46343, 46346, 'Probiomax', '100 ml', 450), order(2, 'PO.0001/CNTG/FLEXO/2026', 46343, 46346, 'Probiomax', '500 ml', 375)]
+  const result = parse(buildXlsx({ 'PO Cantiga': tab('PO Cantiga', rows) }))
+  assert.ok(result.problems.includes('PO Cantiga baris 6: nomor PO.0001/CNTG/FLEXO/2026 ganda untuk produsen yang sama.'), result.problems.join(' | '))
+})
+
 test('judul kolom berganti baris atau berspasi ganda tetap dikenali, isi sel hanya di-trim', () => {
   const header = HEADER.map(cell => (cell === 'No. Purchase Order' ? 'No. Purchase\nOrder' : cell === 'Tanggal Actual Penerbitan PO' ? 'Tanggal Actual\nPenerbitan PO' : cell === 'Qty Purchase Order' ? 'Qty  Purchase Order' : cell))
   const result = parse(buildXlsx({ 'PO Cantiga': [header, order(1, 'PO.001/CNTG/FLEXO/2026', 46343, 46346, ' Probiomax\nPlus ', '100 ml', 450)] }))

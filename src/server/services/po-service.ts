@@ -3,7 +3,7 @@ import { AppError } from '@/domain/errors'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
 import type { LabelRun } from '@/domain/po/label-run'
 import { deleteBlocker } from '@/domain/po/closure'
-import { labelYearOf } from '@/domain/po/number'
+import { labelYearOf, numberKeyOf } from '@/domain/po/number'
 import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
 import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/packing/notes'
@@ -20,8 +20,8 @@ import { db, type Executor } from '../db/client'
 import { batchLabelPrints, cartonLacks, cartonPrints, cartons, packingCancellations, packingHolds, producers, productionJobs, products, purchaseOrders, reprintRequests, shipments, users } from '../db/schema'
 import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
-import { closeIssue } from './closure-service'
-import { activateMasterPo, activeMasterPoOrders, lockActive } from './data-source-service'
+import { closeIssue, closuresByKey, deletedJobMatches, type ClosureSummary } from './closure-service'
+import { activateMasterPo, activeMasterPoOrders, derivedOrdersWith, lockActive } from './data-source-service'
 import { cartonBarcodeAt, cartonCodeAt, labelRunFor, type LabelSubject } from './label-run-service'
 
 export const PO_LIST_LIMIT = 5000
@@ -288,7 +288,6 @@ export const loadPoState = async (executor: Executor, now: Date, scope?: PoScope
 
 const visibleTo = (ctx: AuthContext, state: PoState): boolean => ctx.role === 'superadmin' || state.producer.id === ctx.producer?.id
 
-
 export const listPurchaseOrders = async (ctx: AuthContext, now = new Date()): Promise<PoListItem[]> => {
   const scope = ctx.role !== 'superadmin' && ctx.producer ? { producerId: ctx.producer.id } : undefined
   const states = (await loadPoState(db(), now, scope)).filter(state => visibleTo(ctx, state))
@@ -451,20 +450,23 @@ export const purchaseOrderFormOptions = async (ctx: AuthContext, now = new Date(
   requireManager(ctx)
   const producerList = await activeProducers(db())
   const orders = await activeMasterPoOrders(db())
+  const deleted = [...(await closuresByKey(db())).values()].flatMap(closure => closure.deleted ?? [])
+  const deletedNumbers = (producerId: string): string[] => deleted.filter(closure => closure.producerId === producerId).map(closure => closure.number)
   const year = Number(jakartaToday(now).slice(0, 4))
   return {
     producers: producerList,
     products: await productOptions(db()),
-    suggestions: Object.fromEntries(producerList.map(producer => [producer.id, suggestNumber(orders, producer, year)])),
+    suggestions: Object.fromEntries(producerList.map(producer => [producer.id, suggestNumber(orders, producer, year, deletedNumbers(producer.id))])),
   }
 }
 
-type FormSetup = { stored: StoredOrder[]; options: ProductOption[]; context: OrderFormContext; producerName: string; edit: PoState | null }
+type FormSetup = { stored: StoredOrder[]; options: ProductOption[]; context: OrderFormContext; producerName: string; edit: PoState | null; closures: ReadonlyMap<string, ClosureSummary> }
 
 const formSetup = async (executor: Executor, input: PoInput, editId: string | null, now: Date): Promise<FormSetup> => {
   const states = await loadPoState(executor, now)
   const stored = await activeMasterPoOrders(executor)
   const options = await productOptions(executor)
+  const closures = await closuresByKey(executor)
   const edit = editId ? (states.find(state => state.row.id === editId) ?? null) : null
   if (editId && !edit) throw new AppError('NOT_FOUND')
   const producerList = await activeProducers(executor)
@@ -485,8 +487,9 @@ const formSetup = async (executor: Executor, input: PoInput, editId: string | nu
           }
         : null,
     products: options,
+    closures,
   }
-  return { stored, options, context, producerName: producer?.name ?? '', edit }
+  return { stored, options, context, producerName: producer?.name ?? '', edit, closures }
 }
 
 const checked = (setup: FormSetup, input: PoInput) => {
@@ -521,11 +524,26 @@ const discardOrphanLots = async (executor: Executor, producerId: string, number:
   await executor.delete(productionJobs).where(eq(productionJobs.id, job.id))
 }
 
+const REVIVED_WARNING = 'PO ini pernah dihapus. Tanggal produksi, label, dan kardusnya dipakai lagi karena datanya masih sama.'
+const RESTARTED_WARNING = 'PO ini pernah dihapus dengan data berbeda. PO dimulai kosong dan label lamanya tetap ditolak.'
+
+const reuseWarnings = async (executor: Executor, setup: FormSetup, order: StoredOrder): Promise<string[]> => {
+  const deleted = setup.closures.get(numberKeyOf(order))?.deleted
+  if (!deleted) return []
+  const derived = (await derivedOrdersWith(executor, [...setup.stored, order])).find(candidate => numberKeyOf(candidate) === numberKeyOf(order))
+  const matches = derived ? await deletedJobMatches(executor, deleted, derived) : null
+  if (matches === null) return []
+  return [matches ? REVIVED_WARNING : RESTARTED_WARNING]
+}
+
 export const checkPurchaseOrder = async (ctx: AuthContext, input: PoInput, editId: string | null, now = new Date()): Promise<{ problems: string[]; warnings: string[]; rows: Array<[string, string]> }> => {
   requireManager(ctx)
-  const { problems, warnings, rows } = checked(await formSetup(db(), input, editId, now), input)
-  const orphan = editId === null && (await orphanLots(db(), input.producerId, input.number.trim()))
-  return { problems, warnings: orphan ? [...warnings, ORPHAN_LOTS_WARNING] : warnings, rows }
+  const setup = await formSetup(db(), input, editId, now)
+  const { problems, warnings, rows, order } = checked(setup, input)
+  if (editId !== null) return { problems, warnings, rows }
+  const reuse = order ? await reuseWarnings(db(), setup, order) : []
+  const orphan = (await orphanLots(db(), input.producerId, input.number.trim())) ? [ORPHAN_LOTS_WARNING] : []
+  return { problems, warnings: [...warnings, ...reuse, ...orphan], rows }
 }
 
 const savedOrder = (setup: FormSetup, input: PoInput): StoredOrder => {
@@ -567,8 +585,8 @@ export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note
     await lockActive(tx, 'po', now)
     const setup = await formSetup(tx, input, null, now)
     const created = savedOrder(setup, input)
-    const version = await activateMasterPo(tx, [...setup.stored, created], { label: `Buat ${created.number}`, note }, ctx, now)
     await discardOrphanLots(tx, created.producerId, created.number)
+    const version = await activateMasterPo(tx, [...setup.stored, created], { label: `Buat ${created.number}`, note }, ctx, now)
     await auditPo(tx, ctx, meta, now, { action: 'po.created', number: created.number, reason: note, version })
     return created
   })

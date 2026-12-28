@@ -1,4 +1,5 @@
 import { cellDate, cellInteger, cellText, normalizeName, tooLong, type Cell } from './cells'
+import { numberKeyOf } from '../po/number'
 import { findHeader, type ParseResult, type ProducerRef, type SourceOrder, type Workbook } from './types'
 
 const NUMBER = /^no\.?\s*(purchase order|po)\b/i
@@ -131,7 +132,7 @@ export const parseMasterPo = (workbook: Workbook, producers: ProducerRef[]): Mas
         if (value === null) warnings.push(`${line}: tanggal ${DATE_LABEL[key]} tidak terbaca dan tidak dipakai.`)
         dates[key] = value ?? ''
       }
-      const key = `${producer.id}:${number.toUpperCase()}`
+      const key = numberKeyOf({ producerId: producer.id, number })
       if (seen.has(key)) {
         problems.push(`${line}: nomor ${number} ganda untuk produsen yang sama.`)
         continue

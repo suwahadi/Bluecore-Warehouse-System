@@ -1,6 +1,8 @@
-import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { numberKeyOf, poNumberKey } from '@/domain/po/number'
+import type { DerivedOrder } from '@/domain/sources/derive'
 import type { StoredOrder } from '@/domain/sources/types'
+import { lockChanges } from '@/domain/sources/versions'
 import type { Executor } from '../db/client'
 import { cartons, poClosures, productionJobs, reprintRequests } from '../db/schema'
 import { newId } from '../security'
@@ -63,4 +65,30 @@ export const closuresByKey = async (executor: Executor): Promise<Map<string, Clo
       { rejects: closures.filter(closure => closure.kind === 'reject').length, deleted: closures.filter(closure => closure.kind === 'hapus' && closure.restoredAt === null).at(-1) ?? null },
     ]),
   )
+}
+
+export const deletedJobMatches = async (executor: Executor, deleted: typeof poClosures.$inferSelect, order: DerivedOrder): Promise<boolean | null> => {
+  if (deleted.jobId === null) return null
+  const [job] = await executor.select({ snapshot: productionJobs.snapshot }).from(productionJobs).where(eq(productionJobs.id, deleted.jobId))
+  if (!job) return null
+  const [printed] = await executor.select({ id: cartons.id }).from(cartons).where(eq(cartons.jobId, deleted.jobId)).limit(1)
+  return lockChanges(order, { state: printed ? 'printed' : 'prepared', snapshot: job.snapshot }).length === 0
+}
+
+export const reviveDeleted = async (tx: Executor, orders: DerivedOrder[], now: Date): Promise<void> => {
+  const closures = await closuresByKey(tx)
+  for (const order of orders) {
+    const deleted = closures.get(numberKeyOf(order))?.deleted
+    if (!deleted) continue
+    await tx
+      .update(poClosures)
+      .set({ restoredAt: now })
+      .where(and(eq(poClosures.producerId, deleted.producerId), eq(poClosures.numberKey, deleted.numberKey), eq(poClosures.kind, 'hapus'), isNull(poClosures.restoredAt)))
+    if (deleted.jobId === null || !(await deletedJobMatches(tx, deleted, order))) continue
+    const [active] = await tx
+      .select({ id: productionJobs.id })
+      .from(productionJobs)
+      .where(and(eq(productionJobs.producerId, deleted.producerId), eq(productionJobs.number, deleted.number), eq(productionJobs.active, true)))
+    if (!active) await tx.update(productionJobs).set({ active: true, updatedAt: now }).where(eq(productionJobs.id, deleted.jobId))
+  }
 }

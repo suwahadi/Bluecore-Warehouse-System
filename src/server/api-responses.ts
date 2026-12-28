@@ -201,13 +201,14 @@ export const importReviewEnvelope = z.strictObject({
           }),
         ),
         missingColumns: z.array(z.string()),
+        deleted: z.array(z.string()),
       })
       .nullable(),
   }),
 })
 
 export const restorePreviewEnvelope = z.strictObject({
-  preview: z.strictObject({ ...diffViewShape, problems: z.array(z.string()), warnings: z.array(z.string()) }),
+  preview: z.strictObject({ ...diffViewShape, problems: z.array(z.string()), warnings: z.array(z.string()), deleted: z.array(z.string()) }),
 })
 
 export const versionList = z.strictObject({
