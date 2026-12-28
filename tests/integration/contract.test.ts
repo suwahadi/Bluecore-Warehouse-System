@@ -14,6 +14,7 @@ import { POST as batchLabelsRoute } from '@/app/api/v1/purchase-orders/[id]/batc
 import { POST as reprintRequestRoute } from '@/app/api/v1/purchase-orders/[id]/reprint-requests/route'
 import { GET as reprintListRoute } from '@/app/api/v1/reprint-requests/route'
 import { POST as reprintDecisionRoute } from '@/app/api/v1/reprint-requests/[id]/decision/route'
+import { POST as reprintProgressRoute } from '@/app/api/v1/reprint-requests/[id]/progress/route'
 import { POST as printRoute } from '@/app/api/v1/purchase-orders/[id]/prints/route'
 import { DELETE as poDeleteRoute, GET as poDetailRoute, PATCH as poPatchRoute } from '@/app/api/v1/purchase-orders/[id]/route'
 import { POST as poRejectRoute } from '@/app/api/v1/purchase-orders/[id]/reject/route'
@@ -161,9 +162,11 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(lotsRoute, await call(lotsRoute, { method: 'PUT', cookie: producerAdmin, params: { id: probiomax.id }, body: { lots: [{ producedOn: '2026-11-17', seq: 1, from: 1 }] } }))
   await conforms(batchLabelsRoute, await call(batchLabelsRoute, { method: 'POST', cookie: producerAdmin, params: { id: probiomax.id }, body: { size: 'besar' } }))
   const printRun = await conforms(printRoute, await call(printRoute, { method: 'POST', cookie: producerAdmin, params: { id: probiomax.id }, body: { from: 1, to: 1 } }))
-  const requested = (await conforms(reprintRequestRoute, await call(reprintRequestRoute, { method: 'POST', cookie: producerAdmin, params: { id: probiomax.id }, body: { kind: 'label', index: 1, reason: 'Uji kontrak cetak ulang' } }))).purchaseOrder.reprints[0]
+  const requested = (await conforms(reprintRequestRoute, await call(reprintRequestRoute, { method: 'POST', cookie: producerAdmin, params: { id: probiomax.id }, body: { kind: 'label', from: 1, to: 1, reason: 'Uji kontrak cetak ulang' } }))).purchaseOrder.reprints[0]
   await conforms(reprintListRoute, await call(reprintListRoute, { cookie }))
   await conforms(reprintDecisionRoute, await call(reprintDecisionRoute, { method: 'POST', cookie, params: { id: requested.id }, body: { version: requested.version, approve: true, note: '' } }))
+  const reprinted = await conforms(printRoute, await call(printRoute, { method: 'POST', cookie: producerAdmin, params: { id: probiomax.id }, body: { requestId: requested.id } }))
+  await conforms(reprintProgressRoute, await call(reprintProgressRoute, { method: 'POST', cookie: producerAdmin, params: { id: requested.id }, body: { version: reprinted.purchaseOrder.reprints[0]!.version, lastPrinted: 1 } }))
   const packer = await createAccount('staff', 'Staf Kontrak', { producerId: producer.id, stationId: station.id })
   const packerCookie = await login(packer.username)
   const opened = await conforms(packingOpenRoute, await call(packingOpenRoute, { method: 'POST', cookie: packerCookie, body: { text: printRun.stickers[0]!.barcode } }))
@@ -208,7 +211,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 70)
+  assert.equal(covered.size, 71)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {

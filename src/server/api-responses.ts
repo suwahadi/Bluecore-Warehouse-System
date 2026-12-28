@@ -281,11 +281,13 @@ const reprintView = z.strictObject({
   number: z.string(),
   producer: z.string(),
   label: z.string(),
-  index: z.int().nullable(),
+  cartons: z.array(z.int()),
+  used: z.array(z.int()),
+  pending: z.array(z.int()),
   reason: z.string(),
   by: z.string(),
   at: timestamp,
-  status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']),
+  status: z.enum(['menunggu', 'disetujui', 'ditolak', 'sebagian', 'dipakai', 'batal']),
   decidedBy: z.string().nullable(),
   decidedAt: timestamp.nullable(),
   note: z.string().nullable(),
@@ -351,7 +353,7 @@ const poDetail = z.strictObject({
   sticker: z.strictObject({ producerLabel: z.string() }),
   packingNotes: z.array(z.string()),
   batchLabels: z.array(z.strictObject({ at: z.string(), by: z.string(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']) })),
-  reprints: z.array(reprintView),
+  reprints: z.array(reprintView.extend({ left: z.array(z.int()) })),
 })
 
 export const poDetailEnvelope = z.strictObject({ purchaseOrder: poDetail })

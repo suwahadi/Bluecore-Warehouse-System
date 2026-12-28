@@ -2,13 +2,13 @@ export type ReprintKind = 'label' | 'batch' | 'sj'
 
 export type ReprintStatus = 'menunggu' | 'disetujui' | 'ditolak' | 'sebagian' | 'dipakai' | 'batal'
 
-export const REPRINT_STATUS_LABEL: Record<ReprintStatus, string> = {
+export const REPRINT_CHUNK = 50
+
+const STATUS_TEXT: Record<Exclude<ReprintStatus, 'sebagian' | 'batal'>, string> = {
   menunggu: 'Menunggu Superadmin',
   disetujui: 'Disetujui, siap dicetak',
   ditolak: 'Ditolak',
-  sebagian: 'Sebagian dicetak',
   dipakai: 'Sudah dicetak ulang',
-  batal: 'Batal, surat jalan dibatalkan',
 }
 
 export const REPRINT_KIND_LABEL: Record<ReprintKind, string> = { label: 'Cetak ulang label kardus', batch: 'Cetak ulang label batch', sj: 'Cetak ulang surat jalan' }
@@ -20,7 +20,9 @@ export type ReprintView = {
   number: string
   producer: string
   label: string
-  index: number | null
+  cartons: number[]
+  used: number[]
+  pending: number[]
   reason: string
   by: string
   at: string
@@ -32,9 +34,31 @@ export type ReprintView = {
   version: number
 }
 
-const GROUPS: Record<'superadmin' | 'admin', ReprintStatus[]> = { superadmin: ['menunggu', 'disetujui'], admin: ['disetujui', 'menunggu'] }
+export const reprintStatusText = (view: Pick<ReprintView, 'kind' | 'status' | 'cartons' | 'used'>): string => {
+  if (view.status === 'sebagian') return `Sebagian dicetak (${view.used.length}/${view.cartons.length})`
+  if (view.status === 'batal') return view.kind === 'sj' ? 'Batal, surat jalan dibatalkan' : 'Batal, PO di-reject atau dihapus'
+  return STATUS_TEXT[view.status]
+}
 
-export const sortReprints = (items: ReprintView[], role: 'superadmin' | 'admin'): ReprintView[] => {
+export type ReprintCarton = { index: number; printed: boolean; shipped: boolean }
+
+export const reprintTargets = (cartons: readonly ReprintCarton[], from: number, to: number): { eligible: number[]; unprinted: number[]; shipped: number[] } => {
+  const inRange = cartons.filter(carton => carton.index >= from && carton.index <= to)
+  const indexesOf = (rows: readonly ReprintCarton[]): number[] => rows.map(carton => carton.index)
+  return {
+    eligible: indexesOf(inRange.filter(carton => carton.printed && !carton.shipped)),
+    unprinted: indexesOf(inRange.filter(carton => !carton.printed)),
+    shipped: indexesOf(inRange.filter(carton => carton.printed && carton.shipped)),
+  }
+}
+
+export type ReprintPermit = { cartons: number[]; used: number[]; pending: number[] }
+
+export const reprintLeft = (permit: ReprintPermit, shipped: ReadonlySet<number>): number[] => permit.cartons.filter(index => !permit.used.includes(index) && !permit.pending.includes(index) && !shipped.has(index))
+
+const GROUPS: Record<'superadmin' | 'admin', ReprintStatus[]> = { superadmin: ['menunggu', 'disetujui', 'sebagian'], admin: ['disetujui', 'sebagian', 'menunggu'] }
+
+export const sortReprints = <T extends ReprintView>(items: readonly T[], role: 'superadmin' | 'admin'): T[] => {
   const rank = (status: ReprintStatus): number => {
     const at = GROUPS[role].indexOf(status)
     return at < 0 ? GROUPS[role].length : at

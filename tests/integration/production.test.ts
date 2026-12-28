@@ -128,7 +128,7 @@ test('dua Admin mencetak rentang yang sama bersamaan: tiap kardus tercatat sekal
 test('cetak ulang tanpa pengajuan yang disetujui ditolak', async () => {
   const { admin, po } = await adminWithLots()
   const first = await printLabels(admin, po.id, { from: 1, to: 2 }, meta, NOW)
-  await assert.rejects(printLabels(admin, po.id, { index: 1, requestId: newId() }, meta, NOW), /Kardus 1 sudah pernah dicetak. Ajukan cetak ulang ke Superadmin./)
+  await assert.rejects(printLabels(admin, po.id, { requestId: newId() }, meta, NOW), { message: 'Cetak ulang belum disetujui Superadmin.' })
   assert.deepEqual([first.stickers.length, await count(cartons), await count(cartonPrints)], [2, 2, 2])
 })
 
@@ -190,13 +190,13 @@ test('kardus yang sudah dipacking tetap butuh pengajuan yang disetujui untuk dic
   const { admin, po } = await adminWithLots()
   await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
   await db().update(cartons).set({ status: 'selesai' })
-  await assert.rejects(printLabels(admin, po.id, { index: 1, requestId: newId() }, meta, NOW), { message: 'Kardus 1 sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.' })
+  await assert.rejects(printLabels(admin, po.id, { requestId: newId() }, meta, NOW), { message: 'Cetak ulang belum disetujui Superadmin.' })
 })
 
 test('alasan cetak ulang tidak boleh berisi karakter kontrol', async () => {
   const { admin, adminCookie, po } = await adminWithLots()
   await printLabels(admin, po.id, { from: 1, to: 1 }, meta, NOW)
-  assert.equal(await errorCode(await call(reprintRequestRoute, { method: 'POST', cookie: adminCookie, params: { id: po.id }, body: { kind: 'label', index: 1, reason: 'Stiker\u0007sobek' } })), 'VALIDATION_FAILED')
+  assert.equal(await errorCode(await call(reprintRequestRoute, { method: 'POST', cookie: adminCookie, params: { id: po.id }, body: { kind: 'label', from: 1, to: 1, reason: 'Stiker\u0007sobek' } })), 'VALIDATION_FAILED')
 })
 
 test('audit BN/ED, label batch, dan cetak memakai nomor PO sebagai target', async () => {
@@ -260,10 +260,10 @@ test('cetak label menyimpan berat 03B kardus penuh; cetak ulang memakai berat te
   assert.deepEqual(printed.stickers.map(sticker => sticker.weightGrams), [12550, 12550])
   assert.deepEqual((await db().select({ weight: cartonPrints.weightGrams }).from(cartonPrints)).map(row => row.weight), [12550, 12550])
   await importAndApply(superadminCtx, 'karton', kartonFile({ gross: [12.8, 11.2] }))
-  const asked = (await requestReprint(admin, po.id, { kind: 'label', index: 1, reason: 'stiker sobek' }, meta, NOW)).reprints[0]
+  const asked = (await requestReprint(admin, po.id, { kind: 'label', from: 1, to: 1, reason: 'stiker sobek' }, meta, NOW)).reprints[0]
   assert.ok(asked)
   await decideReprint(superadminCtx, asked.id, { version: asked.version, approve: true, note: '' }, meta, NOW)
-  const reprinted = await printLabels(admin, po.id, { index: 1, requestId: asked.id }, meta, NOW)
+  const reprinted = await printLabels(admin, po.id, { requestId: asked.id }, meta, NOW)
   assert.equal(reprinted.stickers[0]?.weightGrams, 12800)
   assert.equal((await purchaseOrderDetail(admin, po.id, NOW)).cartonWeightGrams, 12800)
 })

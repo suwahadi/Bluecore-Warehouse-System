@@ -4,7 +4,7 @@ import { useState, type Ref } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
 import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 import { shortDate } from '@/domain/po/lots'
-import { REPRINT_STATUS_LABEL } from '@/domain/po/reprint'
+import { reprintStatusText } from '@/domain/po/reprint'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
 import type { PoDetail } from '@/server/services/po-service'
 import { BatchPrint, type BatchPrintJob } from './batch-print'
@@ -127,7 +127,7 @@ export function BatchLabelPanel({ ref, detail, tomJerry, onSaved, onError, onSes
       </div>
       {last && (
         <p className="ds-hint">
-          {`Sudah dicetak ${formatTime(last.at)} oleh ${last.by} (${BATCH_SHEETS[last.sheet][last.size].label})${printed.length > 1 ? `, ${printed.length}×` : ''}.${latest && latest.status !== 'dipakai' ? ` Cetak ulang: ${REPRINT_STATUS_LABEL[latest.status]}.` : ''}`}
+          {`Sudah dicetak ${formatTime(last.at)} oleh ${last.by} (${BATCH_SHEETS[last.sheet][last.size].label})${printed.length > 1 ? `, ${printed.length}×` : ''}.${latest && latest.status !== 'dipakai' ? ` Cetak ulang: ${reprintStatusText(latest)}.` : ''}`}
         </p>
       )}
       {allowed && (

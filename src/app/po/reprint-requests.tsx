@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
-import { REPRINT_STATUS_LABEL, type ReprintView } from '@/domain/po/reprint'
+import { reprintStatusText, type ReprintView } from '@/domain/po/reprint'
 import { errorMessageOf } from '@/lib/api-client'
 import { decideRequest } from '@/lib/reprint-decision'
 import { formatDateTime } from '@/lib/format'
@@ -60,7 +60,7 @@ export function ReprintRequestList({ items, title, superadmin, printBusy = false
                   <small>{formatDateTime(item.at)}</small>
                 </td>
                 <td>
-                  {REPRINT_STATUS_LABEL[item.status]}
+                  {reprintStatusText(item)}
                   {item.decidedAt && <small>{[item.decidedBy, formatDateTime(item.decidedAt), item.note].filter(Boolean).join(' · ')}</small>}
                   {onPrint && !superadmin && item.status === 'disetujui' && (
                     <button type="button" className="is-primary reprint-now" disabled={printBusy} onClick={() => onPrint(item)}>

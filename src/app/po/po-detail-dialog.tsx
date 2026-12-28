@@ -62,7 +62,7 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
     router.refresh()
   }
 
-  const print = async (request: { from: number; to: number } | { index: number; requestId: string }) => {
+  const print = async (request: { from: number; to: number } | { requestId: string }) => {
     setBusy(true)
     setError('')
     setMessage('')
@@ -77,20 +77,9 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
   const printDone = useCallback(() => setStickers([]), [])
 
   const printApproved = (request: ReprintView) => {
-    if (request.kind === 'label' && request.index !== null) return void print({ index: request.index, requestId: request.id })
+    if (request.kind === 'label') return void print({ requestId: request.id })
     setBatchOpen(true)
     requestAnimationFrame(() => batchPanel.current?.scrollIntoView({ block: 'center' }))
-  }
-
-  const askReprint = async (body: { kind: 'label'; index: number; reason: string }) => {
-    setBusy(true)
-    setError('')
-    setMessage('')
-    const result = await apiSend(`/api/v1/purchase-orders/${id}/reprint-requests`, 'POST', body)
-    setBusy(false)
-    if (result.status === 401) return sessionLost()
-    if (!result.ok) return setError(errorMessageOf(result))
-    updated(result.data.purchaseOrder, 'Permintaan cetak ulang dikirim ke Superadmin.')
   }
 
   const reload = async () => {
@@ -219,8 +208,6 @@ export function PoDetailDialog({ id, role, username, tomJerry, onClose, onEdit, 
                       />
                     </>
                   }
-                  onReprint={(index, requestId) => print({ index, requestId })}
-                  onRequest={(index, reason) => void askReprint({ kind: 'label', index, reason })}
                   onUnpack={setUnpacking}
                 />
               )}

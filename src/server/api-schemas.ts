@@ -217,12 +217,14 @@ export const unpackBody = z.strictObject({ reason: z.string().max(300, 'Alasan m
 
 export const batchLabelsBody = z.strictObject({ issue: screenIssue.optional(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']).optional(), requestId: z.string().max(36).optional() })
 
-export const reprintRequestBody = z.strictObject({
-  issue: screenIssue.optional(),
-  kind: z.enum(['label', 'batch']),
-  index: z.int().optional(),
-  reason: z.string().max(120, 'Alasan maksimal 120 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
-})
+const reprintReason = z.string().max(120, 'Alasan maksimal 120 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.')
+
+export const reprintRequestBody = z.discriminatedUnion('kind', [
+  z.strictObject({ issue: screenIssue.optional(), kind: z.literal('label'), from: z.int(), to: z.int(), reason: reprintReason }),
+  z.strictObject({ issue: screenIssue.optional(), kind: z.literal('batch'), reason: reprintReason }),
+])
+
+export const reprintProgressBody = z.strictObject({ version, lastPrinted: z.int().nullable() })
 
 export const reprintDecisionBody = z.strictObject({
   version,
@@ -236,9 +238,9 @@ export const announcementBody = z.strictObject({
   producerIds: z.array(entityId).max(200).optional(),
 })
 
-export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).optional() })
+export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'sebagian', 'dipakai', 'batal']).optional() })
 
-export const printBody = z.union([z.strictObject({ issue: screenIssue.optional(), from: z.int(), to: z.int() }), z.strictObject({ issue: screenIssue.optional(), index: z.int(), requestId: z.string().max(36) })])
+export const printBody = z.union([z.strictObject({ issue: screenIssue.optional(), from: z.int(), to: z.int() }), z.strictObject({ issue: screenIssue.optional(), requestId: z.string().max(36) })])
 
 export const packingOpenBody = z.strictObject({ text: z.string().max(120) })
 

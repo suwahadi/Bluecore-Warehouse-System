@@ -1,13 +1,13 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { PackageCheck, RotateCcw } from 'lucide-react'
+import { PackageCheck } from 'lucide-react'
 import { spacedCartonBarcode } from '@/domain/po/barcode'
 import { formatDateTime } from '@/lib/format'
 import type { CartonPacking, CartonRow, PoDetail } from '@/server/services/po-service'
 import { packingNote } from './packing-note'
 
-type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onReprint: (index: number, requestId: string) => void; onRequest: (index: number, reason: string) => void; onUnpack: (carton: CartonRow & { id: string }) => void }
+type CartonTableProps = { detail: PoDetail; admin: boolean; busy: boolean; controls?: ReactNode; onUnpack: (carton: CartonRow & { id: string }) => void }
 
 export function RequestForm({ label, busy, onCancel, onSubmit }: { label: string; busy: boolean; onCancel: () => void; onSubmit: (reason: string) => void }) {
   const [reason, setReason] = useState('')
@@ -56,26 +56,7 @@ function PackingCell({ packing }: { packing: CartonPacking }) {
   )
 }
 
-function ReprintAction({ carton, askable, detail, busy, onReprint, onAsk }: { carton: number; askable: boolean; detail: PoDetail; busy: boolean; onReprint: (index: number, requestId: string) => void; onAsk: (index: number) => void }) {
-  const request = detail.reprints.find(item => item.kind === 'label' && item.index === carton && (item.status === 'menunggu' || item.status === 'disetujui'))
-  if (request?.status === 'disetujui') {
-    return (
-      <button type="button" className="is-primary" disabled={busy} aria-label={`Cetak ulang kardus ${carton}`} onClick={() => onReprint(carton, request.id)}>
-        Cetak ulang
-      </button>
-    )
-  }
-  if (!askable) return null
-  if (request?.status === 'menunggu') return <small>Menunggu Superadmin</small>
-  return (
-    <button type="button" disabled={busy} aria-label={`Ajukan cetak ulang kardus ${carton}`} title="Ajukan cetak ulang ke Superadmin" onClick={() => onAsk(carton)}>
-      <RotateCcw size={17} />
-    </button>
-  )
-}
-
-export function CartonTable({ detail, admin, busy, controls, onReprint, onRequest, onUnpack }: CartonTableProps) {
-  const [requesting, setRequesting] = useState<number | null>(null)
+export function CartonTable({ detail, admin, busy, controls, onUnpack }: CartonTableProps) {
   const cartons = detail.job?.cartons ?? []
   return (
     <section>
@@ -84,17 +65,6 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
         Kardus ({cartons.length})
       </h3>
       {controls}
-      {requesting !== null && (
-        <RequestForm
-          label={`Ajukan cetak ulang kardus ${requesting}`}
-          busy={busy}
-          onCancel={() => setRequesting(null)}
-          onSubmit={reason => {
-            onRequest(requesting, reason)
-            setRequesting(null)
-          }}
-        />
-      )}
       <div className="ds-scroll ob-cartons" tabIndex={0} role="region" aria-label="Daftar kardus">
         <table>
           <thead>
@@ -161,7 +131,6 @@ export function CartonTable({ detail, admin, busy, controls, onReprint, onReques
                 {admin && (
                   <td>
                     <div className="ds-buttons">
-                      {carton.print && <ReprintAction carton={carton.index} askable={carton.status === 'Siap packing' || carton.status === 'Dipacking'} detail={detail} busy={busy} onReprint={onReprint} onAsk={setRequesting} />}
                       {carton.status === 'Selesai packing' && carton.id && (
                         <button type="button" disabled={busy} onClick={() => onUnpack({ ...carton, id: carton.id ?? '' })}>
                           Batalkan packing

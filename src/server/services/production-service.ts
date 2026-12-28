@@ -3,6 +3,7 @@ import { AppError } from '@/domain/errors'
 import { labelWeightOf } from '@/domain/packing/weight'
 import { pcsInCarton } from '@/domain/po/cartons'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
+import { REPRINT_CHUNK, reprintLeft } from '@/domain/po/reprint'
 import { preparationMessage, shortDate, validateLots, type LotInput } from '@/domain/po/lots'
 import { recordAudit, type RequestMeta } from '../audit'
 import { config } from '../config'
@@ -11,7 +12,7 @@ import { batchLabelPrints, cartonPrints, cartons, dataSourceActive, productionJo
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { labelRunFor, labelsAt, withLabelRetry } from './label-run-service'
-import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, requireCurrentIssue, type PoDetail, type PoState } from './po-service'
+import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, reprintPermitOf, requireCurrentIssue, type CartonRecord, type PoDetail, type PoState } from './po-service'
 
 export type StickerData = {
   index: number
@@ -30,7 +31,7 @@ export type StickerData = {
   weightGrams: number | null
 }
 
-export type PrintRequest = ({ from: number; to: number } | { index: number; requestId: string }) & { issue?: number }
+export type PrintRequest = ({ from: number; to: number } | { requestId: string }) & { issue?: number }
 
 const ownProducer = (ctx: AuthContext): string => {
   if (!ctx.producer) throw new AppError('FORBIDDEN')
@@ -94,7 +95,7 @@ export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[]
 
 const boxLetter = (box: string | null): 'L' | 'XL' | null => (box === 'Kardus XL' ? 'XL' : box === 'Kardus L' ? 'L' : null)
 
-const labelWeight = (state: PoState, index: number): number | null => labelWeightOf(pcsInCarton(state.row.qty, state.row.perBox ?? 1, index), state.row.perBox, state.row.cartonWeightGrams)
+export const labelWeight = (state: PoState, index: number): number | null => labelWeightOf(pcsInCarton(state.row.qty, state.row.perBox ?? 1, index), state.row.perBox, state.row.cartonWeightGrams)
 
 const stickerOf = (state: PoState, index: number, code: string, barcode: string | null): StickerData => {
   const lot = lotOf(state, index)
@@ -116,10 +117,25 @@ const stickerOf = (state: PoState, index: number, code: string, barcode: string 
   }
 }
 
-const approvedRequest = async (executor: Executor, requestId: string, jobId: string, kind: 'label' | 'batch', index: number | null) => {
+const lockedRequest = async (executor: Executor, requestId: string, jobId: string, kind: 'label' | 'batch') => {
   const [row] = await executor.select().from(reprintRequests).where(eq(reprintRequests.id, requestId)).for('update')
-  if (!row || row.jobId !== jobId || row.kind !== kind || row.status !== 'disetujui' || row.cartonIndex !== index) return null
-  return row
+  return row && row.jobId === jobId && row.kind === kind ? row : null
+}
+
+const nextReprint = async (executor: Executor, requestId: string, job: { id: string; cartons: CartonRecord[] }): Promise<CartonRecord[]> => {
+  const request = await lockedRequest(executor, requestId, job.id, 'label')
+  if (request?.status === 'dipakai') throw new AppError('VALIDATION_FAILED', { message: 'Semua label di pengajuan ini sudah dicetak.' })
+  if (!request || (request.status !== 'disetujui' && request.status !== 'sebagian')) throw new AppError('VALIDATION_FAILED', { message: 'Cetak ulang belum disetujui Superadmin.' })
+  const permit = reprintPermitOf(request)
+  if (permit.pending.length > 0) throw new AppError('VALIDATION_FAILED', { message: 'Isi dulu: tercetak sampai kardus berapa?' })
+  const shipped = new Set(job.cartons.filter(carton => carton.status === 'terkirim').map(carton => carton.index))
+  const chunk = reprintLeft(permit, shipped).slice(0, REPRINT_CHUNK)
+  if (chunk.length === 0) throw new AppError('VALIDATION_FAILED', { message: 'Kardus di pengajuan ini sudah Terkirim.' })
+  await executor
+    .update(reprintRequests)
+    .set({ pendingIndexes: chunk, version: request.version + 1 })
+    .where(eq(reprintRequests.id, request.id))
+  return job.cartons.filter(carton => chunk.includes(carton.index))
 }
 
 const markUsed = async (executor: Executor, row: typeof reprintRequests.$inferSelect, now: Date): Promise<void> => {
@@ -136,21 +152,7 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
     const lots = state.job.lots
     const existing = new Map(state.job.cartons.map(carton => [carton.index, carton]))
 
-    if ('requestId' in request) {
-      const carton = existing.get(request.index)
-      if (!carton || carton.prints.length === 0) throw new AppError('VALIDATION_FAILED', { message: 'Pilih kardus yang dicetak.' })
-      const approved = await approvedRequest(tx, request.requestId, job.id, 'label', carton.index)
-      if (!approved) throw new AppError('VALIDATION_FAILED', { message: `Kardus ${request.index} sudah pernah dicetak. Ajukan cetak ulang ke Superadmin.` })
-      await markUsed(tx, approved, now)
-      await tx.insert(cartonPrints).values({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: approved.reason, barcode: carton.barcode, weightGrams: labelWeight(state, carton.index) })
-      await recordAudit(
-        tx,
-        meta,
-        { action: 'po.label_reprinted', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), reason: approved.reason, after: { number: state.row.number, carton: carton.index, runId, requestId: approved.id } },
-        now,
-      )
-      return [stickerOf(state, carton.index, carton.code, carton.barcode)]
-    }
+    if ('requestId' in request) return (await nextReprint(tx, request.requestId, state.job)).map(carton => stickerOf(state, carton.index, carton.code, carton.barcode))
 
     const targets: number[] = []
     for (let index = Math.max(1, request.from); index <= Math.min(state.totals.total, request.to); index++) if (!existing.has(index)) targets.push(index)
@@ -219,7 +221,8 @@ export const printBatchLabels = async (
     const { state, job } = await lockedState(tx, ctx, poId, now, input.issue)
     const lot = state.job?.lots[0]
     if (!job || !state.job || !lot) throw new AppError('VALIDATION_FAILED', { message: 'Isi tanggal produksi dulu. Label batch belum bisa dicetak.' })
-    const approved = state.job.batchLabels.length > 0 && input.requestId ? await approvedRequest(tx, input.requestId, job.id, 'batch', null) : null
+    const asked = state.job.batchLabels.length > 0 && input.requestId ? await lockedRequest(tx, input.requestId, job.id, 'batch') : null
+    const approved = asked?.status === 'disetujui' ? asked : null
     if (state.job.batchLabels.length > 0 && !approved) throw new AppError('VALIDATION_FAILED', { message: 'Label batch PO ini sudah dicetak. Ajukan cetak ulang ke Superadmin.' })
     if (approved) await markUsed(tx, approved, now)
     await tx.insert(batchLabelPrints).values({ id: newId(), jobId: job.id, size: input.size, sheet, printedAt: now, printedBy: ctx.userId, reprintRequestId: approved?.id ?? null })

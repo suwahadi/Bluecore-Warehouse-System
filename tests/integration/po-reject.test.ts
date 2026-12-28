@@ -109,7 +109,7 @@ test('layar lama ditolak setelah Reject', async () => {
 test('pengajuan cetak ulang lama dibatalkan dan nilai lama serta baru tercatat di audit', async () => {
   const { superadminCtx, admin, po } = await packingSetup()
   const oldJob = await jobIdOf(po.number)
-  await requestReprint(admin, po.id, { kind: 'label', index: 2, reason: 'label rusak' }, meta, NOW)
+  await requestReprint(admin, po.id, { kind: 'label', from: 2, to: 2, reason: 'label rusak' }, meta, NOW)
   await rejectPurchaseOrder(superadminCtx, po.id, rejection({ product: { ean13: po.ean13!, qty: 30 } }), meta, NOW)
   assert.deepEqual(await requestStatuses(oldJob), ['label batal'])
   assert.equal(await auditCount('po.rejected'), 1)

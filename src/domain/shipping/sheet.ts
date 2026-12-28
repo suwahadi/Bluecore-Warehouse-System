@@ -25,15 +25,17 @@ const sheetDateFormat = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakar
 
 const filled = (value: string | null | undefined): value is string => (value ?? '').trim() !== ''
 
-export const cartonRanges = (indexes: readonly number[], total: number): string => {
+export const rangesText = (indexes: readonly number[]): string => {
   const runs: Array<[number, number]> = []
   for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
     const last = runs.at(-1)
     if (last && index === last[1] + 1) last[1] = index
     else runs.push([index, index])
   }
-  return `${runs.map(([from, to]) => (from === to ? String(from) : `${from}–${to}`)).join(', ')}/${total}`
+  return runs.map(([from, to]) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
 }
+
+export const cartonRanges = (indexes: readonly number[], total: number): string => `${rangesText(indexes)}/${total}`
 
 export const sheetPages = (rows: readonly SheetRow[]): SheetPage[] => {
   const pages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE))

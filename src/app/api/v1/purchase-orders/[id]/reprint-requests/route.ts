@@ -9,7 +9,7 @@ export const POST = defineRoute({
   doc: {
     tag: 'PO',
     summary: 'Mengajukan cetak ulang label kardus atau label batch ke Superadmin',
-    description: 'Admin produsen mengajukan dengan alasan. Label kardus hanya bisa diajukan selama kardus Siap packing atau Dipacking. Satu persetujuan Superadmin berlaku untuk satu kali cetak ulang.',
+    description: 'Admin produsen mengajukan satu rentang kardus dengan alasan. Kardus yang belum pernah dicetak atau sudah Terkirim dilewati, dan kardus yang masih ada di pengajuan lain ditolak. Satu persetujuan Superadmin berlaku satu kali cetak untuk setiap kardus.',
     success: { status: 201, schema: poDetailEnvelope },
     errors: ['NOT_FOUND'],
   },

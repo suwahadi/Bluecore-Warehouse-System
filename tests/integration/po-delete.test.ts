@@ -55,7 +55,7 @@ test('PO sudah diproses minta alasan, lalu password', async () => {
 test('hapus menutup pekerjaan, menyimpan kardus, dan membatalkan pengajuan terbuka', async () => {
   const { admin, superadminCtx, po } = await packingSetup()
   const jobId = await jobIdOf(po.number)
-  await requestReprint(admin, po.id, { kind: 'label', index: 2, reason: 'label rusak' }, meta, NOW)
+  await requestReprint(admin, po.id, { kind: 'label', from: 2, to: 2, reason: 'label rusak' }, meta, NOW)
   await requestReprint(admin, po.id, { kind: 'batch', reason: 'stiker rusak' }, meta, NOW)
   await deletePurchaseOrder(superadminCtx, po.id, 'salah qty', meta, NOW)
   assert.equal(await jobActivity(jobId), null)

@@ -1,54 +1,130 @@
-import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { AppError } from '@/domain/errors'
-import { sortReprints, type ReprintKind, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
+import { reprintLeft, reprintTargets, sortReprints, type ReprintStatus, type ReprintView } from '@/domain/po/reprint'
+import { rangesText } from '@/domain/shipping/sheet'
 import { recordAudit, type RequestMeta } from '../audit'
-import { db } from '../db/client'
-import { producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
+import { db, type Executor } from '../db/client'
+import { cartonPrints, producers, productionJobs, purchaseOrders, reprintRequests, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
-import { purchaseOrderDetail, type PoDetail } from './po-service'
-import { lockedState } from './production-service'
+import { purchaseOrderDetail, reprintPermitOf, type PoDetail, type PoJob, type PoState } from './po-service'
+import { labelWeight, lockedState } from './production-service'
 
 const LIST_LIMIT = 200
+const LABEL_LIMIT = 160
+const CLOSED_REQUEST = 'Pengajuan ini batal karena PO-nya di-reject atau dihapus.'
 
 const invalid = (message: string) => new AppError('VALIDATION_FAILED', { message })
 
-export const requestReprint = async (ctx: AuthContext, poId: string, input: { kind: ReprintKind; index?: number; reason: string; issue?: number }, meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
+export type ReprintInput = ({ kind: 'label'; from: number; to: number } | { kind: 'batch' }) & { reason: string; issue?: number }
+
+type RequestedJob = { state: PoState; job: PoJob }
+
+const requestedCartons = async (tx: Executor, { state, job }: RequestedJob, range: { from: number; to: number }): Promise<number[]> => {
+  const known = new Map(job.cartons.map(carton => [carton.index, carton]))
+  const all = Array.from({ length: state.totals.total }, (_, offset) => ({ index: offset + 1, printed: (known.get(offset + 1)?.prints.length ?? 0) > 0, shipped: known.get(offset + 1)?.status === 'terkirim' }))
+  const { eligible } = reprintTargets(all, range.from, range.to)
+  if (eligible.length === 0) throw invalid('Tidak ada label yang bisa diajukan di rentang ini.')
+  const open = await tx
+    .select()
+    .from(reprintRequests)
+    .where(and(eq(reprintRequests.jobId, job.id), eq(reprintRequests.kind, 'label'), inArray(reprintRequests.status, ['menunggu', 'disetujui', 'sebagian'])))
+  const reserved = new Set(open.map(reprintPermitOf).flatMap(permit => permit.cartons.filter(index => !permit.used.includes(index))))
+  const overlap = eligible.filter(index => reserved.has(index))
+  if (overlap.length > 0) throw invalid(`Kardus ${rangesText(overlap)} masih ada di pengajuan cetak ulang lain.`)
+  return eligible
+}
+
+const cartonsLabel = (number: string, indexes: number[]): string => {
+  const label = `Label ${number} · Kardus ${rangesText(indexes)}`
+  return label.length <= LABEL_LIMIT ? label : `Label ${number} · ${indexes.length} kardus`
+}
+
+const requireBatchRequest = async (tx: Executor, job: PoJob): Promise<void> => {
+  if (job.batchLabels.length === 0) throw invalid('Label batch PO ini belum dicetak.')
+  const [open] = await tx
+    .select({ id: reprintRequests.id })
+    .from(reprintRequests)
+    .where(and(eq(reprintRequests.jobId, job.id), eq(reprintRequests.kind, 'batch'), inArray(reprintRequests.status, ['menunggu', 'disetujui'])))
+    .limit(1)
+  if (open) throw invalid('Permintaan cetak ulang ini sudah ada dan belum dipakai.')
+}
+
+export const requestReprint = async (ctx: AuthContext, poId: string, input: ReprintInput, meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
   if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN', { message: 'Cetak ulang diajukan Admin produsen.' })
   const reason = input.reason.trim()
   if (reason.length < 3) throw invalid('Isi alasan cetak ulang.')
   await db().transaction(async tx => {
-    const { state, job } = await lockedState(tx, ctx, poId, now, input.issue)
-    if (!job || !state.job) throw invalid('Isi tanggal produksi dulu. Label belum bisa dicetak.')
-    let label = `Label batch ${state.row.number}`
-    let cartonIndex: number | null = null
-    if (input.kind === 'label') {
-      const carton = state.job.cartons.find(item => item.index === input.index)
-      if (!carton || carton.prints.length === 0) throw invalid('Pilih kardus yang dicetak.')
-      if (carton.status === 'selesai' || carton.status === 'terkirim') throw invalid(`Kardus ${carton.index} sudah dipacking. Cetak ulang tidak bisa diajukan.`)
-      label = `Label ${state.row.number} · Kardus ${carton.index}/${state.totals.total}`
-      cartonIndex = carton.index
-    } else if (state.job.batchLabels.length === 0) throw invalid('Label batch PO ini belum dicetak.')
-    const [open] = await tx
-      .select({ id: reprintRequests.id })
-      .from(reprintRequests)
-      .where(
-        and(
-          eq(reprintRequests.jobId, job.id),
-          eq(reprintRequests.kind, input.kind),
-          cartonIndex === null ? isNull(reprintRequests.cartonIndex) : eq(reprintRequests.cartonIndex, cartonIndex),
-          inArray(reprintRequests.status, ['menunggu', 'disetujui']),
-        ),
-      )
-      .limit(1)
-    if (open) throw invalid('Permintaan cetak ulang ini sudah ada dan belum dipakai.')
+    const { state } = await lockedState(tx, ctx, poId, now, input.issue)
+    const { job } = state
+    if (!job) throw invalid('Isi tanggal produksi dulu. Label belum bisa dicetak.')
+    if (input.kind === 'batch') await requireBatchRequest(tx, job)
+    const cartonIndexes = input.kind === 'label' ? await requestedCartons(tx, { state, job }, input) : []
+    const label = input.kind === 'label' ? cartonsLabel(state.row.number, cartonIndexes) : `Label batch ${state.row.number}`
     const id = newId()
-    await tx.insert(reprintRequests).values({ id, producerId: state.row.producerId, jobId: job.id, kind: input.kind, cartonIndex, label, reason, requestedBy: ctx.userId, requestedAt: now })
+    await tx.insert(reprintRequests).values({ id, producerId: state.row.producerId, jobId: job.id, kind: input.kind, cartonIndexes, usedIndexes: [], pendingIndexes: [], label, reason, requestedBy: ctx.userId, requestedAt: now })
     await recordAudit(
       tx,
       meta,
       { action: 'reprint.requested', outcome: 'success', actorUserId: ctx.userId, actorSessionId: ctx.sessionId, targetType: 'purchase_order', targetId: state.row.number.slice(0, 64), reason, after: { id, label } },
+      now,
+    )
+  })
+  return purchaseOrderDetail(ctx, poId, now)
+}
+
+const ownedRequest = async (ctx: AuthContext, requestId: string): Promise<{ poId: string; jobId: string }> => {
+  if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN')
+  const [row] = await db()
+    .select({ jobId: reprintRequests.jobId, poId: purchaseOrders.id })
+    .from(reprintRequests)
+    .innerJoin(productionJobs, eq(productionJobs.id, reprintRequests.jobId))
+    .leftJoin(purchaseOrders, and(eq(purchaseOrders.producerId, productionJobs.producerId), eq(purchaseOrders.number, productionJobs.number)))
+    .where(and(eq(reprintRequests.id, requestId), eq(reprintRequests.kind, 'label'), eq(reprintRequests.producerId, ctx.producer.id)))
+  if (!row) throw new AppError('NOT_FOUND', { message: 'Permintaan tidak ditemukan.' })
+  if (!row.poId) throw invalid(CLOSED_REQUEST)
+  return { poId: row.poId, jobId: row.jobId }
+}
+
+export const confirmReprint = async (ctx: AuthContext, requestId: string, input: { version: number; lastPrinted: number | null }, meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
+  const { poId, jobId } = await ownedRequest(ctx, requestId)
+  await db().transaction(async tx => {
+    const { state } = await lockedState(tx, ctx, poId, now)
+    const { job } = state
+    if (job?.id !== jobId) throw invalid(CLOSED_REQUEST)
+    const [request] = await tx.select().from(reprintRequests).where(eq(reprintRequests.id, requestId)).for('update')
+    if (!request) throw new AppError('NOT_FOUND', { message: 'Permintaan tidak ditemukan.' })
+    if (request.version !== input.version) throw new AppError('VERSION_CONFLICT')
+    const permit = reprintPermitOf(request)
+    if (permit.pending.length === 0) throw invalid('Tidak ada label yang menunggu jawaban.')
+    const last = input.lastPrinted
+    if (last !== null && !permit.pending.includes(last)) throw invalid(`Pilih salah satu dari kardus ${rangesText(permit.pending)}.`)
+    const printed = job.cartons.filter(carton => last !== null && carton.index <= last && permit.pending.includes(carton.index))
+    const used = [...new Set([...permit.used, ...printed.map(carton => carton.index)])].sort((a, b) => a - b)
+    const shipped = new Set(job.cartons.filter(carton => carton.status === 'terkirim').map(carton => carton.index))
+    const left = reprintLeft({ ...permit, used, pending: [] }, shipped)
+    const status = used.length === 0 ? 'disetujui' : left.length === 0 ? 'dipakai' : 'sebagian'
+    await tx
+      .update(reprintRequests)
+      .set({ usedIndexes: used, pendingIndexes: [], status, usedAt: status === 'dipakai' ? now : null, version: request.version + 1 })
+      .where(eq(reprintRequests.id, requestId))
+    const runId = newId()
+    if (printed.length > 0)
+      await tx.insert(cartonPrints).values(printed.map(carton => ({ id: newId(), cartonId: carton.id, runId, printedAt: now, printedBy: ctx.userId, reason: request.reason, barcode: carton.barcode, weightGrams: labelWeight(state, carton.index) })))
+    await recordAudit(
+      tx,
+      meta,
+      {
+        action: 'po.label_reprinted',
+        outcome: 'success',
+        actorUserId: ctx.userId,
+        actorSessionId: ctx.sessionId,
+        targetType: 'purchase_order',
+        targetId: state.row.number.slice(0, 64),
+        reason: request.reason,
+        after: { number: state.row.number, requestId, sent: permit.pending, cartons: printed.map(carton => carton.index), runId },
+      },
       now,
     )
   })
@@ -84,7 +160,7 @@ const reprintViews = async (where: SQL | undefined): Promise<ReprintView[]> => {
     number: row.number,
     producer: row.producer,
     label: row.request.label,
-    index: row.request.cartonIndex,
+    ...reprintPermitOf(row.request),
     reason: row.request.reason,
     by: row.by,
     at: row.request.requestedAt.toISOString(),

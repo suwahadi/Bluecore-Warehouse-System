@@ -9,7 +9,7 @@ export const POST = defineRoute({
   doc: {
     tag: 'PO',
     summary: 'Mencatat cetak label kardus dan mengembalikan data stiker',
-    description: 'Isinya rentang kardus untuk cetak pertama, atau satu kardus dengan pengajuan cetak ulang yang disetujui. Cetak ulang tetap bisa setelah kardus dipacking atau terkirim. Setiap kardus dicetak sebagai sepasang stiker FULFILLMENT dan PRODUKSI.',
+    description: 'Isinya rentang kardus untuk cetak pertama, atau pengajuan cetak ulang yang disetujui. Cetak ulang mengirim paling banyak 50 label sekali cetak dan baru dihitung setelah POST /api/v1/reprint-requests/{id}/progress. Kardus yang sudah Terkirim dilewati. Setiap kardus dicetak sebagai sepasang stiker FULFILLMENT dan PRODUKSI.',
     success: { status: 201, schema: printResult },
     errors: ['NOT_FOUND'],
   },
