@@ -9,8 +9,9 @@ import { shortDate } from '@/domain/po/lots'
 import { RECORDING_PAGE_SIZE, recordingStatus, wibDayBounds, type RecordingKind, type RecordingStatus } from '@/domain/recordings/rules'
 import { db } from '../db/client'
 import { escapeLike } from '../db/like'
-import { cartons, packingCancellations, producers, productionJobs, recordings, users } from '../db/schema'
+import { cartons, packingCancellations, poClosures, producers, productionJobs, recordings, users } from '../db/schema'
 import type { AuthContext } from '../sessions'
+import { visibleJob } from './closure-service'
 
 export type RecordingFilter = { cari?: string; jenis?: RecordingKind; stasiun?: string; packer?: string; tanggal?: string; produsen?: string; halaman?: number }
 
@@ -31,6 +32,8 @@ export type RecordingListItem = {
   status: RecordingStatus
   cancelled: boolean
   held: boolean
+  issue: number
+  rejected: { reason: string; at: string } | null
 }
 
 export type RecordingPage = {
@@ -75,10 +78,13 @@ const KIND_CONDITION: Record<Exclude<RecordingKind, 'semua'>, SQL> = {
 
 const snapshotText = (field: 'product' | 'variant'): SQL => sql`lower(json_unquote(json_extract(${productionJobs.snapshot}, ${`$.${field}`})))`
 
-const scopeOf = (ctx: AuthContext, produsen?: string): SQL | undefined => {
+const producerScope = (ctx: AuthContext, produsen?: string): SQL | undefined => {
   if (ctx.role === 'superadmin') return produsen ? eq(recordings.producerId, produsen) : undefined
   return ctx.role === 'admin' && ctx.producer ? eq(recordings.producerId, ctx.producer.id) : sql`false`
 }
+
+const scopeOf = (ctx: AuthContext, produsen?: string): SQL | undefined =>
+  and(producerScope(ctx, produsen), inArray(recordings.jobId, db().select({ id: productionJobs.id }).from(productionJobs).where(visibleJob())))
 
 const searchOf = (cari: string | undefined): SQL | undefined => {
   const text = cari?.trim()
@@ -121,12 +127,17 @@ const archiveRows = () =>
       bytes: recordings.bytes,
       heldAt: recordings.heldAt,
       cancellationId: recordings.cancellationId,
+      issue: productionJobs.issue,
+      jobActive: productionJobs.active,
+      rejectReason: poClosures.reason,
+      rejectedAt: poClosures.closedAt,
     })
     .from(recordings)
     .innerJoin(cartons, eq(cartons.id, recordings.cartonId))
     .innerJoin(productionJobs, eq(productionJobs.id, recordings.jobId))
     .innerJoin(producers, eq(producers.id, recordings.producerId))
     .leftJoin(packers, eq(packers.id, recordings.packedBy))
+    .leftJoin(poClosures, and(eq(poClosures.jobId, recordings.jobId), eq(poClosures.kind, 'reject')))
 
 type ArchiveRow = Awaited<ReturnType<typeof archiveRows>>[number]
 
@@ -144,9 +155,11 @@ const itemOf = (row: ArchiveRow, now: Date): RecordingListItem => ({
   packer: row.packer,
   station: row.station,
   typedInputs: row.typedInputs,
-  status: recordingStatus(row, now),
+  status: recordingStatus({ ...row, kept: !row.jobActive }, now),
   cancelled: row.cancellationId !== null,
   held: row.heldAt !== null,
+  issue: row.issue,
+  rejected: row.rejectedAt ? { reason: row.rejectReason ?? '', at: row.rejectedAt.toISOString() } : null,
 })
 
 const tally = (condition: SQL) => count(sql`case when ${condition} then 1 end`)
@@ -210,11 +223,12 @@ export const latestRecordingOfCarton = async (ctx: AuthContext, code: string): P
 
 export const recordingInScope = async (ctx: AuthContext, id: string) => {
   const [row] = await db()
-    .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, startedAt: recordings.startedAt, heldAt: recordings.heldAt, heldBy: recordings.heldBy, heldRole: recordings.heldRole })
+    .select({ id: recordings.id, storageKey: recordings.storageKey, purgedAt: recordings.purgedAt, bytes: recordings.bytes, startedAt: recordings.startedAt, heldAt: recordings.heldAt, heldBy: recordings.heldBy, heldRole: recordings.heldRole, jobActive: productionJobs.active })
     .from(recordings)
+    .innerJoin(productionJobs, eq(productionJobs.id, recordings.jobId))
     .where(and(eq(recordings.id, id), scopeOf(ctx)))
   if (!row) throw notFound()
-  return row
+  return { ...row, kept: !row.jobActive }
 }
 
 export const recordingDetail = async (ctx: AuthContext, id: string, now = new Date()): Promise<RecordingDetail> => {

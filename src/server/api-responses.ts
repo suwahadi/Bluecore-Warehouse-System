@@ -530,6 +530,8 @@ const recordingListItem = z.strictObject({
   status: z.enum(RECORDING_STATUSES),
   cancelled: z.boolean(),
   held: z.boolean(),
+  issue: z.int(),
+  rejected: z.strictObject({ reason: z.string(), at: timestamp }).nullable(),
 })
 
 const kindCounts = z.strictObject({ semua: z.int(), packing: z.int(), dibatalkan: z.int(), manual: z.int(), hold: z.int() })

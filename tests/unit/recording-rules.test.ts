@@ -6,7 +6,7 @@ const NOW = new Date('2026-12-05T00:00:00Z')
 const RECENT = new Date('2026-12-01T00:00:00Z')
 const OLD = new Date('2026-08-01T00:00:00Z')
 
-const state = (overrides: Partial<RecordingState>): RecordingState => ({ storageKey: null, purgedAt: null, bytes: 2048, startedAt: RECENT, heldAt: null, ...overrides })
+const state = (overrides: Partial<RecordingState>): RecordingState => ({ storageKey: null, purgedAt: null, bytes: 2048, startedAt: RECENT, heldAt: null, kept: false, ...overrides })
 
 const CASES: Array<[RecordingState, string, boolean]> = [
   [state({ storageKey: 'k' }), 'tersimpan', false],
@@ -14,6 +14,7 @@ const CASES: Array<[RecordingState, string, boolean]> = [
   [state({ bytes: RECORDING_MAX_BYTES + 1 }), 'terlalu-besar', false],
   [state({ startedAt: OLD }), 'tidak-diunggah', false],
   [state({ startedAt: OLD, heldAt: RECENT }), 'menunggu', true],
+  [state({ startedAt: OLD, kept: true }), 'menunggu', true],
   [state({}), 'menunggu', true],
 ]
 

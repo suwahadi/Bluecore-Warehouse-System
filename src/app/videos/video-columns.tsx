@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Play } from 'lucide-react'
-import { cartonTitle, durationLabel, inputLabel, recordedAtLabel } from '@/domain/recordings/format'
+import { cartonTitle, durationLabel, inputLabel, recordedAtLabel, recordingIssueText } from '@/domain/recordings/format'
 import type { RecordingListItem } from '@/server/services/recording-archive-service'
 import { StatusTags } from './recording-parts'
 
@@ -19,6 +19,7 @@ const PLAY: ArchiveColumn = {
           {row.cartonTotal > 0 ? `/${row.cartonTotal}` : ''}
         </small>
         <code>{row.cartonCode}</code>
+        {recordingIssueText(row) && <small>{recordingIssueText(row)}</small>}
       </span>
     </button>
   ),

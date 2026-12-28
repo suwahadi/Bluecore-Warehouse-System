@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL } from 'drizzle-orm'
 import { DELETED_PO, REJECTED_LABEL } from '@/domain/po/closure'
 import { numberKeyOf, poNumberKey } from '@/domain/po/number'
 import type { DerivedOrder } from '@/domain/sources/derive'
 import type { StoredOrder } from '@/domain/sources/types'
 import { lockChanges } from '@/domain/sources/versions'
-import type { Executor } from '../db/client'
+import { db, type Executor } from '../db/client'
 import { cartons, poClosures, productionJobs, reprintRequests } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
@@ -94,10 +94,21 @@ export const reviveDeleted = async (tx: Executor, orders: DerivedOrder[], now: D
   }
 }
 
+export const visibleJob = (): SQL | undefined =>
+  or(
+    eq(productionJobs.active, true),
+    exists(
+      db()
+        .select({ id: poClosures.id })
+        .from(poClosures)
+        .where(and(eq(poClosures.jobId, productionJobs.id), eq(poClosures.kind, 'reject'))),
+    ),
+  )
+
 export const closedJobMessage = async (executor: Executor, jobId: string): Promise<string | null> => {
-  const [closure] = await executor.select({ kind: poClosures.kind }).from(poClosures).where(eq(poClosures.jobId, jobId)).orderBy(desc(poClosures.closedAt)).limit(1)
-  if (!closure) return null
-  return closure.kind === 'reject' ? REJECTED_LABEL : DELETED_PO
+  const closures = await executor.select({ kind: poClosures.kind }).from(poClosures).where(eq(poClosures.jobId, jobId))
+  if (closures.length === 0) return null
+  return closures.some(closure => closure.kind === 'reject') ? REJECTED_LABEL : DELETED_PO
 }
 
 export const rejectedLabelsOf = async (executor: Executor, order: { producerId: string; number: string }): Promise<string[]> => {

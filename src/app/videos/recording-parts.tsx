@@ -121,7 +121,7 @@ export function HoldControl({ detail, busy, onToggle }: HoldControlProps) {
         </p>
       )}
       <p>Penanda di aplikasi untuk rekaman yang ingin disimpan. Bukan salinan cadangan.</p>
-      <p>Video bertanda tidak ikut terhapus setelah 90 hari.</p>
+      <p>{detail.rejected ? 'Video PO yang di-reject disimpan terus.' : 'Video bertanda tidak ikut terhapus setelah 90 hari.'}</p>
     </section>
   )
 }

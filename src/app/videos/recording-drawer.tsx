@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { cartonTitle, recordedAtLabel } from '@/domain/recordings/format'
+import { cartonTitle, dayLabel, recordedAtLabel, recordingIssueText } from '@/domain/recordings/format'
 import { retentionExpired } from '@/domain/recordings/rules'
 import { apiGet, apiSend, errorMessageOf } from '@/lib/api-client'
 import type { RecordingDetail } from '@/server/services/recording-archive-service'
@@ -62,7 +62,7 @@ export function RecordingDrawer({ id, onClose, onChanged }: RecordingDrawerProps
 
   const toggleHold = () => {
     if (!detail) return
-    if (detail.held && retentionExpired(new Date(detail.startedAt), new Date())) return setConfirming(true)
+    if (detail.held && !detail.rejected && retentionExpired(new Date(detail.startedAt), new Date())) return setConfirming(true)
     void sendHold(!detail.held)
   }
 
@@ -87,6 +87,12 @@ export function RecordingDrawer({ id, onClose, onChanged }: RecordingDrawerProps
         {detail && loaded && (
           <div className="vr-drawer-body">
             <div className="vr-drawer-main">
+              {recordingIssueText(detail) && (
+                <p className="vr-issue" role="status">
+                  {recordingIssueText(detail)}
+                  {detail.rejected && ` · ${dayLabel(detail.rejected.at)} · ${detail.rejected.reason}`}
+                </p>
+              )}
               {detail.cancellation && (
                 <p className="vr-cancelled" role="status">
                   Packing dibatalkan oleh {detail.cancellation.by} · {detail.cancellation.reason}

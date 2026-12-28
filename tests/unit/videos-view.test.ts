@@ -4,7 +4,7 @@ import { createElement, Fragment, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { archiveColumns } from '@/app/videos/video-columns'
 import { HoldControl, PlayerArea, StatusTags } from '@/app/videos/recording-parts'
-import { durationLabel, inputLabel, playerMessage, recordedAtLabel } from '@/domain/recordings/format'
+import { durationLabel, inputLabel, playerMessage, recordedAtLabel, recordingIssueText } from '@/domain/recordings/format'
 import { RECORDING_STATUS_LABEL, RECORDING_STATUSES } from '@/domain/recordings/rules'
 import type { RecordingDetail, RecordingListItem } from '@/server/services/recording-archive-service'
 
@@ -25,6 +25,8 @@ const ITEM: RecordingListItem = {
   status: 'tersimpan',
   cancelled: false,
   held: false,
+  issue: 1,
+  rejected: null,
 }
 
 const DETAIL: RecordingDetail = {
@@ -119,4 +121,16 @@ test('tombol hold nonaktif untuk Admin pada tanda Superadmin', () => {
   assert.match(open, /Penanda di aplikasi untuk rekaman yang ingin disimpan\. Bukan salinan cadangan\./)
   assert.match(open, /Video bertanda tidak ikut terhapus setelah 90 hari\./)
   assert.equal(render(createElement(HoldControl, { detail: { ...DETAIL, status: 'terhapus', purgedAt: '2027-03-04T02:00:00.000Z' }, busy: false, onToggle: noop })), '')
+})
+
+test('terbitan yang di-reject disebut di daftar dan tidak menyebut sisa waktu simpan', () => {
+  const [play] = archiveColumns(false)
+  const rejected = { reason: 'barang ditarik', at: '2026-11-20T03:00:00.000Z' }
+  assert.match(render(play!.cell({ ...ITEM, rejected }, noop)), /Terbitan ke-1 · sudah di-reject/)
+  assert.match(render(play!.cell({ ...ITEM, issue: 2 }, noop)), /Terbitan ke-2</)
+  assert.doesNotMatch(render(play!.cell(ITEM, noop)), /Terbitan/)
+  assert.equal(recordingIssueText({ issue: 2, rejected }), 'Terbitan ke-2 · sudah di-reject')
+  const hold = render(createElement(HoldControl, { detail: { ...DETAIL, rejected }, busy: false, onToggle: noop }))
+  assert.match(hold, /Video PO yang di-reject disimpan terus\./)
+  assert.doesNotMatch(hold, /90 hari/)
 })

@@ -16,7 +16,7 @@ export const RECORDING_STATUSES = ['tersimpan', 'menunggu', 'terlalu-besar', 'ti
 
 export type RecordingStatus = (typeof RECORDING_STATUSES)[number]
 
-export type RecordingState = { storageKey: string | null; purgedAt: Date | null; bytes: number; startedAt: Date; heldAt: Date | null }
+export type RecordingState = { storageKey: string | null; purgedAt: Date | null; bytes: number; startedAt: Date; heldAt: Date | null; kept: boolean }
 
 export const RECORDING_STATUS_LABEL: Record<RecordingStatus, string> = {
   tersimpan: 'Tersimpan',
@@ -39,7 +39,7 @@ export const retentionExpired = (startedAt: Date, now: Date): boolean => started
 export const recordingStatus = (state: RecordingState, now: Date): RecordingStatus => {
   if (state.storageKey) return state.purgedAt ? 'terhapus' : 'tersimpan'
   if (state.bytes > RECORDING_MAX_BYTES) return 'terlalu-besar'
-  return retentionExpired(state.startedAt, now) && !state.heldAt ? 'tidak-diunggah' : 'menunggu'
+  return retentionExpired(state.startedAt, now) && !state.heldAt && !state.kept ? 'tidak-diunggah' : 'menunggu'
 }
 
 export const canUpload = (state: RecordingState, now: Date): boolean => !state.purgedAt && recordingStatus(state, now) === 'menunggu'

@@ -1,3 +1,4 @@
+import { issueText } from '../po/number'
 import type { RecordingStatus } from './rules'
 
 const jakartaParts = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -37,5 +38,7 @@ export const playerMessage = ({ status, station, purgedAt }: PlayerState): strin
 }
 
 export const cartonTitle = (row: { number: string; cartonIndex: number; cartonTotal: number }): string => `${row.number} · Kardus ${row.cartonIndex}${row.cartonTotal > 0 ? `/${row.cartonTotal}` : ''}`
+
+export const recordingIssueText = (row: { issue: number; rejected: { reason: string; at: string } | null }): string | null => (row.rejected ? `Terbitan ke-${row.issue} · sudah di-reject` : issueText(row.issue))
 
 export const WEIGHT_CHECK_LABEL = { sesuai: 'Sesuai label', menyimpang: 'Menyimpang dari label', manual: 'Ditulis manual' } as const

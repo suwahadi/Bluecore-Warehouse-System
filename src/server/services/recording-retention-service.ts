@@ -1,16 +1,23 @@
 import { createHash, type Hash } from 'node:crypto'
 import { Readable } from 'node:stream'
-import { and, asc, eq, gt, isNotNull, isNull, lt, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, type SQL } from 'drizzle-orm'
 import { retentionCutoff } from '@/domain/recordings/rules'
 import { recordAudit, type RequestMeta } from '../audit'
 import { db } from '../db/client'
-import { recordings } from '../db/schema'
+import { productionJobs, recordings } from '../db/schema'
 import { newId } from '../security'
 import type { RecordingStore } from '../storage/recordings'
 
 const COPY_BATCH = 100
 
-const purgeable = (now: Date): SQL | undefined => and(isNotNull(recordings.storageKey), isNull(recordings.heldAt), isNull(recordings.purgedAt), lt(recordings.startedAt, retentionCutoff(now)))
+const purgeable = (now: Date): SQL | undefined =>
+  and(
+    isNotNull(recordings.storageKey),
+    isNull(recordings.heldAt),
+    isNull(recordings.purgedAt),
+    lt(recordings.startedAt, retentionCutoff(now)),
+    inArray(recordings.jobId, db().select({ id: productionJobs.id }).from(productionJobs).where(eq(productionJobs.active, true))),
+  )
 
 const purgeOne = (store: RecordingStore, id: string, now: Date, meta: RequestMeta): Promise<boolean> =>
   db().transaction(async tx => {

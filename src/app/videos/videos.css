@@ -429,6 +429,12 @@ html[data-theme='contrast'] body .vr-table [data-slot='table-head'] {
   min-width: 0;
 }
 
+.vr-issue {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .vr-cancelled {
   margin: 0;
   padding: 12px 16px;
