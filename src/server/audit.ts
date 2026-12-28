@@ -22,6 +22,7 @@ export const AUDIT_ACTIONS = [
   'po.created',
   'po.updated',
   'po.deleted',
+  'po.rejected',
   'po.lots_saved',
   'po.labels_printed',
   'po.barcode_shifted',

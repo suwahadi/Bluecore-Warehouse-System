@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
+import type { StoredOrder } from '@/domain/sources/types'
+import { checkOrderInput, checkRejectInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption, type RejectInput } from '@/domain/po/order-form'
 
 const probiomaxOption: ProductOption = { ean13: '8992005050024', label: 'Probiomax 500 ml · 8992005050024 (isi kardus 15 · Kardus L)', name: 'Probiomax', size: '500 ml', code: 'PX', perBox: 15, box: 'Kardus L', disabledReason: null }
 const noCartonOption: ProductOption = { ean13: '8991001010018', label: 'Max Oil 100 ml · 8991001010018 (isi kardus belum ada di 03B)', name: 'Max Oil', size: '100 ml', code: 'MO', perBox: null, box: null, disabledReason: 'Isi per kardus Max Oil 100 ml belum ada di Standar Kardus 03B.' }
@@ -74,4 +75,39 @@ test('nomor PO yang menghasilkan kode kardus sama dengan PO lain ditolak', () =>
 
 test('Buat PO menolak nomor yang hanya beda huruf besar-kecil dari PO yang ada', () => {
   assert.ok(checkOrderInput({ ...base, number: 'PO.001/Cntg/Flexo/2026' }, context).problems.some(problem => problem.endsWith('sudah ada untuk Cantiga.')))
+})
+
+const oldOrder: StoredOrder = { producerId: 'c', no: 4, number: 'PO.004/CNTG/FLEXO/2026', planned: '2026-11-01', issued: '2026-11-02', deadline: '2026-11-20', product: 'Probiomax Lama', variant: '500 ml', sku: 'PX-500', qty: 300, fileBox: { perBox: 15, box: 'L' }, origin: 'file', ean13: '8992005050024' }
+const rejecting: OrderFormContext = { ...context, edit: { order: oldOrder, lock: 'printed' } }
+const reject: RejectInput = { reason: 'barang ditarik', issued: '2026-12-28', deadline: '2027-01-10', product: null }
+
+test('Reject tanpa mengubah produk hanya mengganti tanggal, walaupun produknya tidak dikenal lagi', () => {
+  const expected = { ...oldOrder, planned: '2026-12-28', issued: '2026-12-28', deadline: '2027-01-10' }
+  assert.deepEqual(checkRejectInput(reject, rejecting), { problems: [], order: expected })
+  assert.deepEqual(checkRejectInput(reject, { ...rejecting, products: [] }), { problems: [], order: expected })
+})
+
+test('Reject dengan produk atau qty baru memakai aturan Buat PO', () => {
+  const qtyOnly = checkRejectInput({ ...reject, product: { ean13: '8992005050024', qty: 30 } }, rejecting)
+  assert.deepEqual([qtyOnly.problems, qtyOnly.order?.qty, qtyOnly.order?.product, qtyOnly.order?.sku], [[], 30, 'Probiomax Lama', 'PX-500'])
+  const other = checkRejectInput({ ...reject, product: { ean13: '8992005050024', qty: 30 } }, { ...rejecting, edit: { order: { ...oldOrder, ean13: '8990000000000' }, lock: 'none' } })
+  assert.deepEqual([other.order?.product, other.order?.variant, other.order?.sku, other.order?.fileBox], ['Probiomax', '500 ml', '', { perBox: null, box: '' }])
+  assert.deepEqual(checkRejectInput({ ...reject, product: { ean13: '', qty: 0 } }, rejecting), { problems: ['Pilih produk.', 'Isi qty dengan bilangan bulat, minimal 1.'], order: null })
+  assert.deepEqual(checkRejectInput({ ...reject, product: { ean13: '8992005050024', qty: 15_000 } }, rejecting).problems, ['Lebih dari 999 kardus. Pecah menjadi beberapa PO.'])
+})
+
+test('Reject menolak alasan pendek dan tanggal yang salah', () => {
+  assert.deepEqual(checkRejectInput({ ...reject, reason: ' ab ' }, rejecting).problems, ['Isi alasan minimal 3 karakter.'])
+  assert.deepEqual(checkRejectInput({ ...reject, issued: '', deadline: '' }, rejecting).problems, ['Isi tanggal terbit.', 'Isi deadline kirim.'])
+  assert.deepEqual(checkRejectInput({ ...reject, deadline: '2026-12-27' }, rejecting).problems, ['Deadline lebih awal dari tanggal terbit.'])
+})
+
+test('Ubah PO tidak bisa mengganti nomor yang pernah di-reject atau memakai nomor yang ditutup', () => {
+  const editing = (closures: OrderFormContext['closures']): OrderFormContext => ({ ...context, edit: { order: oldOrder, lock: 'none' }, closures })
+  const rename = { ...base, number: 'PO.005/CNTG/FLEXO/2026' }
+  const closedNumber = (key: string, rejects: number, deleted: StoredOrder | null): OrderFormContext['closures'] => new Map([[key, { rejects, deleted: deleted && { number: deleted.number, order: deleted } }]])
+  assert.deepEqual(checkOrderInput(rename, editing(new Map())).problems, [])
+  assert.deepEqual(checkOrderInput(rename, editing(closedNumber('c:PO.4/CNTG/FLEXO/2026', 1, null))).problems, ['Nomor PO yang pernah di-reject tidak bisa diganti.'])
+  assert.deepEqual(checkOrderInput({ ...rename, number: 'PO.0005/CNTG/FLEXO/2026' }, editing(closedNumber('c:PO.5/CNTG/FLEXO/2026', 0, { ...oldOrder, number: 'PO.005/CNTG/FLEXO/2026' }))).problems, ['Nomor PO.0005/CNTG/FLEXO/2026 pernah dihapus atau di-reject. Pakai nomor lain.'])
+  assert.deepEqual(checkOrderInput(rename, editing(closedNumber('c:PO.5/CNTG/FLEXO/2026', 0, null))).problems, [])
 })

@@ -53,6 +53,14 @@ export const usedBatchesOf = async (executor: Executor, input: { manufacturerNo:
   return jobs.filter(job => serialOf(job.number) === input.serial).flatMap(job => Array.from({ length: Math.max(1, job.lots.length) }, (_, position) => (job.batch ?? 1) + position))
 }
 
+export const requireFreeBatch = async (executor: Executor, input: { manufacturerNo: number | null; number: string; issued: string; issue: number }): Promise<void> => {
+  const year = labelYearOf(input.number, input.issued)
+  const serial = serialOf(input.number)
+  if (input.manufacturerNo === null || year === null || serial === null) return
+  const usedBatches = await usedBatchesOf(executor, { manufacturerNo: input.manufacturerNo, year, serial })
+  explained(() => chooseLabelRun({ issue: input.issue, lots: 1, usedBatches, usedSuffixes: [] }))
+}
+
 const usedSuffixesOf = async (executor: Executor, input: { producerCode: string; year: number; serial: number }): Promise<number[]> => {
   const jobs = await executor
     .select({ number: productionJobs.number, suffix: productionJobs.labelSuffix })

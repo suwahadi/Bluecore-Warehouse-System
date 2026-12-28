@@ -14,12 +14,12 @@ const LIST_LIMIT = 200
 
 const invalid = (message: string) => new AppError('VALIDATION_FAILED', { message })
 
-export const requestReprint = async (ctx: AuthContext, poId: string, input: { kind: ReprintKind; index?: number; reason: string }, meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
+export const requestReprint = async (ctx: AuthContext, poId: string, input: { kind: ReprintKind; index?: number; reason: string; issue?: number }, meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
   if (ctx.role !== 'admin' || !ctx.producer) throw new AppError('FORBIDDEN', { message: 'Cetak ulang diajukan Admin produsen.' })
   const reason = input.reason.trim()
   if (reason.length < 3) throw invalid('Isi alasan cetak ulang.')
   await db().transaction(async tx => {
-    const { state, job } = await lockedState(tx, ctx, poId, now)
+    const { state, job } = await lockedState(tx, ctx, poId, now, input.issue)
     if (!job || !state.job) throw invalid('Isi tanggal produksi dulu. Label belum bisa dicetak.')
     let label = `Label batch ${state.row.number}`
     let cartonIndex: number | null = null

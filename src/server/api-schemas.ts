@@ -182,7 +182,10 @@ export const restoreBody = z.strictObject({ ...noteBody.shape, includeDeleted: z
 
 export const restorePreviewQuery = z.strictObject({ includeDeleted: z.literal('1').optional() })
 
+const screenIssue = z.int().min(1)
+
 export const lotsBody = z.strictObject({
+  issue: screenIssue.optional(),
   lots: z.array(z.strictObject({ producedOn: z.string().max(10), seq: z.int(), from: z.int() })).max(99, 'Paling banyak 99 batch.'),
 })
 
@@ -202,11 +205,20 @@ export const poCheckBody = z.strictObject({ ...poInputShape, editId: z.string().
 
 export const poEditBody = z.strictObject({ ...poInputShape, reason })
 
+export const poRejectBody = z.strictObject({
+  issue: screenIssue,
+  reason: z.string().trim().max(200, 'Alasan maksimal 200 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
+  issued: z.string().max(10),
+  deadline: z.string().max(10),
+  product: z.strictObject({ ean13: z.string().max(13), qty: z.int() }).nullable(),
+})
+
 export const unpackBody = z.strictObject({ reason: z.string().max(300, 'Alasan maksimal 300 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'), packedAt: z.string().max(40) })
 
-export const batchLabelsBody = z.strictObject({ size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']).optional(), requestId: z.string().max(36).optional() })
+export const batchLabelsBody = z.strictObject({ issue: screenIssue.optional(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']).optional(), requestId: z.string().max(36).optional() })
 
 export const reprintRequestBody = z.strictObject({
+  issue: screenIssue.optional(),
   kind: z.enum(['label', 'batch']),
   index: z.int().optional(),
   reason: z.string().max(120, 'Alasan maksimal 120 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'),
@@ -226,7 +238,7 @@ export const announcementBody = z.strictObject({
 
 export const reprintListQuery = z.strictObject({ status: z.enum(['menunggu', 'disetujui', 'ditolak', 'dipakai', 'batal']).optional() })
 
-export const printBody = z.union([z.strictObject({ from: z.int(), to: z.int() }), z.strictObject({ index: z.int(), requestId: z.string().max(36) })])
+export const printBody = z.union([z.strictObject({ issue: screenIssue.optional(), from: z.int(), to: z.int() }), z.strictObject({ issue: screenIssue.optional(), index: z.int(), requestId: z.string().max(36) })])
 
 export const packingOpenBody = z.strictObject({ text: z.string().max(120) })
 

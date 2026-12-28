@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { AppError } from '@/domain/errors'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
 import type { LabelRun } from '@/domain/po/label-run'
-import { deleteBlocker } from '@/domain/po/closure'
+import { deleteBlocker, rejectBlocker } from '@/domain/po/closure'
 import { labelYearOf, numberKeyOf } from '@/domain/po/number'
 import { sortReprints, type ReprintView } from '@/domain/po/reprint'
 import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
@@ -10,7 +10,7 @@ import { heldTotal, packingNotes, type HoldNote, type LackNote } from '@/domain/
 import type { WeightCheckKind } from '@/domain/packing/weight'
 import type { CartonStatusKey } from '@/domain/packing/next-carton'
 import type { Lot, PeerLot } from '@/domain/po/lots'
-import { checkOrderInput, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption } from '@/domain/po/order-form'
+import { checkOrderInput, checkRejectInput, REASON_TOO_SHORT, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption, type RejectInput } from '@/domain/po/order-form'
 import { cartonStatusLabel, internalStatus, isLate, poChanges, shownStatus, type CartonStatusLabel, type InternalStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
 import { isRawMaterial } from '@/domain/sources/master-po'
 import type { StoredOrder } from '@/domain/sources/types'
@@ -22,7 +22,7 @@ import { requireStepUp } from '../guards'
 import type { AuthContext } from '../sessions'
 import { closeIssue, closuresByKey, deletedJobMatches, type ClosureSummary } from './closure-service'
 import { activateMasterPo, activeMasterPoOrders, derivedOrdersWith, lockActive } from './data-source-service'
-import { cartonBarcodeAt, cartonCodeAt, labelRunFor, type LabelSubject } from './label-run-service'
+import { cartonBarcodeAt, cartonCodeAt, labelRunFor, requireFreeBatch, type LabelSubject } from './label-run-service'
 
 export const PO_LIST_LIMIT = 5000
 
@@ -402,6 +402,10 @@ export const findVisible = (ctx: AuthContext, states: PoState[], id: string): Po
   return state
 }
 
+export const requireCurrentIssue = (current: number, seen: number | undefined): void => {
+  if (seen !== undefined && seen !== current) throw new AppError('VALIDATION_FAILED', { message: 'PO ini baru di-reject. Tutup, lalu buka lagi.' })
+}
+
 export const purchaseOrderDetail = async (ctx: AuthContext, id: string, now = new Date()): Promise<PoDetail> => {
   const [po] = await db().select({ producerId: purchaseOrders.producerId }).from(purchaseOrders).where(eq(purchaseOrders.id, id))
   const states = po ? await loadPoState(db(), now, { producerId: po.producerId }) : []
@@ -462,7 +466,7 @@ export const purchaseOrderFormOptions = async (ctx: AuthContext, now = new Date(
 
 type FormSetup = { stored: StoredOrder[]; options: ProductOption[]; context: OrderFormContext; producerName: string; edit: PoState | null; closures: ReadonlyMap<string, ClosureSummary> }
 
-const formSetup = async (executor: Executor, input: PoInput, editId: string | null, now: Date): Promise<FormSetup> => {
+const formSetup = async (executor: Executor, producerId: string, editId: string | null, now: Date): Promise<FormSetup> => {
   const states = await loadPoState(executor, now)
   const stored = await activeMasterPoOrders(executor)
   const options = await productOptions(executor)
@@ -470,7 +474,7 @@ const formSetup = async (executor: Executor, input: PoInput, editId: string | nu
   const edit = editId ? (states.find(state => state.row.id === editId) ?? null) : null
   if (editId && !edit) throw new AppError('NOT_FOUND')
   const producerList = await activeProducers(executor)
-  const producer = producerList.find(item => item.id === (edit ? edit.row.producerId : input.producerId)) ?? null
+  const producer = producerList.find(item => item.id === (edit ? edit.row.producerId : producerId)) ?? null
   const storedEdit = edit ? stored.find(order => orderKey(order) === orderKey(edit.row)) : undefined
   if (edit && !storedEdit) throw new AppError('NOT_FOUND')
   const editOrder = storedEdit && edit ? { ...storedEdit, ean13: storedEdit.ean13 ?? edit.row.ean13 } : undefined
@@ -538,7 +542,7 @@ const reuseWarnings = async (executor: Executor, setup: FormSetup, order: Stored
 
 export const checkPurchaseOrder = async (ctx: AuthContext, input: PoInput, editId: string | null, now = new Date()): Promise<{ problems: string[]; warnings: string[]; rows: Array<[string, string]> }> => {
   requireManager(ctx)
-  const setup = await formSetup(db(), input, editId, now)
+  const setup = await formSetup(db(), input.producerId, editId, now)
   const { problems, warnings, rows, order } = checked(setup, input)
   if (editId !== null) return { problems, warnings, rows }
   const reuse = order ? await reuseWarnings(db(), setup, order) : []
@@ -583,7 +587,7 @@ export const createPurchaseOrder = async (ctx: AuthContext, input: PoInput, note
   requireStepUp(ctx, now)
   const order = await db().transaction(async tx => {
     await lockActive(tx, 'po', now)
-    const setup = await formSetup(tx, input, null, now)
+    const setup = await formSetup(tx, input.producerId, null, now)
     const created = savedOrder(setup, input)
     await discardOrphanLots(tx, created.producerId, created.number)
     const version = await activateMasterPo(tx, [...setup.stored, created], { label: `Buat ${created.number}`, note }, ctx, now)
@@ -598,7 +602,7 @@ export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: P
   requireStepUp(ctx, now)
   const order = await db().transaction(async tx => {
     await lockActive(tx, 'po', now)
-    const setup = await formSetup(tx, input, id, now)
+    const setup = await formSetup(tx, input.producerId, id, now)
     const edited = savedOrder(setup, input)
     const editKey = setup.edit ? orderKey(setup.edit.row) : ''
     const orders = setup.stored.map(order => (orderKey(order) === editKey ? edited : order))
@@ -608,8 +612,6 @@ export const updatePurchaseOrder = async (ctx: AuthContext, id: string, input: P
   })
   return listItemByKey(ctx, orderKey(order), now)
 }
-
-const REASON_TOO_SHORT = 'Isi alasan minimal 3 karakter.'
 
 export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: string | null, meta: RequestMeta, now = new Date()): Promise<void> => {
   requireManager(ctx)
@@ -632,6 +634,52 @@ export const deletePurchaseOrder = async (ctx: AuthContext, id: string, reason: 
     const version = await activateMasterPo(tx, stored.filter(order => orderKey(order) !== key), { label: `Hapus ${state.row.number}`, note: given }, ctx, now)
     await auditPo(tx, ctx, meta, now, { action: 'po.deleted', number: state.row.number, reason: given, version })
   })
+}
+
+const issueFacts = (state: PoState) => {
+  const { number, issue, planned, issued, deadline, product, variant, qty } = state.row
+  return { number, issue, planned, issued, deadline, product, variant, qty, total: state.totals.total }
+}
+
+export const rejectPurchaseOrder = async (ctx: AuthContext, id: string, input: RejectInput & { issue: number }, meta: RequestMeta, now = new Date()): Promise<PoListItem> => {
+  requireManager(ctx)
+  requireStepUp(ctx, now)
+  const reason = input.reason.trim()
+  const key = await db().transaction(async tx => {
+    await lockActive(tx, 'po', now)
+    const setup = await formSetup(tx, '', id, now)
+    const old = setup.edit
+    const stored = setup.stored.find(candidate => old && orderKey(candidate) === orderKey(old.row))
+    if (!old || !stored) throw new AppError('NOT_FOUND')
+    requireCurrentIssue(old.row.issue, input.issue)
+    const blocker = rejectBlocker(old.job?.cartons ?? [])
+    if (blocker) throw new AppError('VALIDATION_FAILED', { message: blocker })
+    const { problems, order } = checkRejectInput(input, setup.context)
+    if (!order) throw new AppError('VALIDATION_FAILED', { message: problems[0] ?? 'Belum bisa disimpan.' })
+    await requireFreeBatch(tx, { manufacturerNo: old.producer.manufacturerNo, number: old.row.number, issued: order.issued, issue: old.row.issue + 1 })
+    await closeIssue(tx, { state: old, order: stored, kind: 'reject', reason, ctx, now })
+    const orders = setup.stored.map(candidate => (candidate === stored ? order : candidate))
+    await activateMasterPo(tx, orders, { label: `Reject ${old.row.number}`, note: reason }, ctx, now)
+    const next = (await loadPoState(tx, now, { producerId: old.row.producerId, number: old.row.number }))[0]
+    await recordAudit(
+      tx,
+      meta,
+      {
+        action: 'po.rejected',
+        outcome: 'success',
+        actorUserId: ctx.userId,
+        actorSessionId: ctx.sessionId,
+        targetType: 'purchase_order',
+        targetId: old.row.number.slice(0, 64),
+        reason,
+        before: issueFacts(old),
+        after: next && issueFacts(next),
+      },
+      now,
+    )
+    return orderKey(old.row)
+  })
+  return listItemByKey(ctx, key, now)
 }
 
 export type PoFormOptions = Awaited<ReturnType<typeof purchaseOrderFormOptions>>

@@ -11,7 +11,7 @@ import { batchLabelPrints, cartonPrints, cartons, dataSourceActive, productionJo
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { labelRunFor, labelsAt, withLabelRetry } from './label-run-service'
-import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
+import { findVisible, jakartaToday, labelSubjectOf, loadPoState, purchaseOrderDetail, requireCurrentIssue, type PoDetail, type PoState } from './po-service'
 
 export type StickerData = {
   index: number
@@ -30,17 +30,18 @@ export type StickerData = {
   weightGrams: number | null
 }
 
-export type PrintRequest = { from: number; to: number } | { index: number; requestId: string }
+export type PrintRequest = ({ from: number; to: number } | { index: number; requestId: string }) & { issue?: number }
 
 const ownProducer = (ctx: AuthContext): string => {
   if (!ctx.producer) throw new AppError('FORBIDDEN')
   return ctx.producer.id
 }
 
-export const lockedState = async (executor: Executor, ctx: AuthContext, poId: string, now: Date) => {
+export const lockedState = async (executor: Executor, ctx: AuthContext, poId: string, now: Date, issue?: number) => {
   await executor.select({ source: dataSourceActive.source }).from(dataSourceActive).orderBy(dataSourceActive.source).for('share')
-  const [po] = await executor.select({ producerId: purchaseOrders.producerId, number: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.id, poId)).for('update')
+  const [po] = await executor.select({ producerId: purchaseOrders.producerId, number: purchaseOrders.number, issue: purchaseOrders.issue }).from(purchaseOrders).where(eq(purchaseOrders.id, poId)).for('update')
   if (!po || po.producerId !== ctx.producer?.id) throw new AppError('NOT_FOUND')
+  requireCurrentIssue(po.issue, issue)
   const [job] = await executor
     .select()
     .from(productionJobs)
@@ -53,10 +54,10 @@ const preparationProblems = (state: PoState): string[] => state.row.issues
 
 const lotOf = (state: PoState, index: number) => state.job?.lots.find(lot => index >= lot.from && index <= lot.to)
 
-export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[], meta: RequestMeta, now = new Date()): Promise<PoDetail> => {
+export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[], meta: RequestMeta, now = new Date(), issue?: number): Promise<PoDetail> => {
   ownProducer(ctx)
   await db().transaction(async tx => {
-    const { state, job: existing } = await lockedState(tx, ctx, poId, now)
+    const { state, job: existing } = await lockedState(tx, ctx, poId, now, issue)
     const problems = preparationProblems(state)
     if (problems.length > 0) throw new AppError('VALIDATION_FAILED', { message: preparationMessage(problems) })
     const printedCartons = state.job?.cartons.filter(carton => carton.prints.length > 0) ?? []
@@ -129,7 +130,7 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
   ownProducer(ctx)
   const runId = newId()
   const print = async (tx: Executor): Promise<StickerData[]> => {
-    const { state, job } = await lockedState(tx, ctx, poId, now)
+    const { state, job } = await lockedState(tx, ctx, poId, now, request.issue)
     if (!job || !state.job) throw new AppError('VALIDATION_FAILED', { message: 'Isi tanggal produksi dulu. Label belum bisa dicetak.' })
     if (state.changes.length > 0) throw new AppError('VALIDATION_FAILED', { message: `PO berubah di Bluecore: ${state.changes.join(', ')}. Simpan ulang tanggal produksi supaya memakai data baru.` })
     const lots = state.job.lots
@@ -206,7 +207,7 @@ export const printLabels = async (ctx: AuthContext, poId: string, request: Print
 export const printBatchLabels = async (
   ctx: AuthContext,
   poId: string,
-  input: { size: BatchSize; sheet?: SheetKind; requestId?: string },
+  input: { size: BatchSize; sheet?: SheetKind; requestId?: string; issue?: number },
   meta: RequestMeta,
   now = new Date(),
   allowTomJerry = config().labelBatchTomJerry,
@@ -215,7 +216,7 @@ export const printBatchLabels = async (
   const sheet = input.sheet ?? 'a3'
   if (sheet === 'tj' && !allowTomJerry) throw new AppError('VALIDATION_FAILED', { message: 'Lembar Tom & Jerry tidak aktif.' })
   const printed = await db().transaction(async tx => {
-    const { state, job } = await lockedState(tx, ctx, poId, now)
+    const { state, job } = await lockedState(tx, ctx, poId, now, input.issue)
     const lot = state.job?.lots[0]
     if (!job || !state.job || !lot) throw new AppError('VALIDATION_FAILED', { message: 'Isi tanggal produksi dulu. Label batch belum bisa dicetak.' })
     const approved = state.job.batchLabels.length > 0 && input.requestId ? await approvedRequest(tx, input.requestId, job.id, 'batch', null) : null

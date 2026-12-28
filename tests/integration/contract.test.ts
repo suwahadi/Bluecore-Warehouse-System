@@ -16,6 +16,7 @@ import { GET as reprintListRoute } from '@/app/api/v1/reprint-requests/route'
 import { POST as reprintDecisionRoute } from '@/app/api/v1/reprint-requests/[id]/decision/route'
 import { POST as printRoute } from '@/app/api/v1/purchase-orders/[id]/prints/route'
 import { DELETE as poDeleteRoute, GET as poDetailRoute, PATCH as poPatchRoute } from '@/app/api/v1/purchase-orders/[id]/route'
+import { POST as poRejectRoute } from '@/app/api/v1/purchase-orders/[id]/reject/route'
 import { POST as poCheckRoute } from '@/app/api/v1/purchase-orders/check/route'
 import { GET as poListRoute, POST as poCreateRoute } from '@/app/api/v1/purchase-orders/route'
 import { GET as auditRoute } from '@/app/api/v1/audit-events/route'
@@ -153,6 +154,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(poCheckRoute, await call(poCheckRoute, { method: 'POST', cookie, body: { ...newPo, editId: null } }))
   const createdPo = (await conforms(poCreateRoute, await call(poCreateRoute, { method: 'POST', cookie, body: newPo }))).purchaseOrder
   await conforms(poPatchRoute, await call(poPatchRoute, { method: 'PATCH', cookie, params: { id: createdPo.id }, body: { ...newPo, deadline: '2026-12-01', reason: 'Uji kontrak ubah' } }))
+  await conforms(poRejectRoute, await call(poRejectRoute, { method: 'POST', cookie, params: { id: createdPo.id }, body: { issue: 1, reason: 'Uji kontrak reject', issued: '2026-11-18', deadline: '2026-12-01', product: { ean13: probiomax.ean13, qty: 45 } } }))
   await conforms(poDeleteRoute, await call(poDeleteRoute, { method: 'DELETE', cookie, params: { id: createdPo.id }, body: { reason: 'Uji kontrak hapus' } }))
   await conforms(restorePreviewRoute, await call(restorePreviewRoute, { cookie, params: { source: 'po', n: '2' } }))
   const producerAdmin = await login(admin.username)
@@ -206,7 +208,7 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(exportRoute, await call(exportRoute, { cookie }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 69)
+  assert.equal(covered.size, 70)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {
