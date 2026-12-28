@@ -213,6 +213,8 @@ export const poRejectBody = z.strictObject({
   product: z.strictObject({ ean13: z.string().max(13), qty: z.int() }).nullable(),
 })
 
+export const poExportBody = z.strictObject({ ids: z.array(z.uuid()).min(1).max(5000).nullable() })
+
 export const unpackBody = z.strictObject({ reason: z.string().max(300, 'Alasan maksimal 300 karakter.').regex(NO_CONTROL_CHARS, 'Alasan berisi karakter yang tidak diizinkan.'), packedAt: z.string().max(40) })
 
 export const batchLabelsBody = z.strictObject({ issue: screenIssue.optional(), size: z.enum(['kecil', 'besar']), sheet: z.enum(['a3', 'tj']).optional(), requestId: z.string().max(36).optional() })

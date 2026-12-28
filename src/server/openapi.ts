@@ -149,6 +149,8 @@ const responses = (route: ApiRoute): Record<string, unknown> => {
   const result: Record<string, unknown> = {}
   if (success.status === 204) result['204'] = { description: 'Berhasil, tanpa isi.' }
   else if (success.contentType === 'text/csv') result[String(success.status)] = { description: 'Berhasil.', content: { 'text/csv': { schema: { type: 'string' } } } }
+  else if (success.contentType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    result[String(success.status)] = { description: 'Berhasil.', content: { [success.contentType]: { schema: { type: 'string', format: 'binary' } } } }
   else if (success.contentType === 'file')
     result[String(success.status)] = { description: 'Berhasil.', content: Object.fromEntries(['application/pdf', 'image/jpeg', 'image/png'].map(type => [type, { schema: { type: 'string', format: 'binary' } }])) }
   else if (success.contentType === 'video') {

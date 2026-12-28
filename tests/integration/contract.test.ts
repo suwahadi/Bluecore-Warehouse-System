@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { GET as exportRoute } from '@/app/api/v1/audit-events/export/route'
+import { POST as poExportRoute } from '@/app/api/v1/purchase-orders/export/route'
 import { POST as applyImportRoute } from '@/app/api/v1/data-sources/[source]/imports/[id]/apply/route'
 import { POST as importRoute } from '@/app/api/v1/data-sources/[source]/imports/route'
 import { GET as restorePreviewRoute, POST as restoreRoute } from '@/app/api/v1/data-sources/[source]/versions/[n]/restore/route'
@@ -86,6 +87,10 @@ const conforms = async (handler: RouteHandler, response: Response): Promise<any>
   if (success.contentType === 'text/csv') {
     assert.match(response.headers.get('content-type') ?? '', /^text\/csv/)
     return response.text()
+  }
+  if (success.contentType?.startsWith('application/vnd.')) {
+    assert.equal(response.headers.get('content-type'), success.contentType)
+    return response.arrayBuffer()
   }
   if (success.contentType === 'file') {
     assert.match(response.headers.get('content-type') ?? '', /^(application\/pdf|image\/jpeg|image\/png)$/)
@@ -213,9 +218,10 @@ test('respons setiap endpoint sesuai skema di kontrak OpenAPI', async () => {
   await conforms(shipmentCancelRoute, await call(shipmentCancelRoute, { method: 'POST', cookie: producerAdmin, params: { id: printedShipment.id }, body: { version: deliveredShipment.version, reason: 'Uji kontrak' } }))
   await conforms(auditRoute, await call(auditRoute, { cookie, query: { limit: '50' } }))
   await conforms(exportRoute, await call(exportRoute, { cookie }))
+  await conforms(poExportRoute, await call(poExportRoute, { method: 'POST', cookie, body: { ids: null } }))
   await conforms(logoutRoute, await call(logoutRoute, { method: 'POST', cookie }))
 
-  assert.equal(covered.size, 72)
+  assert.equal(covered.size, 73)
 })
 
 test('respons galat selalu berbentuk Error di kontrak', async () => {

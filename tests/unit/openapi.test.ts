@@ -16,13 +16,13 @@ test('docs/api-v1.yaml sama dengan kontrak yang dibuat dari kode (jalankan npm r
 
 test('setiap operasi punya ringkasan, aturan akses, dan skema respons JSON', async () => {
   const routes = await loadApiRoutes(APP_DIR)
-  assert.equal(routes.length, 79)
+  assert.equal(routes.length, 80)
   for (const route of routes) {
     const label = `${route.method} ${route.path}`
     assert.ok(route.handler.doc.summary.length > 5, label)
     assert.ok(route.handler.access.kind, label)
     const { success } = route.handler.doc
-    if (success.status !== 204 && success.contentType !== 'text/csv' && success.contentType !== 'file' && success.contentType !== 'video') assert.ok(success.schema, `${label} tanpa skema respons`)
+    if (success.status !== 204 && (success.contentType ?? 'application/json') === 'application/json') assert.ok(success.schema, `${label} tanpa skema respons`)
   }
   const document = buildOpenApi(routes) as { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> }
   for (const route of routes.filter(item => item.handler.doc.success.contentType === 'file'))
