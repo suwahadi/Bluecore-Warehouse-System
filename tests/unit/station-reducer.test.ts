@@ -27,6 +27,7 @@ const carton: PackingCarton = {
   ed: '17/11/28',
   label: null,
   labelWeightGrams: 12550,
+  rejectedLabels: [],
   poCartons: [
     { index: 1, status: 'packing', qty: 2, scanned: null },
     { index: 2, status: 'siap', qty: 2, scanned: null },
@@ -65,6 +66,16 @@ test('scan pcs: barang salah, NOMOR PO, label kardus lain, label sendiri terlalu
   assert.deepEqual([state.phase, state.scanned, stationStep(state, true)], ['weigh', 2, 4])
   assert.deepEqual(scan(state, '8992005050024').notice, { tone: 'info', text: 'Isi sudah penuh. Timbang kardus dan isi beratnya.' })
   assert.deepEqual(scan(state, OWN_BARCODE).notice, { tone: 'info', text: 'Timbang dan isi berat dulu, lalu scan label ini.' })
+})
+
+test('stiker terbitan yang di-reject dijawab dengan pesannya sendiri selama kardus belum ditutup', () => {
+  const old = barcode(9)
+  const opened = stationReducer(INITIAL_STATION, { type: 'opened', openId: 'o1', carton: { ...carton, rejectedLabels: [old, 'CNTG-26-0001-009'] } })
+  for (const text of [old, 'CNTG-26-0001-009']) {
+    const next = scan(opened, text)
+    assert.deepEqual([next.notice, next.scanned, next.wrongScans], [{ tone: 'error', text: 'Stiker ini dari PO yang sudah di-reject. Pakai label baru.' }, 0, 1])
+  }
+  assert.equal(scan({ ...opened, phase: 'weigh', scanned: 2 }, old).notice?.text, 'Stiker ini dari PO yang sudah di-reject. Pakai label baru.')
 })
 
 test('scan label kardus lain di langkah tutup meminta pindah kardus fisik, label sendiri menutup', () => {

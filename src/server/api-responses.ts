@@ -398,6 +398,7 @@ const packingCarton = z.strictObject({
   ed: z.string(),
   label: z.string().nullable(),
   labelWeightGrams: z.int().nullable(),
+  rejectedLabels: z.array(z.string()),
   poCartons: z.array(z.strictObject({ index: z.int(), status: z.enum(['siap', 'packing', 'selesai', 'terkirim', 'belum']), qty: z.int(), scanned: z.int().nullable() })),
 })
 

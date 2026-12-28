@@ -8,6 +8,7 @@ import { labelWeightOf, manualConfirmMessage, weightCheck, weightMismatchMessage
 import { dashedCartonCode, matchTypedPo, parseManualEntry } from '@/domain/packing/scan'
 import { cartonBarcode14, cartonBarcodeKey, parseCartonBarcode14 } from '@/domain/po/barcode'
 import { cartonTotals, pcsInCarton, serialOf } from '@/domain/po/cartons'
+import { DELETED_PO } from '@/domain/po/closure'
 import { shortDate } from '@/domain/po/lots'
 import { labelYearOf } from '@/domain/po/number'
 import { recordAudit, type RequestMeta } from '../audit'
@@ -16,6 +17,7 @@ import { cartonLacks, cartonPrints, cartons, dataSourceActive, packingCancellati
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
 import { requireFreshPassword } from '../guards'
+import { closedJobMessage, closuresByKey, rejectedLabelsOf } from './closure-service'
 import { jakartaToday, loadPoState, purchaseOrderDetail, type PoDetail, type PoState } from './po-service'
 
 export type WeightConfirmation = { check: 'menyimpang' | 'manual'; labelGrams: number | null }
@@ -39,6 +41,7 @@ export type PackingCarton = {
   ed: string
   label: string | null
   labelWeightGrams: number | null
+  rejectedLabels: string[]
   poCartons: PoCartonRow[]
 }
 
@@ -98,6 +101,11 @@ const unknownBarcodeMessage = async (producerId: string, barcode: string): Promi
   return batchKnown ? NOT_PRINTED : `Barcode kardus Kardus ${decoded.index}/${total} tidak cocok dengan BN di sistem. Lapor admin.`
 }
 
+const deletedPoMessage = async (producerId: string, typed: string): Promise<string | null> => {
+  const deleted = [...(await closuresByKey(db())).values()].flatMap(closure => (closure.deleted?.producerId === producerId ? [closure.deleted] : []))
+  return 'order' in matchTypedPo(typed, deleted) ? DELETED_PO : null
+}
+
 const resolveOpen = async (producerId: string, text: string): Promise<OpenRequest> => {
   const entry = parseManualEntry(text)
   if ('error' in entry) throw invalid(entry.error)
@@ -119,7 +127,7 @@ const resolveOpen = async (producerId: string, text: string): Promise<OpenReques
   }
   const jobs = await db().select({ jobId: productionJobs.id, number: productionJobs.number }).from(productionJobs).where(activeJobs(producerId))
   const match = matchTypedPo(entry.number, jobs)
-  if ('error' in match) throw invalid(match.error)
+  if ('error' in match) throw invalid((await deletedPoMessage(producerId, entry.number)) ?? match.error)
   return { job: match.order, cartonId: null, label: null }
 }
 
@@ -137,7 +145,7 @@ const lockJob = async (executor: Executor, producerId: string, job: Job): Promis
 
 const lockedState = async (executor: Executor, producerId: string, job: Job, now: Date): Promise<PoState> => {
   const [state] = await loadPoState(executor, now, { producerId, number: job.number })
-  if (!state?.job || state.job.id !== job.jobId) throw invalid(NOT_PRINTED)
+  if (!state?.job || state.job.id !== job.jobId) throw invalid((await closedJobMessage(executor, job.jobId)) ?? NOT_PRINTED)
   return state
 }
 
@@ -199,6 +207,7 @@ const packingCartonOf = async (executor: Executor, state: PoState, carton: Carto
     ed: lot ? shortDate(lot.ed) : '',
     label: carton.packingLabel,
     labelWeightGrams: labelWeightOf(qty, state.row.perBox, print?.weightGrams ?? null),
+    rejectedLabels: state.row.issue > 1 ? await rejectedLabelsOf(executor, state.row) : [],
     poCartons: candidatesOf(state, rows).map(row => ({ index: row.index, status: row.printed ? row.status : 'belum', qty: row.qty, scanned: row.scanned })),
   }
 }
@@ -308,6 +317,19 @@ const cartonByLabel = (rows: CartonRow[], text: string): CartonRow | undefined =
   return code ? rows.find(row => row.code === code) : undefined
 }
 
+const closedLabelMessage = async (executor: Executor, producerId: string, text: string): Promise<string | null> => {
+  const barcode = cartonBarcodeKey(text)
+  const code = dashedCartonCode(text)
+  if (!barcode && !code) return null
+  const [found] = await executor
+    .select({ jobId: cartons.jobId, active: productionJobs.active })
+    .from(cartons)
+    .innerJoin(productionJobs, eq(productionJobs.id, cartons.jobId))
+    .where(and(producerJobs(producerId), barcode ? eq(cartons.barcode, barcode) : eq(cartons.code, code ?? '')))
+    .limit(1)
+  return found && !found.active ? closedJobMessage(executor, found.jobId) : null
+}
+
 export const retargetCarton = async (ctx: AuthContext, cartonId: string, input: { openId: string; labelText: string }, meta: RequestMeta, now = new Date()): Promise<{ openId: string; carton: PackingCarton }> => {
   const { producerId, station } = requirePacker(ctx)
   const target = await heldTarget(producerId, cartonId)
@@ -316,7 +338,7 @@ export const retargetCarton = async (ctx: AuthContext, cartonId: string, input: 
     const open = rows.find(row => row.id === cartonId)
     if (!open || !holds(open, ctx, input.openId)) throw notHolding()
     const physical = cartonByLabel(rows, input.labelText)
-    if (!physical) throw invalid(`Kode kardus ini milik PO lain. Scan kode kardus ${state.row.number}.`)
+    if (!physical) throw invalid((await closedLabelMessage(tx, producerId, input.labelText)) ?? `Kode kardus ini milik PO lain. Scan kode kardus ${state.row.number}.`)
     if (physical.id === open.id) return { openId: input.openId, carton: await packingCartonOf(tx, state, open, rows) }
     const problem = retargetProblem(candidatesOf(state, rows), open.index, physical.index, pcsInCarton(state.row.qty, state.row.perBox ?? 1, open.index))
     if (problem) throw invalid(problem)
@@ -355,7 +377,7 @@ export const closeCarton = async (
       throw invalid(carton.status === 'terkirim' ? 'Kardus ini sudah terkirim.' : `Kardus ini sudah selesai dipacking oleh ${await userName(tx, carton.closedBy)} dan siap kirim.`)
     }
     if (!holds(carton, ctx, openId)) throw notHolding()
-    if (!labelMatches(carton, input.labelText)) throw invalid(CLOSE_LABEL)
+    if (!labelMatches(carton, input.labelText)) throw invalid((await closedLabelMessage(tx, producerId, input.labelText)) ?? CLOSE_LABEL)
     const qty = pcsInCarton(state.row.qty, state.row.perBox ?? 1, carton.index)
     if (input.scanned !== qty) throw invalid(`Isi belum lengkap: ${input.scanned} dari ${qty} pcs.`)
     if (!Number.isInteger(input.weightGrams) || input.weightGrams < 50 || input.weightGrams > 60000) throw invalid('Isi berat kardus.')

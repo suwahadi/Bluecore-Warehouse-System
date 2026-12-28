@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { DELETED_PO, REJECTED_LABEL } from '@/domain/po/closure'
 import { numberKeyOf, poNumberKey } from '@/domain/po/number'
 import type { DerivedOrder } from '@/domain/sources/derive'
 import type { StoredOrder } from '@/domain/sources/types'
@@ -91,4 +92,19 @@ export const reviveDeleted = async (tx: Executor, orders: DerivedOrder[], now: D
       .where(and(eq(productionJobs.producerId, deleted.producerId), eq(productionJobs.number, deleted.number), eq(productionJobs.active, true)))
     if (!active) await tx.update(productionJobs).set({ active: true, updatedAt: now }).where(eq(productionJobs.id, deleted.jobId))
   }
+}
+
+export const closedJobMessage = async (executor: Executor, jobId: string): Promise<string | null> => {
+  const [closure] = await executor.select({ kind: poClosures.kind }).from(poClosures).where(eq(poClosures.jobId, jobId)).orderBy(desc(poClosures.closedAt)).limit(1)
+  if (!closure) return null
+  return closure.kind === 'reject' ? REJECTED_LABEL : DELETED_PO
+}
+
+export const rejectedLabelsOf = async (executor: Executor, order: { producerId: string; number: string }): Promise<string[]> => {
+  const rows = await executor
+    .select({ code: cartons.code, barcode: cartons.barcode })
+    .from(poClosures)
+    .innerJoin(cartons, eq(cartons.jobId, poClosures.jobId))
+    .where(and(eq(poClosures.producerId, order.producerId), eq(poClosures.numberKey, poNumberKey(order.number)), eq(poClosures.kind, 'reject')))
+  return rows.flatMap(row => (row.barcode ? [row.barcode, row.code] : [row.code]))
 }

@@ -1,5 +1,6 @@
 import { pickNextCarton } from '@/domain/packing/next-carton'
 import type { ScanInput } from '@/domain/packing/scan'
+import { REJECTED_LABEL } from '@/domain/po/closure'
 import {
   formatDiffGrams,
   formatGrams,
@@ -115,6 +116,9 @@ const isOwnLabel = (carton: PackingCarton, input: ScanInput): boolean => {
 
 const cartonName = (carton: PackingCarton): string => `${carton.number} · Kardus ${carton.index}/${carton.total}`
 
+const foreignLabelText = (carton: PackingCarton, input: ScanInput): string =>
+  carton.rejectedLabels.includes(labelTextOf(input) ?? '') ? REJECTED_LABEL : `Ini label kardus lain. Selesaikan ${cartonName(carton)} dulu.`
+
 export const closeLabel = (state: StationState, input: ScanInput): CloseAction => {
   if (state.carton && isOwnLabel(state.carton, input)) return { kind: 'close' }
   const text = labelTextOf(input)
@@ -224,7 +228,7 @@ const onScan = (current: StationState, input: ScanInput, typed: boolean): Statio
   if (state.phase === 'close') return onClose(state, input)
   if (input.kind === 'po') return withNotice(state, 'error', 'Kardus sudah terbuka. Scan EAN produk tiap pcs.')
   if (input.kind === 'carton-barcode' || input.kind === 'carton-code') {
-    if (!isOwnLabel(carton, input)) return { ...withNotice(state, 'error', `Ini label kardus lain. Selesaikan ${cartonName(carton)} dulu.`), wrongScans: state.wrongScans + 1 }
+    if (!isOwnLabel(carton, input)) return { ...withNotice(state, 'error', foreignLabelText(carton, input)), wrongScans: state.wrongScans + 1 }
     return withNotice(state, 'info', state.phase === 'scan' ? `Isi belum penuh: ${state.scanned} dari ${carton.qty} pcs.` : weighNotice(state, 'Timbang dan isi berat dulu, lalu scan label ini.'))
   }
   if (state.phase === 'weigh') return withNotice(state, 'info', weighNotice(state, 'Isi sudah penuh. Timbang kardus dan isi beratnya.'))

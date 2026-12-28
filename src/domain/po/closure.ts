@@ -2,6 +2,9 @@ import type { CartonStatusKey } from '../packing/next-carton'
 
 export type ClosureCarton = { index: number; status: CartonStatusKey; shipmentId: string | null; station: string | null }
 
+export const REJECTED_LABEL = 'Stiker ini dari PO yang sudah di-reject. Pakai label baru.'
+export const DELETED_PO = 'PO ini sudah dihapus Superadmin'
+
 const packingBlocker = (cartons: ClosureCarton[], message: string): string | null => {
   const packing = cartons.filter(carton => carton.status === 'packing')
   if (packing.length === 0) return null
