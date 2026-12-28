@@ -6,12 +6,13 @@ import type { Lot } from '../../domain/po/lots'
 import type { JobSnapshot } from '../../domain/po/status'
 import type { ShipmentSheet } from '../../domain/shipping/sheet'
 import type { StoredOrder } from '../../domain/sources/types'
+import { CARTON_BOXES } from '../../domain/sources/boxes'
 import { SOURCE_KINDS } from '../../domain/sources/versions'
 
 const id = (name: string) => char(name, { length: 36 })
 const timestamp = (name: string) => datetime(name, { mode: 'date', fsp: 3 })
 const activeStatus = (name: string) => mysqlEnum(name, ['active', 'inactive']).notNull().default('active')
-const cartonBox = (name: string) => mysqlEnum(name, ['Kardus L', 'Kardus XL'])
+const cartonBox = (name: string) => mysqlEnum(name, CARTON_BOXES)
 
 export const producers = mysqlTable(
   'producers',

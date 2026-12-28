@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { RejectForm, rejectBody, rejectPreview, type RejectSubject } from '@/app/po/po-reject-dialog'
+import { vendorOptions } from '@/app/po/po-form-logic'
 import type { PoFormOptions } from '@/server/services/po-service'
 
 const noop = () => undefined
@@ -12,24 +13,28 @@ const MAXOIL = '8991001000013'
 const PROBIOMAX = '8991002050020'
 const UNKNOWN_BOX = '8991009000019'
 
-const product = (ean13: string, name: string, size: string, perBox: number | null) => ({
+const FISHBOND = '8991018001030'
+const FISHBOND_LOGISTO = '8998018001039'
+
+const product = (ean13: string, name: string, size: string, perBox: number | null, code = 'MO') => ({
   ean13,
-  label: `${name} ${size} · ${ean13}`,
   name,
   size,
-  code: 'MO',
+  code,
   perBox,
-  box: perBox ? 'Kardus L' : null,
-  disabledReason: perBox ? null : 'Isi per kardus belum ada di 03B.',
+  box: perBox ? ('Kardus L' as const) : null,
 })
 
 const options: PoFormOptions = {
-  producers: [{ id: 'produsen-1', code: 'CNTG', name: 'Cantiga' }],
-  products: [product(MAXOIL, 'MaxOil', '1 L', 15), product(PROBIOMAX, 'Probiomax', '500 ml', 12), product(UNKNOWN_BOX, 'Maxicure', '1000 ml', null)],
+  producers: [
+    { id: 'produsen-1', code: 'CNTG', name: 'Cantiga', manufacturerNo: 2 },
+    { id: 'logisto', code: 'LGST', name: 'Logisto', manufacturerNo: 8 },
+  ],
+  products: [product(MAXOIL, 'MaxOil', '1 L', 15), product(PROBIOMAX, 'Probiomax', '500 ml', 12), product(UNKNOWN_BOX, 'Maxicure', '1000 ml', null), product(FISHBOND, 'FishBond', '10 gr', 270, 'FB'), product(FISHBOND_LOGISTO, 'FishBond', '10 gr', 270, 'FB')],
   suggestions: {},
 }
 
-const subject: RejectSubject = { poId: 'po-1', number: 'PO.0047/CNTG/FLEXO/2026', issue: 1, ean13: MAXOIL, product: 'MaxOil', variant: '1 L', qty: 750 }
+const subject: RejectSubject = { poId: 'po-1', producer: { id: 'produsen-1' }, number: 'PO.0047/CNTG/FLEXO/2026', issue: 1, ean13: MAXOIL, product: 'MaxOil', variant: '1 L', qty: 750 }
 
 const renderReject = (overrides: Partial<RejectSubject> = {}): string =>
   renderToStaticMarkup(createElement(RejectForm, { subject: { ...subject, ...overrides }, options, today: '2026-12-28', onClose: noop, onRejected: noop, onSessionLost: noop }))
@@ -62,12 +67,20 @@ test('Reject PO: Batal di kiri, tombol merah penuh di kanan', () => {
 })
 
 test('total kardus dihitung ulang dari 03B', () => {
-  assert.deepEqual(rejectPreview(options, { ean13: PROBIOMAX, qty: 30 }), { perBox: 12, total: 3 })
-  assert.deepEqual(rejectPreview(options, { ean13: MAXOIL, qty: 750 }), { perBox: 15, total: 50 })
-  assert.equal(rejectPreview(options, { ean13: UNKNOWN_BOX, qty: 30 }), null)
-  assert.equal(rejectPreview(options, { ean13: PROBIOMAX, qty: 0 }), null)
-  assert.equal(rejectPreview(options, { ean13: '', qty: 10 }), null)
+  const preview = (choice: { ean13: string; qty: number }) => rejectPreview(vendorOptions(options, 'produsen-1', null), choice)
+  assert.deepEqual(preview({ ean13: PROBIOMAX, qty: 30 }), { perBox: 12, total: 3 })
+  assert.deepEqual(preview({ ean13: MAXOIL, qty: 750 }), { perBox: 15, total: 50 })
+  assert.equal(preview({ ean13: UNKNOWN_BOX, qty: 30 }), null)
+  assert.equal(preview({ ean13: PROBIOMAX, qty: 0 }), null)
+  assert.equal(preview({ ean13: '', qty: 10 }), null)
   assert.match(textOf(renderReject()), /Total kardus\|+50\|/)
+})
+
+test('Reject PO Logisto memakai isi kardus Logisto', () => {
+  const html = renderReject({ producer: { id: 'logisto' }, ean13: FISHBOND_LOGISTO, product: 'FishBond', variant: '10 gr', qty: 234 })
+  assert.match(textOf(html), /Isi per kardus \(Logisto\)\|+117\|/)
+  assert.match(textOf(html), /Total kardus\|+2\|/)
+  assert.match(textOf(renderReject({ ean13: FISHBOND, qty: 540 })), /Isi per kardus \(03B\)\|+270\|/)
 })
 
 test('produk dan qty hanya dikirim bila berubah, dan terbitan yang dilihat ikut dikirim', () => {

@@ -4,6 +4,7 @@ import { POST as createRoute } from '@/app/api/v1/purchase-orders/route'
 import type { PoInput } from '@/domain/po/order-form'
 import type { SourceKind } from '@/domain/sources/versions'
 import { eq } from 'drizzle-orm'
+import { vendorOptions } from '@/app/po/po-form-logic'
 import type { RequestMeta } from '@/server/audit'
 import { db } from '@/server/db/client'
 import { auditEvents, batchLabelPrints, productionJobs, reprintRequests } from '@/server/db/schema'
@@ -88,11 +89,12 @@ test('Ubah PO tercetak: qty dikunci, deadline tetap bisa diubah', async () => {
 })
 
 test('daftar produk formulir: produk tanpa baris 03B tampil nonaktif dengan alasannya', async () => {
-  const { ctx } = await seeded()
+  const { cantiga, ctx } = await seeded()
   await importAndApply(ctx, 'ean', eanWithExtra())
   const options = await purchaseOrderFormOptions(ctx)
-  assert.equal(options.products.find(product => product.size === '250 ml')?.disabledReason, 'Isi per kardus Probiomax 250 ml belum ada di Standar Kardus 03B.')
-  assert.equal(options.products.find(product => product.size === '500 ml')?.disabledReason, null)
+  const offered = vendorOptions(options, cantiga, null)
+  assert.equal(offered.find(product => product.size === '250 ml')?.disabledReason, 'Isi per kardus Probiomax 250 ml belum ada di Standar Kardus 03B.')
+  assert.equal(offered.find(product => product.size === '500 ml')?.disabledReason, null)
   assert.equal(options.suggestions[options.producers[0]?.id ?? ''], 'PO.003/CNTG/FLEXO/2026')
 })
 

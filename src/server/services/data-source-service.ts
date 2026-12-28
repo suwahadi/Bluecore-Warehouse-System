@@ -8,6 +8,7 @@ import { deriveMaster, type ActiveSources, type DerivedOrder, type DeriveProduce
 import { parseEan13 } from '@/domain/sources/ean'
 import { carryCartonWeights, parseKarton03b, RESTORED_WITHOUT_WEIGHT, type KartonContent } from '@/domain/sources/karton'
 import { parseKode } from '@/domain/sources/kode'
+import { logistoCarton, makerNoOf } from '@/domain/sources/logisto'
 import { parseMasterPo, type MasterPoParse, type TabReport } from '@/domain/sources/master-po'
 import { applyMasterPoPlan, conflictOutcome, FIELD_LABEL, mergeAudit, NOTHING_CHOSEN, planMasterPo, type ComparedField, type ConflictOutcome, type MergeView } from '@/domain/sources/po-merge'
 import type { ParseResult, SourceOrder, StoredOrder } from '@/domain/sources/types'
@@ -345,7 +346,7 @@ const inChunks = async <T>(items: T[], size: number, write: (chunk: T[]) => Prom
   for (let start = 0; start < items.length; start += size) await write(items.slice(start, start + size))
 }
 
-const rebuildWorkTables = async (executor: Executor, now: Date): Promise<DerivedOrder[]> => {
+export const rebuildWorkTables = async (executor: Executor, now: Date): Promise<DerivedOrder[]> => {
   const contents = contentsOf(await activeContents(executor))
   const derived = deriveMaster(activeSources(contents), await deriveProducers(executor))
   await executor.delete(products)
@@ -575,7 +576,7 @@ export const productCodeView = async (): Promise<{ items: ProductCodeItem[]; man
   const producerById = new Map(producerRows.map(producer => [producer.id, producer]))
   const items = productRows.map(product => {
     const owners = [...new Set(orderRows.filter(order => order.ean13 === product.ean13).map(order => order.producerId))].flatMap(id => producerById.get(id) ?? [])
-    const reasons = [...(product.code ? [] : ['Kode produk belum ada']), ...(product.code && product.perBox === null ? ['Isi per kardus belum ada di 03B'] : [])]
+    const reasons = [...(product.code ? [] : ['Kode produk belum ada']), ...(product.code && product.perBox === null && !logistoCarton(makerNoOf(product.ean13), product) ? ['Isi per kardus belum ada di 03B'] : [])]
     return {
       ean13: product.ean13,
       code: product.code,

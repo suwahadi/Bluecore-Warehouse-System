@@ -37,6 +37,7 @@ const sample: StickerData = { ...sticker(1), total: 1, number: 'PO.0018/CNTG/FLE
 test('teks KARDUS YANG DIPAKAI memakai ukuran kardus', () => {
   assert.equal(boxDimensionText('L'), 'L = Panjang 36 cm x Lebar 21,5 cm x Tinggi 20 cm')
   assert.equal(boxDimensionText('XL'), 'XL = Panjang 46 cm x Lebar 26 cm x Tinggi 28 cm')
+  assert.equal(boxDimensionText('Logisto'), 'Logisto = Panjang 31,5 cm x Lebar 22 cm x Tinggi 9 cm')
   assert.equal(boxDimensionText(null), null)
 })
 

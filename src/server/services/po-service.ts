@@ -8,8 +8,8 @@ import { cartonTotals, pcsInCarton } from '@/domain/po/cartons'
 import { heldTotal, packingNotes } from '@/domain/packing/notes'
 import type { Lot, PeerLot } from '@/domain/po/lots'
 import { checkOrderInput, checkRejectInput, REASON_TOO_SHORT, reviewRows, suggestNumber, type OrderFormContext, type PoInput, type ProductOption, type RejectInput } from '@/domain/po/order-form'
+import { productOptions, type CatalogProduct } from '@/domain/po/product-options'
 import { internalStatus, isLate, poChanges, shownStatus, type InternalStatus, type JobSnapshot, type ShownStatus } from '@/domain/po/status'
-import { isRawMaterial } from '@/domain/sources/master-po'
 import type { StoredOrder } from '@/domain/sources/types'
 import { orderKey } from '@/domain/sources/versions'
 import { recordAudit, type RequestMeta } from '../audit'
@@ -272,33 +272,15 @@ const requireManager = (ctx: AuthContext): void => {
   if (!ctx.permissions.includes('purchase.manage')) throw new AppError('FORBIDDEN')
 }
 
-const disabledReasonOf = (row: { name: string; size: string; code: string | null; perBox: number | null }): string | null => {
-  if (isRawMaterial(row.name)) return 'Bahan baku tidak masuk alur kardus.'
-  if (row.code === null) return `Kode produk ${row.name} ${row.size} belum ada di daftar Kode Produk.`
-  if (row.perBox === null) return `Isi per kardus ${row.name} ${row.size} belum ada di Standar Kardus 03B.`
-  return null
-}
-
-const productOptions = async (executor: Executor): Promise<ProductOption[]> => {
-  const rows = await executor
+const productCatalog = async (executor: Executor): Promise<CatalogProduct[]> =>
+  executor
     .select({ ean13: products.ean13, code: products.code, name: products.name, size: products.size, perBox: products.perBox, box: products.box })
     .from(products)
     .orderBy(asc(products.name), asc(products.size))
-  return rows.map(row => ({
-    ean13: row.ean13,
-    label: `${row.name} ${row.size} · ${row.ean13}${row.perBox ? ` (isi kardus ${row.perBox} · ${row.box})` : ' (isi kardus belum ada di 03B)'}`,
-    name: row.name,
-    size: row.size,
-    code: row.code,
-    perBox: row.perBox,
-    box: row.box,
-    disabledReason: disabledReasonOf(row),
-  }))
-}
 
 const activeProducers = async (executor: Executor) =>
   executor
-    .select({ id: producers.id, code: producers.code, name: producers.name })
+    .select({ id: producers.id, code: producers.code, name: producers.name, manufacturerNo: producers.manufacturerNo })
     .from(producers)
     .where(eq(producers.status, 'active'))
     .orderBy(asc(producers.name))
@@ -312,7 +294,7 @@ export const purchaseOrderFormOptions = async (ctx: AuthContext, now = new Date(
   const year = Number(jakartaToday(now).slice(0, 4))
   return {
     producers: producerList,
-    products: await productOptions(db()),
+    products: await productCatalog(db()),
     suggestions: Object.fromEntries(producerList.map(producer => [producer.id, suggestNumber(orders, producer, year, deletedNumbers(producer.id))])),
   }
 }
@@ -322,12 +304,12 @@ type FormSetup = { stored: StoredOrder[]; options: ProductOption[]; context: Ord
 const formSetup = async (executor: Executor, producerId: string, editId: string | null, now: Date): Promise<FormSetup> => {
   const states = await loadPoState(executor, now)
   const stored = await activeMasterPoOrders(executor)
-  const options = await productOptions(executor)
   const closures = await closuresByKey(executor)
   const edit = editId ? (states.find(state => state.row.id === editId) ?? null) : null
   if (editId && !edit) throw new AppError('NOT_FOUND')
   const producerList = await activeProducers(executor)
   const producer = producerList.find(item => item.id === (edit ? edit.row.producerId : producerId)) ?? null
+  const options = productOptions(await productCatalog(executor), (edit?.producer ?? producer)?.manufacturerNo ?? null, edit?.row.ean13 ?? null)
   const storedEdit = edit ? stored.find(order => orderKey(order) === orderKey(edit.row)) : undefined
   if (edit && !storedEdit) throw new AppError('NOT_FOUND')
   const editOrder = storedEdit && edit ? { ...storedEdit, ean13: storedEdit.ean13 ?? edit.row.ean13 } : undefined

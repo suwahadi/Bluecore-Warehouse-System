@@ -4,6 +4,7 @@ import { ERROR_STATUS, type ErrorCode } from '@/domain/errors'
 import { RECORDING_STATUSES } from '@/domain/recordings/rules'
 import { ROLES } from '@/domain/roles'
 import { SHOWN_STATUSES } from '@/domain/po/status'
+import { BOX_NAMES } from '@/domain/sources/boxes'
 import { SOURCE_KINDS } from '@/domain/sources/versions'
 
 const timestamp = z.iso.datetime()
@@ -391,7 +392,7 @@ const sticker = z.strictObject({
   product: z.string(),
   variant: z.string(),
   qty: z.int(),
-  box: z.enum(['L', 'XL']).nullable(),
+  box: z.enum(BOX_NAMES).nullable(),
   ean13: z.string(),
   bn: z.string(),
   ed: z.string(),

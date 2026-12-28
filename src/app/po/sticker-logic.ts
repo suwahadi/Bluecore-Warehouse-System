@@ -1,6 +1,7 @@
 import { formatKg, labelWeightOf } from '@/domain/packing/weight'
 import { code128Values, poBarcodeText } from '@/domain/po/barcode'
 import { shortDate } from '@/domain/po/lots'
+import { boxNameOf, type BoxName } from '@/domain/sources/boxes'
 import type { PoDetail } from '@/server/services/po-service'
 import type { StickerData } from '@/server/services/production-service'
 
@@ -27,11 +28,11 @@ export const barcodePath = (bits: string): string => {
   return path
 }
 
-const BOX_DIMENSIONS: Record<'L' | 'XL', string> = { L: '36 × 21,5 × 20 cm', XL: '46 × 26 × 28 cm' }
+const BOX_DIMENSIONS: Record<BoxName, [length: string, width: string, height: string]> = { L: ['36', '21,5', '20'], XL: ['46', '26', '28'], Logisto: ['31,5', '22', '9'] }
 
-export const boxDimensionText = (box: 'L' | 'XL' | null): string | null => {
+export const boxDimensionText = (box: BoxName | null): string | null => {
   if (!box) return null
-  const [length, width, height] = BOX_DIMENSIONS[box].replace(/\s*cm$/, '').split(/\s*×\s*/)
+  const [length, width, height] = BOX_DIMENSIONS[box]
   return `${box} = Panjang ${length} cm x Lebar ${width} cm x Tinggi ${height} cm`
 }
 
@@ -56,7 +57,7 @@ export const previewSticker = (detail: PoDetail, index: number): StickerData | n
     product: detail.product,
     variant: detail.variant,
     qty: carton.qty,
-    box: detail.box === 'Kardus XL' ? 'XL' : detail.box === 'Kardus L' ? 'L' : null,
+    box: boxNameOf(detail.box),
     ean13: detail.ean13 ?? '',
     bn: lot.bn,
     ed: shortDate(lot.ed),

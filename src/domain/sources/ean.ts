@@ -6,10 +6,13 @@ export type SourceProduct = { ean13: string; name: string; size: string; code: s
 const NAME = /^nama produ(k|ct)$/i
 const SIZE = /^size$|^ukuran$/i
 const BARCODE = /^kode barcode$|^barcode$|ean/i
+const ARCHIVED_TAB = /^\s*arsip/i
+const PREFERRED_TABS = [/^\s*barcode\s*$/i, /all barcode/i]
+const UNFINISHED_CODE = /cek/i
 
 const pickSheet = (workbook: Workbook): { sheet: Sheet; header: NonNullable<ReturnType<typeof findHeader>> } | null => {
-  const ordered = [...workbook.sheets.filter(sheet => /all barcode/i.test(sheet.name)), ...workbook.sheets.filter(sheet => !/all barcode/i.test(sheet.name))]
-  for (const sheet of ordered) {
+  const sheets = workbook.sheets.filter(sheet => !ARCHIVED_TAB.test(sheet.name))
+  for (const sheet of [...PREFERRED_TABS.flatMap(pattern => sheets.filter(item => pattern.test(item.name))), ...sheets]) {
     const header = findHeader(sheet, [NAME, SIZE, BARCODE])
     if (header) return { sheet, header }
   }
@@ -39,6 +42,10 @@ export const parseEan13 = (workbook: Workbook): ParseResult<{ products: SourcePr
     }
     if (!name) {
       problems.push(`${line}: nama produk kosong untuk kode ${raw}.`)
+      continue
+    }
+    if (UNFINISHED_CODE.test(raw)) {
+      warnings.push(`${line}: ${[name, text('size')].filter(Boolean).join(' ')} berkode "${raw}", dilewati sampai barcode-nya diisi.`)
       continue
     }
     const overflow = tooLong(line, [

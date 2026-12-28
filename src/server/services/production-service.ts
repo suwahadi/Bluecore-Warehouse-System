@@ -5,6 +5,7 @@ import { pcsInCarton } from '@/domain/po/cartons'
 import type { BatchSize, SheetKind } from '@/domain/po/batch-sheet'
 import { REPRINT_CHUNK, reprintLeft } from '@/domain/po/reprint'
 import { preparationMessage, shortDate, validateLots, type LotInput } from '@/domain/po/lots'
+import { boxNameOf, type BoxName } from '@/domain/sources/boxes'
 import { recordAudit, type RequestMeta } from '../audit'
 import { config } from '../config'
 import { db, type Executor } from '../db/client'
@@ -23,7 +24,7 @@ export type StickerData = {
   product: string
   variant: string
   qty: number
-  box: 'L' | 'XL' | null
+  box: BoxName | null
   ean13: string
   bn: string
   ed: string
@@ -94,8 +95,6 @@ export const saveLots = async (ctx: AuthContext, poId: string, input: LotInput[]
   return purchaseOrderDetail(ctx, poId, now)
 }
 
-const boxLetter = (box: string | null): 'L' | 'XL' | null => (box === 'Kardus XL' ? 'XL' : box === 'Kardus L' ? 'L' : null)
-
 export const labelWeight = (state: PoState, index: number): number | null => labelWeightOf(pcsInCarton(state.row.qty, state.row.perBox ?? 1, index), state.row.perBox, state.row.cartonWeightGrams)
 
 const stickerOf = (state: PoState, index: number, code: string, barcode: string | null): StickerData => {
@@ -108,7 +107,7 @@ const stickerOf = (state: PoState, index: number, code: string, barcode: string 
     product: state.row.product,
     variant: state.row.variant,
     qty: pcsInCarton(state.row.qty, state.row.perBox ?? 1, index),
-    box: boxLetter(state.row.box),
+    box: boxNameOf(state.row.box),
     ean13: state.row.ean13 ?? '',
     bn: lot?.bn ?? '',
     ed: lot ? shortDate(lot.ed) : '',

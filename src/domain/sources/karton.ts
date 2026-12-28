@@ -1,7 +1,6 @@
-import { cellInteger, cellText, cellWeight, normalizeName, tooLong } from './cells'
+import type { CartonBox } from './boxes'
+import { cellInteger, cellText, cellWeight, normalizeName, normalizeSize, tooLong } from './cells'
 import { findHeader, type ParseResult, type Workbook } from './types'
-
-export type CartonBox = 'Kardus L' | 'Kardus XL'
 
 export type CartonRow = {
   package: string
@@ -21,6 +20,10 @@ export type KartonContent = { rows: CartonRow[]; weightColumn?: boolean }
 export const WEIGHT_COLUMN_MISSING = 'Kolom Gross (kg) tidak ditemukan di berkas; nilai lama dipakai.'
 
 export const RESTORED_WITHOUT_WEIGHT = 'Versi ini belum punya kolom Gross (kg); berat dari versi aktif dipakai.'
+
+const PACKED_SIZES: Record<string, string> = { 'FB 10gr': '25ml' }
+
+export const packedSize = (code: string, size: string): string => PACKED_SIZES[`${code} ${normalizeSize(size)}`] ?? normalizeSize(size)
 
 const WEIGHT_COLUMNS = [/^berat kardus/i, /^gross\b/i]
 

@@ -6,11 +6,12 @@ import { FilePlus2, Pencil, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cartonTotals } from '@/domain/po/cartons'
 import type { PoInput } from '@/domain/po/order-form'
+import { perBoxTitle } from '@/domain/po/product-options'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
 import type { PoDetail, PoFormOptions, PoListItem } from '@/server/services/po-service'
 import { ConfirmForm, SaveProblems } from '../data/import-review'
-import { digitsOnly, jakartaToday } from './po-form-logic'
+import { digitsOnly, jakartaToday, vendorOptions, withProducer } from './po-form-logic'
 
 type PoFormDialogProps = { options: PoFormOptions; edit: PoDetail | null; onClose: () => void; onSaved: (item: PoListItem) => void }
 
@@ -39,7 +40,8 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
   const [error, setError] = useState('')
   const printed = edit?.lockState === 'printed'
   const prepared = edit?.lockState === 'prepared'
-  const product = options.products.find(item => item.ean13 === input.ean13)
+  const products = vendorOptions(options, input.producerId, edit?.ean13 ?? null)
+  const product = products.find(item => item.ean13 === input.ean13)
   const totals = product?.perBox && input.qty > 0 ? cartonTotals(input.qty, product.perBox) : null
   const update = (change: Partial<PoInput>) => setInput(current => ({ ...current, ...change }))
 
@@ -110,7 +112,7 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
                   required
                   disabled={edit !== null}
                   value={input.producerId}
-                  onChange={event => update({ producerId: event.target.value, number: options.suggestions[event.target.value] ?? '' })}
+                  onChange={event => setInput(current => withProducer(current, event.target.value, options.suggestions))}
                 >
                   <option value="">Pilih produsen</option>
                   {options.producers.map(item => (
@@ -146,9 +148,9 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
               </label>
               <label className="po-create-wide">
                 Produk
-                <select required disabled={printed} value={input.ean13} onChange={event => update({ ean13: event.target.value })}>
-                  <option value="">Pilih produk</option>
-                  {options.products.map(item => (
+                <select required disabled={printed || input.producerId === ''} value={input.ean13} onChange={event => update({ ean13: event.target.value })}>
+                  <option value="">{input.producerId === '' ? 'Pilih produsen dulu' : 'Pilih produk'}</option>
+                  {products.map(item => (
                     <option key={item.ean13} value={item.ean13} disabled={item.disabledReason !== null}>
                       {item.label}
                     </option>
@@ -177,7 +179,7 @@ export function PoFormDialog({ options, edit, onClose, onSaved }: PoFormDialogPr
                   <dd>{product?.ean13 ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt>Isi per kardus (03B)</dt>
+                  <dt>{perBoxTitle(product?.box ?? null)}</dt>
                   <dd>{product?.perBox ? `${product.perBox} · ${product.box}` : '—'}</dd>
                 </div>
                 <div>

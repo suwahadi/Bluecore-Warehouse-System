@@ -1,5 +1,5 @@
+import type { CartonBox } from '@/domain/sources/boxes'
 import { normalizeName, normalizeSize } from '@/domain/sources/cells'
-import type { CartonBox } from '@/domain/sources/karton'
 
 export type SopCartonRow = { package: string; size: string; box: CartonBox; perBox: number; layout: string; layer: string; partition: string }
 

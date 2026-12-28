@@ -1,7 +1,9 @@
+import { boxNameIn, boxNameOf, type CartonBox } from './boxes'
 import { ean13From, normalizeName, normalizeSize } from './cells'
 import type { SourceProduct } from './ean'
-import type { CartonBox, CartonRow } from './karton'
+import { packedSize, type CartonRow } from './karton'
 import type { Manufacturer, ProductCode } from './kode'
+import { logistoCarton, vendorProducts } from './logisto'
 import type { ProducerRef, StoredOrder } from './types'
 
 export type ActiveSources = { orders: StoredOrder[]; products: SourceProduct[]; codes: ProductCode[]; manufacturers: Manufacturer[]; cartons: CartonRow[] }
@@ -29,17 +31,21 @@ const codeIndex = (codes: ProductCode[]): Map<string, string | null> => {
 
 type ProductIndex = { byEan: ReadonlyMap<string, DerivedProduct>; bySize: ReadonlyMap<string, DerivedProduct[]> }
 
-const indexProducts = (products: DerivedProduct[]): ProductIndex => {
+const indexByEan = (products: DerivedProduct[]): ProductIndex['byEan'] => {
   const byEan = new Map<string, DerivedProduct>()
+  for (const product of products) if (product.ean13 && !byEan.has(product.ean13)) byEan.set(product.ean13, product)
+  return byEan
+}
+
+const indexBySize = (products: DerivedProduct[]): ProductIndex['bySize'] => {
   const bySize = new Map<string, DerivedProduct[]>()
   for (const product of products) {
-    if (product.ean13 && !byEan.has(product.ean13)) byEan.set(product.ean13, product)
     const size = normalizeSize(product.size)
     const group = bySize.get(size)
     if (group) group.push(product)
     else bySize.set(size, [product])
   }
-  return { byEan, bySize }
+  return bySize
 }
 
 const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | null => {
@@ -52,7 +58,7 @@ const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | 
   const sameSize = index.bySize.get(size) ?? []
   const sku = order.sku.trim().toUpperCase()
   if (sku) {
-    const firstToken = sku.split(/\s+/)[0]
+    const firstToken = sku.split(/[\s_./-]/)[0]
     const bySku = sameSize.filter(product => product.code !== null && (product.code === sku || product.code === firstToken))
     if (bySku.length === 1) return bySku[0] ?? null
   }
@@ -83,7 +89,7 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
       warnings.add(`${product.name} ${product.size}: kode produk belum ditemukan di daftar Kode Produk`)
       return { ...product, code, carton: null }
     }
-    const matches = cartons.filter(carton => carton.codes.includes(code) && normalizeSize(carton.size) === normalizeSize(product.size))
+    const matches = cartons.filter(carton => carton.codes.includes(code) && normalizeSize(carton.size) === packedSize(code, product.size))
     if (matches.length > 1) warnings.add(`${code} ${product.size} cocok dengan dua baris 03B: ${matches.slice(0, 2).map(row => `${row.package} isi ${row.perBox} per ${row.box}`).join(' dan ')}.`)
     const match = matches.length === 1 ? matches[0] : undefined
     return { ...product, code, carton: match ? { package: match.package, perBox: match.perBox, box: match.box, weightGrams: match.weightGrams ?? null } : null }
@@ -91,23 +97,26 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
 
   const producerById = new Map(producers.map(producer => [producer.id, producer]))
   const boxMismatches: string[] = []
-  const productIndex = indexProducts(products)
+  const byEan = indexByEan(products)
+  const indexes = new Map(producers.map(producer => [producer.id, { byEan, bySize: indexBySize(vendorProducts(products, producer.manufacturerNo)) }]))
+  const otherVendors: ProductIndex = { byEan, bySize: indexBySize(vendorProducts(products, null)) }
   const orders: DerivedOrder[] = sources.orders.map(order => {
-    const product = findProduct(order, productIndex)
+    const product = findProduct(order, indexes.get(order.producerId) ?? otherVendors)
+    const producer = producerById.get(order.producerId)
+    const ownCarton = product ? logistoCarton(producer?.manufacturerNo ?? null, product) : null
+    const carton = ownCarton ? { ...ownCarton, weightGrams: null } : product?.code ? product.carton : null
     const issues: string[] = []
     if (!product || product.code === null) issues.push('Produk belum cocok dengan master')
-    else if (!product.carton) issues.push('Isi per kardus belum ada di 03B')
+    else if (!carton) issues.push('Isi per kardus belum ada di 03B')
     if (!order.issued) issues.push('Tanggal terbit kosong')
     if (order.issued && order.deadline && order.deadline < order.issued) issues.push('Deadline lebih awal dari tanggal terbit')
     if (!/^PO\.?\s*(\d+)/i.test(order.number)) issues.push('Nomor PO tidak bisa dibaca')
-    const carton = product?.code ? product.carton : null
     if (carton && Math.ceil(order.qty / carton.perBox) > 999) issues.push('Lebih dari 999 kardus')
-    const producer = producerById.get(order.producerId)
     if (producer && !/^[A-Z]{4}$/.test(producer.code)) issues.push('Kode produsen harus 4 huruf')
-    if (carton && order.fileBox.perBox !== null && order.fileBox.perBox !== carton.perBox) boxMismatches.push(`${order.number}: Master PO menulis ${order.fileBox.perBox} per kardus, 03B ${carton.perBox}`)
-    const fileLetter = /^\s*(XL|L)\b/i.exec(order.fileBox.box)?.[1]?.toUpperCase()
-    const cartonLetter = carton?.box === 'Kardus XL' ? 'XL' : 'L'
-    if (carton && fileLetter && fileLetter !== cartonLetter) boxMismatches.push(`${order.number}: Master PO menulis kardus ${fileLetter}, 03B kardus ${cartonLetter}`)
+    const standard = ownCarton ? 'standar Logisto' : '03B'
+    if (carton && order.fileBox.perBox !== null && order.fileBox.perBox !== carton.perBox) boxMismatches.push(`${order.number}: Master PO menulis ${order.fileBox.perBox} per kardus, ${standard} ${carton.perBox}`)
+    const [fileBox, cartonBox] = [boxNameIn(order.fileBox.box), boxNameOf(carton?.box ?? null)]
+    if (fileBox && cartonBox && fileBox !== cartonBox) boxMismatches.push(`${order.number}: Master PO menulis kardus ${fileBox}, ${standard} kardus ${cartonBox}`)
     return { ...order, ean13: product?.ean13 ?? null, code: product?.code ?? null, perBox: carton?.perBox ?? null, box: carton?.box ?? null, cartonWeightGrams: carton?.weightGrams ?? null, issues }
   })
 

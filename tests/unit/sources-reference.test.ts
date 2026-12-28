@@ -24,6 +24,30 @@ test('EAN-13 susunan asli: tanpa Kode PPP, barcode bertanda hubung, hanya tab AL
   ])
 })
 
+test('EAN-13: tab BARCODE dipakai lebih dulu dan tab Arsip diabaikan', () => {
+  const archived: FixtureCell[][] = [EAN_HEADER, eanRow(1, 'Versi Lama', '10 ml', '899-1-001-0100-1')]
+  const current: FixtureCell[][] = [EAN_HEADER, eanRow(1, 'FishBond', '10 gr', '899-8-018-0010-3')]
+  const books: Array<Record<string, FixtureCell[][]>> = [
+    { 'Arsip - ALL BARCODE': archived, Ringkasan: archived, BARCODE: current },
+    { 'ALL BARCODE': archived, ' Barcode ': current },
+    { ' arsip 2025': archived, 'ALL BARCODE': current },
+    { 'ARSIP BARCODE': archived, Produk: current },
+  ]
+  for (const book of books) {
+    const result = parseEan13(readWorkbook('Master EAN-13.xlsx', buildXlsx(book)))
+    assert.deepEqual([result.problems, result.content.products.map(product => product.ean13)], [[], ['8998018001039']], Object.keys(book).join(', '))
+  }
+  assert.match(parseEan13(readWorkbook('ean.xlsx', buildXlsx({ 'Arsip - ALL BARCODE': archived }))).problems[0] ?? '', /Tabel EAN-13 tidak ditemukan/)
+})
+
+test('EAN-13: kode Cek dilewati dengan peringatan, kode lain yang tidak sah tetap ditolak', () => {
+  const book = buildXlsx({ BARCODE: [EAN_HEADER, eanRow(1, 'Magalarva', '', 'Cek'), eanRow(2, 'Magalarva', '1 kg', '899-6-036-cek ukuran'), eanRow(3, 'AminoGrow', '500 ml', '899-1-004-0500-11'), eanRow(4, 'Rusak', '1 ml', '899-1-004')] })
+  const result = parseEan13(readWorkbook('ean.xlsx', book))
+  assert.deepEqual(result.content.products.map(product => product.name), ['AminoGrow'])
+  assert.deepEqual(result.warnings, ['BARCODE baris 2: Magalarva berkode "Cek", dilewati sampai barcode-nya diisi.', 'BARCODE baris 3: Magalarva 1 kg berkode "899-6-036-cek ukuran", dilewati sampai barcode-nya diisi.'])
+  assert.deepEqual(result.problems, ['BARCODE baris 5: kode 899-1-004 bukan EAN-13 yang sah.'])
+})
+
 test('baris baru dan spasi ganda di nama produk dirapikan', () => {
   const book = buildXlsx({ 'ALL BARCODE': [EAN_HEADER, eanRow(1, 'SuperStrike\nIndukan  Salmon', '30 gr', '899-3-031-0030-5')] })
   assert.equal(parseEan13(readWorkbook('ean.xlsx', book)).content.products[0]?.name, 'SuperStrike Indukan Salmon')
@@ -127,6 +151,11 @@ test('03B: baris berisi angka tetapi tanpa kardus L atau XL menjadi masalah', ()
     ],
   })
   assert.ok(parseKarton03b(readWorkbook('03B.xlsx', book)).problems.includes('03B_Standar_Karton baris 10: Pouch Ziplock 50 gr harus memakai Kardus L atau XL dengan isi bilangan bulat.'))
+})
+
+test('03B: Kardus Logisto bukan bagian 03B, tetap ditolak', () => {
+  const book = buildXlsx({ '03B': [['Jenis kemasan', 'Ukuran', 'Isi per karton', 'Kardus'], ['Botol Fliptop', '25 ml', 117, 'Kardus Logisto']] })
+  assert.deepEqual(parseKarton03b(readWorkbook('03b.xlsx', book)).problems[0], '03B baris 2: Botol Fliptop 25 ml harus memakai Kardus L atau XL dengan isi bilangan bulat.')
 })
 
 test('03B tidak ditemukan', () => {

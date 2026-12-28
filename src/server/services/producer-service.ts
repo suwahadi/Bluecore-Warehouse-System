@@ -8,6 +8,7 @@ import { requireStepUp } from '../guards'
 import { cartons, producers, productionJobs, purchaseOrders, sessions, users } from '../db/schema'
 import { newId } from '../security'
 import type { AuthContext } from '../sessions'
+import { lockActive, rebuildWorkTables } from './data-source-service'
 
 export type ProducerView = {
   id: string
@@ -114,6 +115,7 @@ export const updateProducer = async (
 ): Promise<ProducerView> => {
   await db()
     .transaction(async tx => {
+      if (input.manufacturerNo !== undefined) await lockActive(tx, 'po', now)
       const [target] = await tx.select().from(producers).where(eq(producers.id, id)).for('update')
       if (!target) throw new AppError('NOT_FOUND')
       if (target.version !== input.version) throw new AppError('VERSION_CONFLICT')
@@ -141,6 +143,7 @@ export const updateProducer = async (
         }
       }
       await tx.update(producers).set({ ...changes, version: target.version + 1, updatedAt: now }).where(eq(producers.id, id))
+      if (changes.manufacturerNo !== undefined) await rebuildWorkTables(tx, now)
       const [revoked] =
         changes.status === 'inactive'
           ? await tx

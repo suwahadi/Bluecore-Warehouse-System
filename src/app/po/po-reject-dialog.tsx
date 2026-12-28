@@ -6,13 +6,14 @@ import { RotateCcw, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cartonTotals } from '@/domain/po/cartons'
 import { issueName } from '@/domain/po/number'
-import type { RejectInput } from '@/domain/po/order-form'
+import type { ProductOption, RejectInput } from '@/domain/po/order-form'
+import { perBoxTitle } from '@/domain/po/product-options'
 import { apiSend } from '@/lib/api-client'
 import { confirmAndSave } from '@/lib/confirm-save'
 import type { PoFormOptions, PoListItem } from '@/server/services/po-service'
-import { digitsOnly, jakartaToday } from './po-form-logic'
+import { digitsOnly, jakartaToday, vendorOptions } from './po-form-logic'
 
-export type RejectSubject = { poId: string; number: string; issue: number; ean13: string | null; product: string; variant: string; qty: number }
+export type RejectSubject = { poId: string; producer: { id: string }; number: string; issue: number; ean13: string | null; product: string; variant: string; qty: number }
 
 type RejectChoice = { ean13: string; qty: number }
 
@@ -20,8 +21,8 @@ type RejectFields = RejectChoice & { reason: string; issued: string; deadline: s
 
 type RejectFormProps = { subject: RejectSubject; options: PoFormOptions; today: string; onClose: () => void; onRejected: (item: PoListItem) => void; onSessionLost: () => void }
 
-export const rejectPreview = (options: Pick<PoFormOptions, 'products'>, choice: RejectChoice): { perBox: number; total: number } | null => {
-  const perBox = options.products.find(product => product.ean13 === choice.ean13)?.perBox
+export const rejectPreview = (products: ProductOption[], choice: RejectChoice): { perBox: number; total: number } | null => {
+  const perBox = products.find(product => product.ean13 === choice.ean13)?.perBox
   return perBox && choice.qty > 0 ? { perBox, total: cartonTotals(choice.qty, perBox).total } : null
 }
 
@@ -39,7 +40,8 @@ export function RejectForm({ subject, options, today, onClose, onRejected, onSes
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const preview = rejectPreview(options, fields)
+  const products = vendorOptions(options, subject.producer.id, subject.ean13)
+  const preview = rejectPreview(products, fields)
   const ready = fields.reason.trim().length >= 3 && fields.issued !== '' && fields.deadline !== '' && password !== ''
   const update = (change: Partial<RejectFields>) => setFields(current => ({ ...current, ...change }))
 
@@ -78,7 +80,7 @@ export function RejectForm({ subject, options, today, onClose, onRejected, onSes
         {open.product ? (
           <select id="reject-produk" autoFocus value={fields.ean13} onChange={event => update({ ean13: event.target.value })}>
             <option value="">Pilih produk</option>
-            {options.products.map(product => (
+            {products.map(product => (
               <option key={product.ean13} value={product.ean13} disabled={product.disabledReason !== null}>
                 {product.label}
               </option>
@@ -108,7 +110,7 @@ export function RejectForm({ subject, options, today, onClose, onRejected, onSes
       </div>
       <dl className="obk-facts po-create-wide">
         <div>
-          <dt>Isi per kardus (03B)</dt>
+          <dt>{perBoxTitle(products.find(product => product.ean13 === fields.ean13)?.box ?? null)}</dt>
           <dd>{preview ? preview.perBox : '—'}</dd>
         </div>
         <div>

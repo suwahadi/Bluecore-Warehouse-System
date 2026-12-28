@@ -6,6 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ProductPhoto } from '@/app/packing/product-photo'
 import { PRODUCT_PHOTO_EANS, PRODUCT_PHOTO_PLACEHOLDER, productPhoto } from '@/domain/products/photos'
+import { KIHK_PRODUCTS, LOGISTO_PRODUCTS } from '../support/logisto'
 
 const PUBLIC_PRODUK = path.join(process.cwd(), 'public', 'produk')
 
@@ -23,8 +24,8 @@ test('produk tanpa foto atau tanpa EAN memakai gambar FOTO BELUM ADA', () => {
   assert.equal(productPhoto(''), PRODUCT_PHOTO_PLACEHOLDER)
 })
 
-test('54 EAN berfoto dan setiap EAN berbentuk 13 digit', () => {
-  assert.equal(PRODUCT_PHOTO_EANS.size, 54)
+test('64 EAN berfoto dan setiap EAN berbentuk 13 digit', () => {
+  assert.equal(PRODUCT_PHOTO_EANS.size, 64)
   for (const ean of PRODUCT_PHOTO_EANS) assert.match(ean, /^\d{13}$/)
 })
 
@@ -33,6 +34,12 @@ test('setiap EAN berfoto punya file WebP, dan setiap file WebP terdaftar', () =>
   const files = readdirSync(PUBLIC_PRODUK).filter(file => file.endsWith('.webp'))
   assert.deepEqual(files.filter(file => !PRODUCT_PHOTO_EANS.has(file.replace(/\.webp$/, ''))), [])
   assert.equal(files.length, PRODUCT_PHOTO_EANS.size)
+})
+
+test('Kohiro Ikan Hias Kecil, Fishbond, GreenMed, dan Aquaseptic Logisto berfoto; Essen Logisto tanpa foto', () => {
+  const photographed = [...KIHK_PRODUCTS, ...LOGISTO_PRODUCTS].filter(product => PRODUCT_PHOTO_EANS.has(product.ean13))
+  assert.deepEqual([...new Set(photographed.map(product => product.code))], ['KIHK', 'FB', 'GM', 'AQS'])
+  assert.equal(photographed.length, 10)
 })
 
 test('gambar pengganti bertuliskan FOTO BELUM ADA', () => {

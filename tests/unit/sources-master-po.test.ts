@@ -126,6 +126,8 @@ test('produsen dari nama tab: kata minimal 3 huruf, tepat satu produsen', () => 
   assert.equal(producerForTab('PO Tiga Berkah', producers)?.id, 'tbbs')
   assert.equal(producerForTab('PO SJB', producers)?.id, 'sjb')
   assert.equal(producerForTab('PO Lain', producers), null)
+  const withLogisto: ProducerRef[] = [...producers, { id: 'logisto', code: 'LGST', name: 'Logisto' }]
+  for (const tab of ['PO Logisto', 'PO. LOGISTO 2027', 'Logisto', 'PO LGST']) assert.equal(producerForTab(tab, withLogisto)?.id, 'logisto', tab)
 })
 
 test('produsen dari nama tab: satu kata yang kebetulan sama di tengah nama produsen lain tidak cukup', () => {
