@@ -66,20 +66,33 @@ test('barcode yang tertulis di PO dipakai apa adanya, isi kardus tetap menurut v
 })
 
 test('Logisto memakai barcode lama bila belum punya barcode sendiri untuk ukuran itu', () => {
-  assert.deepEqual(derivedOne(order('logisto', 'Melon Cream', '25 ml')).slice(0, 4), ['8992039002556', 'MC', 117, 'Kardus Logisto'])
+  assert.deepEqual(derivedOne(order('logisto', 'Popcorn Caramel', '25 ml')).slice(0, 4), ['8992043002559', 'EEPC', 117, 'Kardus Logisto'])
+})
+
+test('Essen 25 ml yang sudah punya barcode Logisto: nama panjang, nama di daftar Kode Produk, dan SKU menuju barcode Logisto', () => {
+  const melon = ['8998039002558', 'EEMC', 117, 'Kardus Logisto', []]
+  assert.deepEqual(derivedOne(order('logisto', 'Essen Melon Cream', '25 ml')), melon)
+  assert.deepEqual(derivedOne(order('logisto', 'Melon Cream', '25 ml')), melon)
+  assert.deepEqual(derivedOne(order('logisto', 'Essen Melon Cream', '25 ml', { sku: 'EEMC.25ML' })), melon)
+  assert.deepEqual(derivedOne(order('logisto', 'Tokyo Banana', '25 ml')), ['8998042002552', 'EETB', 117, 'Kardus Logisto', []])
+  assert.deepEqual(derivedOne(order('logisto', 'Mangga Affrica', '25 ml')), ['8998040002554', 'EEMA', 117, 'Kardus Logisto', []])
+  assert.deepEqual(derivedOne(order('cantiga', 'Melon Cream', '25 ml')).slice(0, 2), ['8992039002556', 'EEMC'])
+  assert.deepEqual(derivedOne(order('cantiga', 'Tokyo Banana', '25 ml')), [null, null, null, null, ['Produk belum cocok dengan master']])
 })
 
 test('vendor lain tidak pernah mendapat barcode Logisto walau hanya itu yang ada', () => {
   assert.deepEqual(derivedOne(order('cantiga', 'Essen Lavender', '15 ml')), [null, null, null, null, ['Produk belum cocok dengan master']])
-  assert.deepEqual(derivedOne(order('logisto', 'Essen Lavender', '15 ml')), ['8998052001552', 'LV', 135, 'Kardus Logisto', []])
+  assert.deepEqual(derivedOne(order('logisto', 'Essen Lavender', '15 ml')), ['8998052001552', 'EELV', 135, 'Kardus Logisto', []])
 })
 
-test('30 produk Logisto punya isi per kardus: Essen 15 ml 135 dan 30 ml 70', () => {
+test('39 produk Logisto punya isi per kardus: Essen 15 ml 135, 25 ml 117, dan 30 ml 70', () => {
   const orders = LOGISTO_PRODUCTS.map((product, index) => order('logisto', product.name, product.size, { number: `PO.${index + 1}/LGST/FLEXO/2027` }))
   const derived = deriveMaster(sources(orders), producers).orders
+  assert.equal(LOGISTO_PRODUCTS.length, 39)
   assert.deepEqual(derived.map(item => item.ean13), LOGISTO_PRODUCTS.map(product => product.ean13))
   assert.deepEqual(derived.flatMap(item => item.issues), [])
   assert.deepEqual([...new Set(derived.filter(item => item.variant === '15 ml').map(item => item.perBox))], [135])
+  assert.deepEqual([...new Set(derived.filter(item => item.variant === '25 ml').map(item => item.perBox))], [117])
   assert.deepEqual([...new Set(derived.filter(item => item.variant === '30 ml').map(item => item.perBox))], [70])
 })
 
@@ -108,13 +121,13 @@ test('perbedaan dengan Master PO menyebut standar Logisto, bukan 03B', () => {
   assert.deepEqual(written(117, 'Kardus Logisto'), [])
 })
 
-test('daftar isi kardus Logisto sesuai dev notes', () => {
+test('daftar isi kardus Logisto memakai kode dari Master EAN-13', () => {
   assert.deepEqual(
     LOGISTO_CARTONS.map(carton => [carton.package, carton.size, carton.perBox, carton.box, carton.layout, carton.codes.join(' ')]),
     [
-      ['Botol Fliptop', '25 ml', 117, 'Kardus Logisto', '9 baris × 13 botol, 1 tingkat', 'FB GM AQS MC MA TB PC SC IC BL LV ADB ATCP DMH'],
-      ['Botol Tetes', '15 ml', 135, 'Kardus Logisto', '10 baris zigzag (14 dan 13), 1 tingkat', 'MC MA TB PC SC IC BL LV ADB ATCP DMH JM SSS SSKC SSJA SSB SSM'],
-      ['Botol Tetes', '30 ml', 70, 'Kardus Logisto', '7 baris × 10 botol, 1 tingkat', 'MC MA TB PC SC IC BL LV ADB ATCP DMH JM SSS SSKC SSJA'],
+      ['Botol Fliptop', '25 ml', 117, 'Kardus Logisto', '9 baris × 13 botol, 1 tingkat', 'FB GM AQS EEMC EEMA EETB EEPC EESC EEIC EEBL EELV EEADB EEATCP EEDMH'],
+      ['Botol Tetes', '15 ml', 135, 'Kardus Logisto', '10 baris zigzag (14 dan 13), 1 tingkat', 'EEMC EEMA EETB EEPC EESC EEIC EEBL EELV EEADB EEATCP EEDMH EEJM EEJA EEKC EEIS SSS SSKC SSJA SSB SSM'],
+      ['Botol Tetes', '30 ml', 70, 'Kardus Logisto', '7 baris × 10 botol, 1 tingkat', 'EEMC EEMA EETB EEPC EESC EEIC EEBL EELV EEADB EEATCP EEDMH EEJM EEJA EEKC EEIS SSS SSKC SSJA'],
     ],
   )
   assert.equal(logistoCarton(8, { code: 'FB', size: '10 g' })?.perBox, 117)
@@ -127,7 +140,7 @@ test('daftar produk per vendor: tidak ada produk ganda', () => {
   const catalog = [...EARLIER_PRODUCTS, ...KIHK_PRODUCTS, ...LOGISTO_PRODUCTS]
   const logisto = vendorProducts(catalog, 8)
   assert.deepEqual(logisto.filter(product => product.ean13.startsWith('8998')), LOGISTO_PRODUCTS)
-  assert.deepEqual(logisto.filter(product => !product.ean13.startsWith('8998')).map(product => product.ean13), ['8992039002556', '8991003010023', ...KIHK_PRODUCTS.map(product => product.ean13)])
+  assert.deepEqual(logisto.filter(product => !product.ean13.startsWith('8998')).map(product => product.ean13), ['8992043002559', '8991003010023', ...KIHK_PRODUCTS.map(product => product.ean13)])
   for (const manufacturerNo of [1, 2, null]) assert.deepEqual(vendorProducts(catalog, manufacturerNo), [...EARLIER_PRODUCTS, ...KIHK_PRODUCTS])
 })
 
@@ -138,7 +151,7 @@ test('barcode tertulis yang tidak ada di master tidak berpindah ke barcode vendo
     return [found?.ean13, found?.code, found?.perBox, found?.box, found?.issues]
   }
   assert.deepEqual(withoutLogisto(order('logisto', 'FishBond', '10 gr', { ean13: '8998018001039' })), missing)
-  assert.deepEqual(derivedOne(order('logisto', 'Melon Cream', '25 ml', { sku: '8998039002558' })), missing)
+  assert.deepEqual(derivedOne(order('logisto', 'Popcorn Caramel', '25 ml', { sku: '8998043002551' })), missing)
   const oldBarcode = deriveMaster({ ...sources([order('logisto', 'FishBond', '10 gr', { ean13: '8991018001030' })]), products: LOGISTO_PRODUCTS }, producers).orders[0]
   assert.deepEqual([oldBarcode?.ean13, oldBarcode?.issues], [null, ['Produk belum cocok dengan master']])
 })

@@ -2,7 +2,7 @@
 
 import { useState, type Ref } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
-import { BATCH_SHEETS, BATCH_SIZES, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
+import { BATCH_SHEETS, BATCH_SIZES, batchFontSize, batchSheetPlan, defaultBatchSize, layoutOf, perSheet, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 import { shortDate } from '@/domain/po/lots'
 import { openBatchRequest, reprintStatusText } from '@/domain/po/reprint'
 import { apiSend, errorMessageOf } from '@/lib/api-client'
@@ -281,7 +281,7 @@ export function BatchSample({ detail }: { detail: PoDetail }) {
         const zoom = option === 'besar' ? 2 : 3
         const sticker = (scale: number) => (
           <div className="batch-sample-sticker" style={{ width: `${sheet.w * scale}mm`, height: `${sheet.h * scale}mm` }}>
-            <span className="tj-text" style={{ fontSize: `${sheet.pt * scale}pt` }}>
+            <span className="tj-text" style={{ fontSize: `${batchFontSize(sheet, bn) * scale}pt` }}>
               <span>BN:{bn}</span>
               <span>ED:{ed}</span>
             </span>

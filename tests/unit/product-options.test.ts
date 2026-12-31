@@ -14,13 +14,14 @@ const catalog: CatalogProduct[] = [...EARLIER_PRODUCTS, ...KIHK_PRODUCTS, ...LOG
 
 const named = (manufacturerNo: number | null, name: string, size: string, keep: string | null = null) => productOptions(catalog, manufacturerNo, keep).filter(option => option.name === name && option.size === size)
 
-test('Buat PO Logisto: 30 produk Logisto muncul, masing-masing sekali, dengan isi kardus Logisto', () => {
+test('Buat PO Logisto: 39 produk Logisto muncul, masing-masing sekali, dengan isi kardus Logisto', () => {
   const options = productOptions(catalog, 8, null)
-  assert.equal(options.filter(option => option.ean13.startsWith('8998')).length, 30)
+  assert.equal(options.filter(option => option.ean13.startsWith('8998')).length, 39)
   for (const product of LOGISTO_PRODUCTS) {
     const found = named(8, product.name, product.size)
     assert.deepEqual(found.map(option => [option.ean13, option.disabledReason]), [[product.ean13, null]], `${product.name} ${product.size}`)
   }
+  assert.deepEqual(options.filter(option => option.code === 'EEMC' && option.size === '25 ml').map(option => [option.ean13, option.perBox]), [['8998039002558', 117]])
   assert.equal(named(8, 'FishBond', '10 gr')[0]?.label, 'FishBond 10 gr · 8998018001039 (isi kardus 117 · Kardus Logisto)')
   assert.equal(named(8, 'GreenMed', '100 ml')[0]?.label, 'GreenMed 100 ml · 8998054010033 (isi kardus 168 · Kardus XL)')
 })

@@ -48,7 +48,7 @@ const indexBySize = (products: DerivedProduct[]): ProductIndex['bySize'] => {
   return bySize
 }
 
-const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | null => {
+const findProduct = (order: StoredOrder, index: ProductIndex, codeFor: (name: string) => string | null): DerivedProduct | null => {
   const chosen = order.ean13 ? index.byEan.get(order.ean13) : undefined
   if (chosen) return chosen
   const ean = ean13From(order.sku)
@@ -66,7 +66,9 @@ const findProduct = (order: StoredOrder, index: ProductIndex): DerivedProduct | 
   const name = normalizeName(order.product)
   const target = NAME_ALIASES[`${name}|${size}`] ?? name
   const byName = sameSize.filter(product => normalizeName(product.name) === target)
-  return byName.length === 1 ? (byName[0] ?? null) : null
+  const code = byName.length === 0 ? codeFor(order.product) : null
+  const matches = code === null ? byName : sameSize.filter(product => product.code === code)
+  return matches.length === 1 ? (matches[0] ?? null) : null
 }
 
 const cartonsFor = (cartons: DerivedCarton[], code: string, size: string): DerivedCarton[] => {
@@ -108,7 +110,7 @@ export const deriveMaster = (sources: ActiveSources, producers: DeriveProducer[]
   const indexes = new Map(producers.map(producer => [producer.id, { byEan, bySize: indexBySize(vendorProducts(products, producer.manufacturerNo)) }]))
   const otherVendors: ProductIndex = { byEan, bySize: indexBySize(vendorProducts(products, null)) }
   const orders: DerivedOrder[] = sources.orders.map(order => {
-    const product = findProduct(order, indexes.get(order.producerId) ?? otherVendors)
+    const product = findProduct(order, indexes.get(order.producerId) ?? otherVendors, codeFor)
     const producer = producerById.get(order.producerId)
     const ownCarton = product ? logistoCarton(producer?.manufacturerNo ?? null, product) : null
     const carton = ownCarton ? { ...ownCarton, weightGrams: null } : product?.code ? product.carton : null

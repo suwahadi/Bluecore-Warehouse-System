@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BATCH_SHEETS, batchPrintPages, batchSheetPlan, defaultBatchSize, layoutOf, type BatchSize, type CutMode } from '@/domain/po/batch-sheet'
+import { BATCH_SHEETS, batchFontSize, batchPrintPages, batchSheetPlan, defaultBatchSize, layoutOf, type BatchSize, type CutMode } from '@/domain/po/batch-sheet'
 
 test('lembar Tom & Jerry: ukuran bawaan dari kemasan', () => {
   assert.equal(defaultBatchSize('500 ml'), 'besar')
@@ -48,4 +48,11 @@ test('cetak uji: satu halaman bernomor tanpa garis diecut', () => {
 test('kalibrasi tersimpan hanya berlaku untuk Tom & Jerry', () => {
   const saved = { kecil: { ...BATCH_SHEETS.tj.kecil.layout, marginLeft: 9 } }
   assert.deepEqual([layoutOf('a3', 'kecil', saved).marginLeft, layoutOf('tj', 'kecil', saved).marginLeft, layoutOf('tj', 'besar', saved).marginLeft], [17.5, 9, 3.3])
+})
+
+test('huruf stiker batch mengecil hanya untuk BN yang lebih panjang dari 17 karakter', () => {
+  const { kecil, besar } = BATCH_SHEETS.a3
+  for (const bn of ['PX/2/261117-01', 'KIHK/2/270105-01', 'SSTKC/2/270105-01', 'EEDMH/8/270105-01']) assert.deepEqual([batchFontSize(kecil, bn), batchFontSize(besar, bn)], [4.8, 9.2], bn)
+  assert.ok(Math.abs(batchFontSize(kecil, 'EEATCP/8/270105-01') - (4.8 * 17) / 18) < 1e-9)
+  assert.ok(Math.abs(batchFontSize(besar, 'EEATCP/8/270105-01') - (9.2 * 17) / 18) < 1e-9)
 })

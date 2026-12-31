@@ -59,7 +59,7 @@ test('Sheet Master EAN-13: 162 produk dari tab BARCODE dengan peringatan Magalar
   assert.deepEqual((await db().select().from(products).where(eq(products.code, 'FB'))).map(row => row.ean13).sort(), [FISHBOND, FISHBOND_LOGISTO])
 })
 
-test('Buat PO: 30 produk Logisto masing-masing sekali, Kohiro Ikan Hias Kecil di Cantiga', async () => {
+test('Buat PO: 39 produk Logisto masing-masing sekali, Kohiro Ikan Hias Kecil di Cantiga', async () => {
   const { cantiga, logisto, ctx } = await vendors()
   const options = await purchaseOrderFormOptions(ctx, NOW)
   assert.equal(options.suggestions[logisto], 'PO.0001/LGST/FLEXO/2027')

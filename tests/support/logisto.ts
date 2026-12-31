@@ -6,19 +6,24 @@ import type { SourceFile } from './source-files'
 import { buildXlsx, type FixtureCell } from './xlsx'
 
 const ESSEN: Array<[code: string, name: string, ean15: string, ean30: string]> = [
-  ['MC', 'Essen Melon Cream', '8998039001551', '8998039003050'],
-  ['MA', 'Essen Mangga Affrica', '8998040001557', '8998040003056'],
-  ['JM', 'Jeruk Mandarin', '8998041001556', '8998041003055'],
-  ['TB', 'Essen Tokyo Banana', '8998042001555', '8998042003054'],
-  ['PC', 'Essen Popcorn Caramel', '8998043001554', '8998043003053'],
-  ['SC', 'Essen Salted Caramel', '8998049001558', '8998049003057'],
-  ['IC', 'Essen Irish Cream', '8998050001554', '8998050003053'],
-  ['BL', 'Essen Blue Lagoon', '8998051001553', '8998051003052'],
-  ['LV', 'Essen Lavender', '8998052001552', '8998052003051'],
-  ['ADB', 'Essen Amis Durian Bawang', '8998061001550', '8998061003059'],
-  ['ATCP', 'Essen Anggur Tinta Cumi Predator', '8998062001559', '8998062003058'],
-  ['DMH', 'Essen Durian Minyak Hiu', '8998063001558', '8998063003057'],
+  ['EEMC', 'Essen Melon Cream', '8998039001551', '8998039003050'],
+  ['EEMA', 'Essen Mangga Affrica', '8998040001557', '8998040003056'],
+  ['EEJM', 'Jeruk Mandarin', '8998041001556', '8998041003055'],
+  ['EETB', 'Essen Tokyo Banana', '8998042001555', '8998042003054'],
+  ['EEPC', 'Essen Popcorn Caramel', '8998043001554', '8998043003053'],
+  ['EESC', 'Essen Salted Caramel', '8998049001558', '8998049003057'],
+  ['EEIC', 'Essen Irish Cream', '8998050001554', '8998050003053'],
+  ['EEBL', 'Essen Blue Lagoon', '8998051001553', '8998051003052'],
+  ['EELV', 'Essen Lavender', '8998052001552', '8998052003051'],
+  ['EEADB', 'Essen Amis Durian Bawang', '8998061001550', '8998061003059'],
+  ['EEATCP', 'Essen Anggur Tinta Cumi Predator', '8998062001559', '8998062003058'],
+  ['EEDMH', 'Essen Durian Minyak Hiu', '8998063001558', '8998063003057'],
+  ['EEJA', 'Essen Jeroan Ayam', '8998033001557', '8998033003056'],
+  ['EEKC', 'Essen King Crab', '8998034001556', '8998034003055'],
+  ['EEIS', 'Essen Indukan Salmon', '8998022001551', '8998022003050'],
 ]
+
+const CODE_LIST_NAMES: Record<string, string> = { EEMC: 'Melon Cream', EEMA: 'Mangga Affrica', EETB: 'Tokyo Banana', EEPC: 'Popcorn Caramel' }
 
 const product = (ean13: string, code: string, name: string, size: string, producerName: string): SourceProduct => ({ ean13, code, name, size, producerName })
 
@@ -37,6 +42,9 @@ export const LOGISTO_PRODUCTS: SourceProduct[] = [
   product('8998060010034', 'AQS', 'Aquaseptic', '100 ml', 'Logisto'),
   product('8998060025038', 'AQS', 'Aquaseptic', '250 ml', 'Logisto'),
   ...ESSEN.flatMap(([code, name, ean15, ean30]) => [product(ean15, code, name, '15 ml', 'Logisto'), product(ean30, code, name, '30 ml', 'Logisto')]),
+  product('8998039002558', 'EEMC', 'Essen Melon Cream', '25 ml', 'Logisto'),
+  product('8998042002552', 'EETB', 'Essen Tokyo Banana', '25 ml', 'Logisto'),
+  product('8998040002554', 'EEMA', 'Essen Mangga Affrica', '25 ml', 'Logisto'),
 ]
 
 export const EARLIER_PRODUCTS: SourceProduct[] = [
@@ -46,7 +54,8 @@ export const EARLIER_PRODUCTS: SourceProduct[] = [
   product('8991060002535', 'AQS', 'Aquaseptic', '25 ml', 'Sri Jaya'),
   product('8991060010035', 'AQS', 'Aquaseptic', '100 ml', 'Sri Jaya'),
   product('8991060025039', 'AQS', 'Aquaseptic', '250 ml', 'Sri Jaya'),
-  product('8992039002556', 'MC', 'Melon Cream', '25 ml', 'Cantiga'),
+  product('8992039002556', 'EEMC', 'Melon Cream', '25 ml', 'Cantiga'),
+  product('8992043002559', 'EEPC', 'Popcorn Caramel', '25 ml', 'Cantiga'),
   product('8991003010023', 'KH', 'Kohiro', '100 ml', 'Sri Jaya'),
 ]
 
@@ -56,7 +65,7 @@ export const LOGISTO_CODES: ProductCode[] = [
   { code: 'FB', name: 'Fish Bond' },
   { code: 'GM', name: 'GreenMed' },
   { code: 'AQS', name: 'Aquaseptic' },
-  ...ESSEN.map(([code, name]) => ({ code, name })),
+  ...ESSEN.map(([code, name]) => ({ code, name: CODE_LIST_NAMES[code] ?? name })),
 ]
 
 const row = (pack: string, size: string, perBox: number, box: CartonRow['box'], users: string[]): CartonRow => ({ package: pack, size, perBox, box, status: 'Done', users, layout: '', layer: '', partition: '', weightGrams: null })

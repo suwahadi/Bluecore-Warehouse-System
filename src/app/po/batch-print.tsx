@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { documentNonce } from '@/components/workspace/document-nonce'
-import { BATCH_SHEETS, batchPrintPages, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
+import { BATCH_SHEETS, batchFontSize, batchPrintPages, type BatchSize, type CutMode, type SheetKind, type SheetLayout } from '@/domain/po/batch-sheet'
 
 export type BatchPrintJob = { sheet: SheetKind; size: BatchSize; layout: SheetLayout; startAt: number; labels: { bn: string; ed: string; count: number } | null; cutMode: CutMode }
 
@@ -79,7 +79,7 @@ export function BatchPrint({ job, onDone }: { job: BatchPrintJob | null; onDone:
           {page.slots.map(item => (
             <div key={item.number} className={`batch-sticker ${item.text ? '' : 'is-test'}`} style={box(item.x, item.y)}>
               {item.text ? (
-                <span className="tj-text" style={{ fontSize: `${sheet.pt}pt` }}>
+                <span className="tj-text" style={{ fontSize: `${batchFontSize(sheet, item.text.bn)}pt` }}>
                   <span>BN:{item.text.bn}</span>
                   <span>ED:{item.text.ed}</span>
                 </span>

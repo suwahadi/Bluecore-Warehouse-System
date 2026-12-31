@@ -10,12 +10,14 @@ export const LOGISTO_MANUFACTURER_NO = 8
 
 const LOGISTO_EAN_PREFIX = '8998'
 
-const ESSEN = ['MC', 'MA', 'TB', 'PC', 'SC', 'IC', 'BL', 'LV', 'ADB', 'ATCP', 'DMH'] as const
+const ESSEN = ['EEMC', 'EEMA', 'EETB', 'EEPC', 'EESC', 'EEIC', 'EEBL', 'EELV', 'EEADB', 'EEATCP', 'EEDMH'] as const
+
+const ESSEN_TETES = [...ESSEN, 'EEJM', 'EEJA', 'EEKC', 'EEIS', 'SSS', 'SSKC', 'SSJA'] as const
 
 export const LOGISTO_CARTONS: readonly VendorCarton[] = [
   { package: 'Botol Fliptop', size: '25 ml', perBox: 117, box: 'Kardus Logisto', layout: '9 baris × 13 botol, 1 tingkat', codes: ['FB', 'GM', 'AQS', ...ESSEN] },
-  { package: 'Botol Tetes', size: '15 ml', perBox: 135, box: 'Kardus Logisto', layout: '10 baris zigzag (14 dan 13), 1 tingkat', codes: [...ESSEN, 'JM', 'SSS', 'SSKC', 'SSJA', 'SSB', 'SSM'] },
-  { package: 'Botol Tetes', size: '30 ml', perBox: 70, box: 'Kardus Logisto', layout: '7 baris × 10 botol, 1 tingkat', codes: [...ESSEN, 'JM', 'SSS', 'SSKC', 'SSJA'] },
+  { package: 'Botol Tetes', size: '15 ml', perBox: 135, box: 'Kardus Logisto', layout: '10 baris zigzag (14 dan 13), 1 tingkat', codes: [...ESSEN_TETES, 'SSB', 'SSM'] },
+  { package: 'Botol Tetes', size: '30 ml', perBox: 70, box: 'Kardus Logisto', layout: '7 baris × 10 botol, 1 tingkat', codes: ESSEN_TETES },
 ]
 
 const isLogistoEan = (ean13: string): boolean => ean13.startsWith(LOGISTO_EAN_PREFIX)

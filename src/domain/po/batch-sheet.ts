@@ -62,6 +62,10 @@ export const BATCH_SHEETS: Record<SheetKind, Record<BatchSize, BatchSheet>> = {
   },
 }
 
+const FULL_SIZE_BN_LENGTH = 17
+
+export const batchFontSize = (sheet: BatchSheet, bn: string): number => sheet.pt * Math.min(1, FULL_SIZE_BN_LENGTH / bn.length)
+
 export const layoutOf = (kind: SheetKind, size: BatchSize, saved: Partial<Record<BatchSize, SheetLayout>>): SheetLayout =>
   kind === 'a3' ? BATCH_SHEETS.a3[size].layout : { ...BATCH_SHEETS.tj[size].layout, ...saved[size] }
 
