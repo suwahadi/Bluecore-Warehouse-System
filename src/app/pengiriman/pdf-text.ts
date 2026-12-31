@@ -158,16 +158,14 @@ const parseCMap = (source: string): CMap | null => {
 
 const PLAIN: Font = { cmap: null, metrics: null }
 
-const decodeBytes = (bytes: readonly number[], font: Font | undefined): string => {
+const codesIn = (bytes: readonly number[], font: Font | undefined): number[] => {
+  const width = font?.cmap?.width ?? 1
+  return Array.from({ length: Math.floor(bytes.length / width) }, (_, at) => bytes.slice(at * width, (at + 1) * width).reduce((code, byte) => code * 256 + byte, 0))
+}
+
+const decodeCodes = (codes: readonly number[], font: Font | undefined): string => {
   const cmap = font?.cmap
-  if (!cmap) return String.fromCharCode(...bytes)
-  let text = ''
-  for (let at = 0; at + cmap.width <= bytes.length; at += cmap.width) {
-    let code = 0
-    for (let part = 0; part < cmap.width; part += 1) code = code * 256 + (bytes[at + part] ?? 0)
-    text += cmap.codes.get(code) ?? ''
-  }
-  return text
+  return cmap ? codes.map(code => cmap.codes.get(code) ?? '').join('') : String.fromCharCode(...codes)
 }
 
 const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }
@@ -223,16 +221,16 @@ const contentText = (content: string, fonts: Map<string, Font>): string => {
   const em = () => size * Math.abs(scale.x)
   const sameLine = (y: number, previous: number) => Math.abs(y - previous) <= Math.max(SAME_LINE, SAME_LINE_EM * em())
   const shownEnd = () => shown.end ?? shown.x + Math.max(step, shown.length * 0.5 * em())
-  const measuredRun = (bytes: readonly number[], metrics: Map<number, GlyphMetric>): string | null => {
-    const glyphs = bytes.map(byte => metrics.get(byte))
+  const measuredRun = (codes: readonly number[], metrics: Map<number, GlyphMetric>): string | null => {
+    const glyphs = codes.map(code => metrics.get(code))
     if (glyphs.length === 0 || glyphs.some(glyph => glyph === undefined)) return null
     const start = cursor
     let piece = ''
     let inkEnd: number | null = null
-    bytes.forEach((byte, at) => {
+    codes.forEach((code, at) => {
       const glyph = glyphs[at] ?? { step: 0, ink: 0 }
       if (inkEnd !== null && cursor - inkEnd > WORD_GAP * em()) piece += ' '
-      piece += decodeBytes([byte], font)
+      piece += decodeCodes([code], font)
       inkEnd = cursor + glyph.ink * em()
       cursor += (glyph.step * size + spacing) * Math.abs(scale.x)
     })
@@ -242,17 +240,18 @@ const contentText = (content: string, fonts: Map<string, Font>): string => {
   const show = (bytes: number[]) => {
     if (ended) text += '\n'
     ended = null
-    const measured = font?.metrics ? measuredRun(bytes, font.metrics) : null
+    const codes = codesIn(bytes, font)
+    const measured = font?.metrics ? measuredRun(codes, font.metrics) : null
     if (measured !== null) {
       text += measured
       return
     }
-    const piece = decodeBytes(bytes, font)
+    const piece = decodeCodes(codes, font)
     text += piece
     shown = { x: cursor, length: piece.length, end: null }
   }
   const gapSpace = (x: number, end: number) => {
-    if (x - end > WORD_GAP * em()) text += ' '
+    if (x - end > WORD_GAP * em() || x < shown.x) text += ' '
   }
   const resume = (x: number, y: number) => {
     if (!ended) return
@@ -455,10 +454,43 @@ const drawnFont = (objects: Map<number, PdfObject>, dict: string, reference: Gly
   return codes.size > 0 ? { cmap: { codes, width: 1 }, metrics } : PLAIN
 }
 
+const cidWidths = (source: string): Map<number, number> => {
+  const widths = new Map<number, number>()
+  for (const [, first = '', list, last = '', width = ''] of source.matchAll(/(\d+)\s*(?:\[([^\]]*)\]|\s(\d+)\s+(-?\d*\.?\d+))/g)) {
+    const from = Number(first)
+    if (list !== undefined) [...list.matchAll(/-?\d*\.?\d+/g)].forEach(([value], at) => widths.set(from + at, Number(value)))
+    else for (let code = from; code <= Math.min(Number(last), 0xffff); code += 1) widths.set(code, Number(width))
+  }
+  return widths
+}
+
+const cidMetrics = (objects: Map<number, PdfObject>, dict: string, cmap: CMap | null): Map<number, GlyphMetric> | null => {
+  if (cmap?.width !== 2 || dictValue(dict, 'Encoding') !== '/Identity-H') return null
+  const [listed] = refsIn(dictValue(dict, 'DescendantFonts') ?? '')
+  const target = listed === undefined ? '' : (objects.get(listed)?.dict ?? '')
+  const [nested] = target.trim().startsWith('[') ? refsIn(target) : []
+  const descendant = nested === undefined ? target : (objects.get(nested)?.dict ?? '')
+  const written = dictValue(descendant, 'W')
+  if (!written) return null
+  const [ref] = written.startsWith('[') ? [] : refsIn(written)
+  const array = ref === undefined ? written : (objects.get(ref)?.dict ?? '')
+  const widths = cidWidths(array.trim().slice(1, -1))
+  const standard = Number(dictValue(descendant, 'DW') ?? 1000)
+  return new Map(
+    [...cmap.codes.keys()].map(code => {
+      const step = (widths.get(code) ?? standard) / 1000
+      return [code, { step, ink: step }]
+    }),
+  )
+}
+
 const fontOf = (objects: Map<number, PdfObject>, dict: string, reference: GlyphReference | null, use: GlyphUse | undefined): Font => {
   const [cmapRef] = refsIn(dictValue(dict, 'ToUnicode') ?? '')
   const data = cmapRef === undefined ? null : decoded(objects.get(cmapRef))
-  if (data) return { cmap: parseCMap(byteString(data)), metrics: null }
+  if (data) {
+    const cmap = parseCMap(byteString(data))
+    return { cmap, metrics: cidMetrics(objects, dict, cmap) }
+  }
   return reference && isDrawnFont(dict) ? drawnFont(objects, dict, reference, use) : PLAIN
 }
 

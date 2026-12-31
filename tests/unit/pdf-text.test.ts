@@ -5,7 +5,7 @@ import { glyphReference } from '@/app/pengiriman/glyph-shapes'
 import { PDF_LOCKED, PDF_NOT_PDF, readPdf } from '@/app/pengiriman/pdf-text'
 import { dropArchiveCopy, readSjDocument, SJ_TITLE } from '@/domain/shipping/sj-text'
 import { adobeSuratJalan, liberationFonts } from '../support/drawn-font-pdf'
-import { buildPdf, chromeRun, flate, glyphCodes, toUnicode } from '../support/pdf-fixtures'
+import { buildPdf, chromeRun, embeddedFontPdf, flate, glyphCodes, shapedRun, toUnicode, type RunPart } from '../support/pdf-fixtures'
 
 const latin1 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'latin1'))
 
@@ -123,4 +123,52 @@ test('PDF printer Adobe dengan huruf Type3 berupa gambar vektor terbaca persis d
 
 test('PDF berhuruf biasa tidak ditandai berhuruf gambar', () => {
   assert.equal(readPdf(new Uint8Array(readFileSync(new URL('../support/surat-jalan-chrome.pdf', import.meta.url)))).drawnFonts, false)
+})
+
+const ARIAL: Record<string, number> = { P: 667, O: 778, '.': 278, '/': 278, ' ': 278, C: 722, N: 722, T: 611, G: 778, F: 611, L: 556, E: 667, X: 667, V: 667, M: 833, r: 333, b: 556, i: 222, u: 556, s: 500, K: 667, a: 556, d: 556 }
+
+const arialWidth = (char: string): number => ARIAL[char] ?? 556
+
+const PRINTED = 'PO.00112/CNTG/FLEXO/2027 MGLV Produk Kardus 3456789'
+
+const printedCodes = glyphCodes(PRINTED)
+
+const widthsPerCode = `/DW 1000 /W [${[...printedCodes].map(([char, code]) => `${code} [${arialWidth(char)}]`).join(' ')}]`
+
+const printedLine = (cells: ReadonlyArray<{ x: number; size?: number; parts: RunPart[] }>, metrics = widthsPerCode) =>
+  readPdf(embeddedFontPdf(cells.map(cell => shapedRun('F7', cell.size ?? 12, cell.x, 550, cell.parts, printedCodes)).join(''), printedCodes, metrics)).text
+
+test('nomor PO yang dipotong Chrome di pasangan angka 11 tetap satu nomor', () => {
+  const text = printedLine([
+    { x: 496.78, parts: [{ x: 0, text: 'PO.001' }, { x: 39.802734, text: '12/' }] },
+    { x: 553.27, parts: [{ x: 0, text: 'CNTG/' }] },
+    { x: 590.61, parts: [{ x: 0, text: 'FLEXO/' }] },
+    { x: 633.3, parts: [{ x: 0, text: '2027' }] },
+  ])
+  assert.equal(text, 'PO.00112/CNTG/FLEXO/2027\n\f')
+  assert.deepEqual(readSjDocument(text).poNumbers, ['PO.00112/CNTG/FLEXO/2027'])
+})
+
+test('kode produsen yang hurufnya dirapatkan Chrome tetap satu kata', () => {
+  assert.equal(printedLine([{ x: 100, parts: [{ x: 0, text: 'MGL' }, { x: 25.11, text: 'V/' }] }]), 'MGLV/\n\f')
+})
+
+test('sel yang berdekatan dipisah spasi walau sel sebelumnya berisi potongan panjang', () => {
+  const text = printedLine([
+    { x: 40, parts: [{ x: 0, text: 'PO.001' }, { x: 39.802734, text: '12/' }] },
+    { x: 120, size: 12.66, parts: [{ x: 0, text: '4' }] },
+    { x: 134, parts: [{ x: 0, text: 'Produk' }] },
+  ])
+  assert.equal(text, 'PO.00112/ 4 Produk\n\f')
+})
+
+test('potongan yang melompat mundur di baris yang sama dipisah spasi', () => {
+  assert.equal(printedLine([{ x: 300, parts: [{ x: 0, text: 'Kardus' }, { x: -120, text: 'Produk' }] }]), 'Kardus Produk\n\f')
+})
+
+test('lebar huruf berbentuk rentang dan lebar bawaan font dipakai', () => {
+  const digits = [...printedCodes].filter(([char]) => /\d/.test(char)).map(([, code]) => code)
+  const others = [...printedCodes].filter(([char]) => !/[\dP]/.test(char)).map(([char, code]) => `${code} [${arialWidth(char)}]`)
+  const metrics = `/DW 667 /W [${others.join(' ')} ${digits.map(code => `${code} ${code} 556`).join(' ')}]`
+  assert.equal(printedLine([{ x: 0, parts: [{ x: 0, text: 'PO.001' }, { x: 39.802734, text: '12/' }] }], metrics), 'PO.00112/\n\f')
 })

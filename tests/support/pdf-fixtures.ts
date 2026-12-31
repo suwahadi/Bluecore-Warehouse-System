@@ -32,4 +32,20 @@ export const toUnicode = (codes: Map<string, number>): string => {
 export const chromeRun = (font: string, size: number, x: number, y: number, text: string, codes: Map<string, number>): string =>
   `BT\n/${font} ${size} Tf\n1 0 0 -1 ${x} ${y} Tm\n${[...text].map((char, at) => `${at > 0 ? `${(size * 0.55).toFixed(4)} 0 Td ` : ''}<${hex4(codes.get(char) ?? 0)}> Tj`).join('\n')}\nET\n`
 
+export type RunPart = { x: number; text: string }
+
+export const shapedRun = (font: string, size: number, x: number, y: number, parts: readonly RunPart[], codes: Map<string, number>): string =>
+  `BT\n/${font} ${size} Tf\n1 0 0 -1 ${x} ${y} Tm\n${parts.map((part, at) => `${at > 0 ? `${part.x} 0 Td ` : ''}<${[...part.text].map(char => hex4(codes.get(char) ?? 0)).join('')}> Tj`).join('\n')}\nET\n`
+
+export const embeddedFontPdf = (content: string, codes: Map<string, number>, metrics: string): Uint8Array<ArrayBuffer> =>
+  buildPdf([
+    { id: 1, dict: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, dict: '<< /Type /Pages /Count 1 /Kids [3 0 R] >>' },
+    { id: 3, dict: '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F7 4 0 R >> >> /Contents 6 0 R >>' },
+    { id: 4, dict: '<< /Type /Font /Subtype /Type0 /BaseFont /Uji /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 5 0 R >>' },
+    { id: 5, dict: '<< /Filter /FlateDecode >>', stream: flate(toUnicode(codes)) },
+    { id: 6, dict: '<< /Filter /FlateDecode >>', stream: flate(content) },
+    { id: 7, dict: `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Uji ${metrics} >>` },
+  ])
+
 export const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
